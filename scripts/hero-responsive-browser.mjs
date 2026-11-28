@@ -38,7 +38,15 @@ try {
           return hero?.querySelectorAll('button[aria-label^="Show featured slide "]')[index]?.getAttribute("aria-current") === "true"
             && hero.querySelector("#home-hero-title")?.textContent?.startsWith(headline);
         }, { headline, index: i });
-        const geometry = await row.evaluate(el => {
+        // Sample the selected slide and its geometry in one DOM operation.
+        // AnimatePresence may replace the prior row between locator resolution
+        // and evaluation. Never measure a detached or outgoing slide.
+        const snapshot = await page.waitForFunction(({headline,index}) => {
+          const hero=document.querySelector('[data-storefront-template="freshmarket-001"]');
+          if(!hero || hero.querySelectorAll('button[aria-label^="Show featured slide "]')[index]?.getAttribute("aria-current")!=="true" ||
+             !hero.querySelector("#home-hero-title")?.textContent?.startsWith(headline))return false;
+          const el=hero.querySelector("[data-hero-actions]");
+          if(!el?.isConnected || el.querySelectorAll("a").length!==2)return false;
           const [a,b] = Array.from(el.querySelectorAll("a"));
           const rect = element => {
             const { x,y,width,height,right,bottom } = element.getBoundingClientRect();
@@ -47,7 +55,9 @@ try {
           return { row:rect(el), a:rect(a), b:rect(b), count:el.querySelectorAll("a").length,
             display:getComputedStyle(el).display, overflow:[a,b].some(x=>x.scrollWidth>x.clientWidth+1),
             labels:[a.textContent.trim(),b.textContent.trim()] };
-        });
+        }, {headline,index:i});
+        const geometry=await snapshot.jsonValue();
+        await snapshot.dispose();
         assert.equal(geometry.count, 2);
         assert.equal(geometry.display, "grid");
         assert.ok(Math.abs(geometry.a.y-geometry.b.y)<=1, "Same row");
