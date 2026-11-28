@@ -23,13 +23,17 @@ export class AdminPurchasesService{
   if(!location?.active)throw new ApiProblem(404,"NOT_FOUND","Active purchasing location not found.");
   return location;
  }
- private row(req:AuthRequest,row:Order):ProcurementPoRow{
+ private row(req:AuthRequest,row:Order,totals:Map<string,Prisma.Decimal>):ProcurementPoRow{
   const maker=row.createdBy===req.actor.id,draft=row.status==="draft",submitted=row.status==="submitted";
+  const quantities=row.lines.map(l=>({id:l.id,ordered:l.quantity,received:totals.get(l.id)??new Prisma.Decimal(0)}));
+  const complete=quantities.length>0&&quantities.every(l=>l.received.eq(l.ordered));
+  const receivingStatus=complete?"complete":quantities.some(l=>l.received.gt(0))?"partial":"not_received";
   return {id:row.id,reference:row.reference,supplierId:row.supplierId,supplierCode:row.supplierCode,supplierName:row.supplierName,
    locationId:row.locationId,locationName:row.locationName,currency:"GHS",status:row.status as ProcurementPoStatus,version:row.version,
    expectedOn:row.expectedOn?.toISOString().slice(0,10)??null,note:row.note,totalMinor:row.totalMinor,createdAt:row.createdAt.toISOString(),
    submittedAt:row.submittedAt?.toISOString()??null,submissionNote:row.submissionNote,decidedAt:row.decidedAt?.toISOString()??null,decisionNote:row.decisionNote,
-   lines:row.lines.map(l=>({variantId:l.variantId,sku:l.sku,productName:l.productName,variantName:l.variantName,unit:l.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lineTotalMinor:l.lineTotalMinor})),
+   lines:row.lines.map(l=>({variantId:l.variantId,sku:l.sku,productName:l.productName,variantName:l.variantName,unit:l.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lineTotalMinor:l.lineTotalMinor,receivedQuantity:(totals.get(l.id)??new Prisma.Decimal(0)).toString(),remainingQuantity:l.quantity.minus(totals.get(l.id)??new Prisma.Decimal(0)).toString()})),
+   receivingStatus,canReceive:row.status==="approved"&&!!row.transmission&&!complete,
    transmission:row.transmission?{channel:row.transmission.channel as NonNullable<ProcurementPoRow["transmission"]>["channel"],reference:row.transmission.reference,sentAt:row.transmission.sentAt.toISOString(),recordedAt:row.transmission.recordedAt.toISOString()}:null,
    canEdit:maker&&draft,canSubmit:maker&&draft,canCancel:maker&&(draft||submitted),canDecide:req.actor.role==="admin"&&!maker&&submitted,
    canRecordSent:req.actor.role==="admin"&&row.status==="approved"&&!row.transmission};
@@ -40,7 +44,10 @@ export class AdminPurchasesService{
    const where:Prisma.ProcurementPurchaseOrderWhereInput={locationId:location.id,...(status==="all"?{}:{status}),
     ...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{supplierCode:{contains:q,mode:"insensitive"}},{supplierName:{contains:q,mode:"insensitive"}}]}:{})};
    const found=await tx.procurementPurchaseOrder.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{lines:{orderBy:{variantId:"asc"}},transmission:true}});
-   return {locationId:location.id,locationName:location.name,status,q,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:found.slice(0,pageSize).map(r=>this.row(req,r))};
+   const rows=found.slice(0,pageSize);
+   const grouped=await tx.procurementMatchedReceiptLine.groupBy({by:["purchaseLineId"],where:{purchaseLine:{orderId:{in:rows.map(r=>r.id)}}},_sum:{quantity:true}});
+   const totals=new Map(grouped.map(g=>[g.purchaseLineId,g._sum.quantity??new Prisma.Decimal(0)]));
+   return {locationId:location.id,locationName:location.name,status,q,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:rows.map(r=>this.row(req,r,totals))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{

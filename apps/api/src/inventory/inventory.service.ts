@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { ReceiveRequest, InventoryOverviewRow, ExpiryCategory, VerifiedExpiryPage } from "@variety/contracts";
+import type { ReceiveRequest, InventoryOverviewRow, ExpiryCategory, VerifiedExpiryPage, MatchedPurchaseReceiptInput, MatchedPurchaseReceiptOutcome } from "@variety/contracts";
 import { API_CONFIG, ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
@@ -114,12 +114,84 @@ export class InventoryService {
           variantId:l.position.variant.id,variantName:l.position.variant.name,unit:l.position.variant.unit,productName:l.position.variant.product.name,location:location.name}))};
     },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
   }
+  async receivePurchase(req:AuthRequest,input:MatchedPurchaseReceiptInput,key:string):Promise<MatchedPurchaseReceiptOutcome>{
+    const locationId=this.config.stockLocationId;
+    this.authorize(req,locationId);
+    const actorId=req.actor.id,operation="inventory.receive_purchase";
+    const normalized={...input,lines:input.lines.map(l=>({...l,quantity:new Prisma.Decimal(l.quantity).toString()}))};
+    const requestHash=tokenHash(JSON.stringify({locationId,input:normalized}));
+    return this.db.$transaction(async tx=>{
+      const scope=JSON.stringify([actorId,operation,key]);
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${scope},0))`;
+      const where={actorId_operation_key:{actorId,operation,key}};
+      const prior=await tx.idempotency.findUnique({where});
+      if(prior){
+        if(prior.requestHash!==requestHash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key belongs to a different receipt.");
+        return prior.outcome as unknown as MatchedPurchaseReceiptOutcome;
+      }
+      await tx.$queryRaw`SELECT id FROM "Location" WHERE id=${locationId} FOR SHARE`;
+      const location=await tx.location.findUnique({where:{id:locationId},select:{active:true}});
+      if(!location?.active)throw new ApiProblem(409,"CONFLICT","Receiving branch is inactive.");
+      await tx.$queryRaw`SELECT id FROM "ProcurementPurchaseOrder" WHERE id=${input.orderId} AND "locationId"=${locationId} FOR UPDATE`;
+      const order=await tx.procurementPurchaseOrder.findFirst({where:{id:input.orderId,locationId},include:{lines:true,transmission:true}});
+      if(!order)throw new ApiProblem(404,"NOT_FOUND","Purchase order not found at this location.");
+      if(order.status!=="approved"||!order.transmission||order.version!==input.version)
+        throw new ApiProblem(409,"CONFLICT","Purchase order must be approved, transmitted and at the current revision.");
+      if(await tx.procurementMatchedReceipt.findUnique({where:{orderId_deliveryReference:{orderId:order.id,deliveryReference:input.deliveryReference}}}))
+        throw new ApiProblem(409,"CONFLICT","This supplier delivery reference has already been received for this order.");
+      const ordered=new Map(order.lines.map(l=>[l.variantId,l]));
+      const grouped=await tx.procurementMatchedReceiptLine.groupBy({by:["purchaseLineId"],where:{purchaseLine:{orderId:order.id}},_sum:{quantity:true}});
+      const totals=new Map(grouped.map(g=>[g.purchaseLineId,g._sum.quantity??new Prisma.Decimal(0)]));
+      const variants=[...new Set(normalized.lines.map(l=>l.variantId))].sort();
+      await tx.$queryRaw`SELECT id FROM "Variant" WHERE id IN (${Prisma.join(variants)}) ORDER BY id FOR SHARE`;
+      const current=await tx.variant.findMany({where:{id:{in:variants},active:true},select:{id:true,unit:true}});
+      const units=new Map(current.map(v=>[v.id,v.unit]));
+      for(const line of normalized.lines){
+        const approved=ordered.get(line.variantId),qty=new Prisma.Decimal(line.quantity);
+        if(!approved||units.get(line.variantId)!==approved.unit)
+          throw new ApiProblem(409,"CONFLICT","Receipt item must match an active approved variant and its original unit.");
+        if(!["kg","litre"].includes(approved.unit)&&!qty.isInteger())
+          throw new ApiProblem(400,"VALIDATION_FAILED","This item requires whole base units.");
+        const sum=(totals.get(approved.id)??new Prisma.Decimal(0)).plus(qty);
+        if(sum.gt(approved.quantity))throw new ApiProblem(409,"CONFLICT","Receipt quantity exceeds the remaining approved quantity.");
+        totals.set(approved.id,sum);
+      }
+      // Serialize stock-position creation and physical lot writes in canonical order.
+      const positions=new Map<string,string>();
+      for(const variantId of variants){
+        await tx.$executeRaw`INSERT INTO "StockPosition" (id,"variantId","locationId") VALUES (${randomUUID()},${variantId},${locationId}) ON CONFLICT ("variantId","locationId") DO NOTHING`;
+        const [position]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "StockPosition" WHERE "variantId"=${variantId} AND "locationId"=${locationId} FOR UPDATE`;
+        if(!position)throw new ApiProblem(409,"CONFLICT","Stock position could not be locked.");
+        positions.set(variantId,position.id);
+      }
+      const receipt=await tx.stockReceipt.create({data:{receivedBy:actorId,note:input.note,poRef:order.reference}});
+      const match=await tx.procurementMatchedReceipt.create({data:{orderId:order.id,stockReceiptId:receipt.id,deliveryReference:input.deliveryReference,orderVersion:order.version+1,receivedBy:actorId,note:input.note}});
+      const today=new Date().toISOString().slice(0,10);
+      let quarantinedLots=0;
+      for(const line of normalized.lines){
+        const approved=ordered.get(line.variantId)!;
+        const expiryDate=line.expiryDate?new Date(line.expiryDate+"T00:00:00.000Z"):null;
+        const quarantined=line.quarantine||!!(line.expiryDate&&line.expiryDate<=today);
+        if(quarantined)quarantinedLots++;
+        const lot=await tx.stockLot.create({data:{positionId:positions.get(line.variantId)!,receiptId:receipt.id,quantity:line.quantity,lotNumber:line.lotNumber,expiryDate,quarantined,unitCostMinor:approved.unitCostMinor}});
+        await tx.stockMovement.create({data:{lotId:lot.id,receiptId:receipt.id,delta:line.quantity,resultingQty:line.quantity,actorId,reason:"receive"}});
+        await tx.procurementMatchedReceiptLine.create({data:{receiptId:match.id,purchaseLineId:approved.id,stockLotId:lot.id,quantity:line.quantity,unitCostMinor:approved.unitCostMinor,lotNumber:line.lotNumber,expiryDate,quarantined}});
+      }
+      await tx.procurementPurchaseOrder.update({where:{id:order.id},data:{version:{increment:1}}});
+      const complete=order.lines.every(l=>(totals.get(l.id)??new Prisma.Decimal(0)).eq(l.quantity));
+      const outcome:MatchedPurchaseReceiptOutcome={receiptId:receipt.id,orderId:order.id,version:order.version+1,receivingStatus:complete?"complete":"partial",quarantinedLots};
+      await tx.idempotency.create({data:{actorId,operation,key,requestHash,outcome:{...outcome}}});
+      await tx.auditEvent.create({data:{actorId,action:"procurement.purchase_received",entityId:order.id,requestId:req.requestId,details:{receiptId:receipt.id,version:outcome.version,locationId,lineCount:input.lines.length,quarantinedLots}}});
+      await tx.outboxEvent.create({data:{type:"inventory.received",aggregateId:receipt.id,payload:{receiptId:receipt.id,variantIds:variants}}});
+      return outcome;
+    },{maxWait:5000,timeout:15000});
+  }
   async receive(req: AuthRequest, input: ReceiveRequest, key: string) {
-    if (input.supplierId)
+    if (input.supplierId || /^PO-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(input.poRef?.trim()??""))
       throw new ApiProblem(
         422,
         "RULE_VIOLATION",
-        "Supplier receiving awaits the purchasing module.",
+        "Supplier purchase orders require the matched receiving workflow.",
       );
     const lines = input.lines.map((l) => ({
       ...l,

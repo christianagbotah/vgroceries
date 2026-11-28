@@ -13,6 +13,7 @@ import {
  */
 export const restEndpoints: Record<string, RestEndpoint> = {
   ...sharedRestEndpoints,
+  "admin.procurement.purchases.receive":{method:"POST",path:"/inventory/receive-purchase",replayTransport:"headerOnly"},
   "admin.procurement.purchases.list":{method:"GET",path:"/admin/purchases"},
   "admin.procurement.purchases.options":{method:"GET",path:"/admin/purchases/options"},
   "admin.procurement.purchases.create":{method:"POST",path:"/admin/purchases",replayTransport:"headerOnly"},
