@@ -117,6 +117,9 @@ export class PaymentInitiationService {
       const order = await this.lockOrder(tx, orderId);
       if (!order || !this.owns(principal, order))
         throw new ApiProblem(404, "NOT_FOUND", "Order not found.");
+      if (order.marketCountry !== "GH" || order.currency !== "GHS" ||
+        (order.sourceLocationId !== null && order.sourceLocationId !== this.config.commerce?.locationId))
+        throw new ApiProblem(409,"RULE_VIOLATION","This order's market is not available for payment. Contact support.");
       const { method, adapter } = this.orderMethod(order.paymentMethod);
       if (
         order.fulfilmentStatus === "cancelled" ||
@@ -138,7 +141,7 @@ export class PaymentInitiationService {
           orderId,
           provider: adapter.id,
           method,
-          currency: "GHS",
+          currency: order.currency,
           amountMinor: order.totalMinor,
           merchantReference: merchantReference(),
           status: "initiated",
@@ -154,14 +157,14 @@ export class PaymentInitiationService {
           action: "payment.attempt_created",
           entityId: attemptId,
           requestId: req.requestId,
-          details: { orderId, provider: adapter.id, method, amountMinor: order.totalMinor, currency: "GHS" },
+          details: { orderId, provider: adapter.id, method, amountMinor: order.totalMinor, currency: order.currency },
         },
       });
       await tx.outboxEvent.create({
         data: {
           type: "payment.attempt_created",
           aggregateId: attemptId,
-          payload: { attemptId, orderId, provider: adapter.id, method, amountMinor: order.totalMinor, currency: "GHS" },
+          payload: { attemptId, orderId, provider: adapter.id, method, amountMinor: order.totalMinor, currency: order.currency },
         },
       });
       await tx.idempotency.create({
@@ -180,7 +183,7 @@ export class PaymentInitiationService {
   private async snapshot(attemptId: string) {
     const attempt = await this.db.paymentAttempt.findUnique({
       where: { id: attemptId },
-      include: { order: { select: { id: true, reference: true, customerName: true, customerPhone: true, customerEmail: true, paymentStatus: true } } },
+      include: { order: { select: { id: true, reference: true, customerName: true, customerPhone: true, customerEmail: true, paymentStatus: true, marketCountry:true, currency:true, sourceLocationId:true } } },
     });
     if (!attempt) throw new ApiProblem(409, "CONFLICT", "Payment attempt no longer exists.");
     return attempt;
@@ -300,7 +303,7 @@ export class PaymentInitiationService {
       observation.providerId === adapter.id &&
       observation.merchantReference === attempt.merchantReference &&
       (observation.amountMinor === undefined || observation.amountMinor === attempt.amountMinor) &&
-      (observation.currency === undefined || observation.currency === "GHS")
+      (observation.currency === undefined || observation.currency === attempt.currency)
     );
   }
 
@@ -391,6 +394,10 @@ export class PaymentInitiationService {
   ): Promise<PaymentInitiationResult> {
     const stage = await this.stageA(req, principal, orderId, input, key);
     let attempt = await this.snapshot(stage.attemptId);
+    if (attempt.currency !== "GHS" || attempt.order.currency !== attempt.currency ||
+        attempt.order.marketCountry !== "GH" ||
+        (attempt.order.sourceLocationId !== null && attempt.order.sourceLocationId !== this.config.commerce?.locationId))
+      throw new ApiProblem(409,"RULE_VIOLATION","This payment attempt belongs to an unavailable market. Contact support.");
     const adapter = this.policy.assertElectronicMethodAvailable(this.attemptMethod(attempt.method));
     if (adapter.id !== attempt.provider)
       throw new ApiProblem(503, "UNAVAILABLE", "The payment provider for this attempt is unavailable.");

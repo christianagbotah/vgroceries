@@ -501,6 +501,11 @@ model Order {
   id String @id @default(uuid())
   reference String @unique
   channel String @default("online")
+  // Existing operations are Ghana-only. The source location is captured on new checkout,
+  // never guessed for historical records. Currency and market are immutable snapshots.
+  marketCountry String @default("GH")
+  currency String @default("GHS")
+  sourceLocationId String?
   customerUserId String?
   customerUser User? @relation(fields: [customerUserId], references: [id], onDelete: Restrict)
   guestSessionId String?

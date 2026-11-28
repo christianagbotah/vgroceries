@@ -34,6 +34,8 @@ export class CheckoutController {
   }
   @Post("complete") @HttpCode(201)
   async complete(@Body() body: unknown,@Req() req: ApiRequest,@Res({passthrough:true}) res: Response) {
+    if (body && typeof body==="object" && ["marketCountry","currency","sourceLocationId","branchId","marketId"].some(key=>Object.hasOwn(body,key)))
+      throw new ApiProblem(400,"VALIDATION_FAILED","Checkout market is determined by the server.");
     const parsed=checkoutCompleteRestRequestSchema.safeParse(body);
     if(!parsed.success) throw new ApiProblem(400,"VALIDATION_FAILED","Invalid checkout request.",{issues:parsed.error.issues.map(i=>`${i.path.join(".")||"(root)"}: ${i.message}`)});
     const header=req.get("idempotency-key"); const bodyKey=parsed.data.idempotencyKey;

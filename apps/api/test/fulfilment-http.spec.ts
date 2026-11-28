@@ -38,11 +38,12 @@ async function native(email: string) {
   return (await response.json()).data.accessToken as string;
 }
 
-async function createOrder(id: string) {
+async function createOrder(id: string, sourceLocationId?:string) {
   const order = await db.order.create({
     data: {
       id,
       reference: `VG-HTTP-${id}`,
+      sourceLocationId,
       customerUserId: "customer-a",
       customerName: "Ama Customer",
       customerPhone: "+233241111111",
@@ -330,4 +331,18 @@ test("expired picking with previously recorded goods requires physical reconcili
  assert.equal((await request("POST",path+"/recover-reservation",{token:admin,key:"prior-pick-recover",body:{}})).response.status,409);
  assert.equal(await db.reservation.count({where:{claimId:f.order.id,generation:2}}),0);
  assert.equal(await db.fulfilmentPick.count({where:{orderId:f.order.id}}),1);
+});
+
+test("fulfilment cannot confirm stock reserved outside the immutable checkout location",async()=>{
+ const f=await createOrder("wrong-origin-market","loc_inactive");const admin=await native("admin-commerce@example.test");
+ const path="/admin/fulfilment/orders/"+f.order.id;
+ const detail=await request("GET",path,{token:admin});
+ assert.equal(detail.response.status,200);
+ assert.equal(detail.body.data.locationId,"loc_inactive");
+ assert.ok(detail.body.data.blockingReasons.includes("reservation_lost"));
+ assert.ok(!detail.body.data.allowedActions.includes("confirm"));
+ const rejected=await request("POST",path+"/confirm",{token:admin,key:"market-location-mismatch",body:{}});
+ assert.equal(rejected.response.status,409);
+ assert.equal(await db.fulfilmentRun.count({where:{orderId:f.order.id}}),0);
+ assert.equal((await db.order.findUniqueOrThrow({where:{id:f.order.id}})).fulfilmentStatus,"awaiting_confirmation");
 });
