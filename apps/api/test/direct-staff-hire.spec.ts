@@ -108,3 +108,17 @@ test("public recruitment remains separate until authorized post-interview conver
  assert.equal((await req("/auth/staff-invitations/accept","POST",{code:invite.code,password},{origin})).status,400);
  assert.equal((await db.user.findUniqueOrThrow({where:{id:user.id}})).active,true);
 });
+
+test("production recruitment OpenAPI describes only the intended public and administrator operations",async()=>{
+ const result=await req("/openapi.json");
+ const paths=result.payload.paths;
+ const keys=Object.keys(paths).filter(p=>p.startsWith("/api/v1/careers")||p.startsWith("/api/v1/admin/recruitment")).sort();
+ assert.deepEqual(keys,["/api/v1/admin/recruitment","/api/v1/admin/recruitment/applications/{id}/hire","/api/v1/admin/recruitment/applications/{id}/review","/api/v1/admin/recruitment/direct-hires","/api/v1/admin/recruitment/vacancies","/api/v1/admin/recruitment/vacancies/{id}","/api/v1/admin/recruitment/vacancies/{id}/applications","/api/v1/careers","/api/v1/careers/{id}/apply"]);
+ for(const path of keys){
+  const operation=Object.values(paths[path])[0] as {security:unknown;responses:Record<string,unknown>};
+  assert.deepEqual(operation.security,path.startsWith("/api/v1/admin/")?[{cookieAuth:[]},{bearerAuth:[]}]:[]);
+  assert.ok(operation.responses["403"]);
+ }
+ assert.equal(JSON.stringify(result.payload.components.schemas.RecruitmentApplicationsEnvelope).includes("tokenHash"),false);
+ assert.ok(result.payload.components.schemas.RecruitmentHireInput.required.includes("identityVerified"));
+});
