@@ -1,6 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { isDemoStaffSessionActive } from "@/features/staff/staff-demo-session";
+import { VerifiedRiders } from "@/features/staff/configuration/verified-riders";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -13,6 +15,16 @@ import { Bike, Users, MapPin } from "lucide-react";
 type Rider = Awaited<ReturnType<typeof apiOps.riders>>[number];
 
 export default function AdminRidersPage() {
+  const [demo,setDemo]=useState<boolean|null>(null);
+  useEffect(()=>{
+    const timer=window.setTimeout(()=>setDemo(isDemoStaffSessionActive() || !process.env.NEXT_PUBLIC_API_BASE_URL),0);
+    return ()=>window.clearTimeout(timer);
+  },[]);
+  if(demo===null)return <LoadingState label="Loading rider directory"/>;
+  return demo?<DemoRidersPage/>:<VerifiedRiders/>;
+}
+
+function DemoRidersPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApiData(() => apiOps.riders(), []);

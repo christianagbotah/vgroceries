@@ -23,6 +23,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.verified.fulfilment.pack": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/pack",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.handover": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/handover",replayTransport:"headerOnly"},
   "admin.verified.dispatch.fleet": {method:"GET",path:"/admin/riders"},
+  "admin.verified.riders.availability": {method:"PUT",path:"/admin/riders/{riderProfileId}/availability",replayTransport:"headerOnly"},
   "admin.verified.dispatch.unassign": {method:"POST",path:"/admin/dispatch/jobs/{jobId}/unassign",replayTransport:"headerOnly"},
   "admin.verified.dispatch.reschedule": {method:"POST",path:"/admin/dispatch/jobs/{jobId}/reschedule",replayTransport:"headerOnly"},
   "admin.verified.dispatch.return": {method:"POST",path:"/admin/dispatch/jobs/{jobId}/return-to-store",replayTransport:"headerOnly"},
