@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { ReceiveRequest, InventoryOverviewRow } from "@variety/contracts";
+import type { ReceiveRequest, InventoryOverviewRow, ExpiryCategory, VerifiedExpiryPage } from "@variety/contracts";
 import { API_CONFIG, ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
@@ -81,6 +81,38 @@ export class InventoryService {
       perPage,
       locationId,
     };
+  }
+  async expiry(req:AuthRequest,filters:{locationId?:string;category:ExpiryCategory;q?:string;page?:number}):Promise<VerifiedExpiryPage> {
+    const locationId=filters.locationId??this.config.stockLocationId;
+    this.authorize(req,locationId);
+    const category=filters.category,page=filters.page??1,pageSize=50;
+    const asOfDate=new Date().toISOString().slice(0,10);
+    const today=new Date(asOfDate+"T00:00:00.000Z");
+    const lastDay=new Date(today.getTime()+7*86400000);
+    const categories:Record<ExpiryCategory,Prisma.StockLotWhereInput>={
+      soon:{kind:"regular",quarantined:false,expiryDate:{gt:today,lte:lastDay}},
+      expired:{kind:{not:"disposal"},expiryDate:{lte:today}},
+      quarantined:{kind:{not:"disposal"},OR:[{quarantined:true},{kind:"returns_quarantine"}]},
+      damaged:{kind:"damaged"},
+    };
+    return this.db.$transaction(async tx=>{
+      const location=await tx.location.findUnique({where:{id:locationId},select:{name:true,active:true}});
+      if(!location?.active)throw new ApiProblem(404,"NOT_FOUND","Active stock location not found.");
+      const q=filters.q;
+      const where:Prisma.StockLotWhereInput={position:{locationId},quantity:{gt:0},AND:[categories[category],...(q?[{OR:[
+        {lotNumber:{contains:q,mode:"insensitive" as const}},
+        {position:{variant:{sku:{contains:q,mode:"insensitive" as const}}}},
+        {position:{variant:{name:{contains:q,mode:"insensitive" as const}}}},
+        {position:{variant:{product:{name:{contains:q,mode:"insensitive" as const}}}}},
+      ]}]:[])]};
+      const found=await tx.stockLot.findMany({where,orderBy:[{expiryDate:{sort:"asc",nulls:"last"}},{id:"asc"}],skip:(page-1)*pageSize,take:pageSize+1,
+        select:{id:true,lotNumber:true,quantity:true,kind:true,quarantined:true,expiryDate:true,
+          position:{select:{variant:{select:{id:true,name:true,unit:true,product:{select:{name:true}}}}}}}});
+      return {locationId,locationName:location.name,asOfDate,category,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,
+        rows:found.slice(0,pageSize).map(l=>({id:l.id,lotNumber:l.lotNumber,quantity:l.quantity.toString(),kind:l.kind,isQuarantined:l.quarantined||l.kind==="returns_quarantine",
+          expiryDate:l.expiryDate?.toISOString().slice(0,10),daysLeft:l.expiryDate?(l.expiryDate.getTime()-today.getTime())/86400000:null,
+          variantId:l.position.variant.id,variantName:l.position.variant.name,unit:l.position.variant.unit,productName:l.position.variant.product.name,location:location.name}))};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
   }
   async receive(req: AuthRequest, input: ReceiveRequest, key: string) {
     if (input.supplierId)

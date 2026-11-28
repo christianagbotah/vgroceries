@@ -319,3 +319,38 @@ test("real lot picker verifies active branch, search, stock eligibility and sess
   }}});
   assert.equal((await invoke(path,"GET",manager)).status,403);
 });
+
+test("expiry register is location-scoped, read-only and uses the same UTC expiry boundary as allocation",async()=>{
+  const manager=await login("stockmanager"),admin=await login("admin-secondary"),cashier=await login("cashier-adjustment");
+  const date=(delta:number)=>new Date(Date.parse(new Date().toISOString().slice(0,10)+"T00:00:00Z")+delta*86400000);
+  await db.stockLot.createMany({data:[
+    {id:"expiry-today",positionId:"pos-rice",lotNumber:"EXP-TODAY",quantity:"2",expiryDate:date(0)},
+    {id:"expiry-yesterday",positionId:"pos-rice",lotNumber:"EXP-OLD",quantity:"3",expiryDate:date(-1)},
+    {id:"expiry-seven",positionId:"pos-rice",lotNumber:"EXP-SEVEN",quantity:"4",expiryDate:date(7)},
+    {id:"expiry-eight",positionId:"pos-rice",lotNumber:"EXP-EIGHT",quantity:"5",expiryDate:date(8)},
+    {id:"expiry-quarantine",positionId:"pos-rice",lotNumber:"EXP-HELD",quantity:"1",kind:"returns_quarantine",quarantined:true,expiryDate:date(2)},
+    {id:"expiry-damaged",positionId:"pos-rice",lotNumber:"EXP-DAMAGE",quantity:"1",kind:"damaged",quarantined:true,expiryDate:date(-1)},
+    {id:"expiry-empty",positionId:"pos-rice",lotNumber:"EXP-EMPTY",quantity:"0",expiryDate:date(1)}
+  ]});
+  await db.location.create({data:{id:"loc-expiry-other",name:"Other test location",active:true}});
+  await db.stockPosition.create({data:{id:"pos-other-expiry",variantId:"var-rice",locationId:"loc-expiry-other",lots:{create:{id:"other-expiry",lotNumber:"EXP-OTHER",quantity:"2",expiryDate:date(1)}}}});
+  const route="/inventory/expiry";
+  assert.equal((await invoke(route,"GET",null)).status,401);
+  assert.equal((await invoke(route,"GET",cashier)).status,403);
+  assert.equal((await invoke(route+"?locationId=loc-expiry-other","GET",manager)).status,403);
+  assert.equal((await invoke(route+"?locationId=loc_inactive","GET",admin)).status,404);
+  for(const query of ["?category=unknown","?page=0","?page=1001","?extra=true"])assert.equal((await invoke(route+query,"GET",manager)).status,400);
+  const snapshot=await db.stockLot.findMany({orderBy:{id:"asc"}});
+  const ids=async(category:string)=>{
+    const r=await invoke(route+"?category="+category+"&q=EXP-","GET",manager);
+    assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(r.body.data.locationId,"loc_accra");
+    return r.body.data.rows.map((l:{id:string})=>l.id).sort();
+  };
+  assert.deepEqual(await ids("soon"),["expiry-seven"]);
+  assert.deepEqual(await ids("expired"),["expiry-damaged","expiry-today","expiry-yesterday"]);
+  assert.deepEqual(await ids("quarantined"),["expiry-damaged","expiry-quarantine"]);
+  assert.deepEqual(await ids("damaged"),["expiry-damaged"]);
+  const other=await invoke(route+"?locationId=loc-expiry-other&category=soon","GET",admin);
+  assert.equal(other.status,200,JSON.stringify(other.body));assert.deepEqual(other.body.data.rows.map((l:{id:string})=>l.id),["other-expiry"]);
+  assert.deepEqual(await db.stockLot.findMany({orderBy:{id:"asc"}}),snapshot,"Expiry lookup cannot mutate stock");
+});
