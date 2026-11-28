@@ -9,7 +9,7 @@ import {
   Req,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBody, ApiCookieAuth, ApiHeader, ApiTags } from "@nestjs/swagger";
+import { ApiBody, ApiCookieAuth, ApiHeader, ApiTags, ApiExcludeEndpoint } from "@nestjs/swagger";
 import {
   catalogQuerySchema,
   stockReceiveRequestSchema,
@@ -61,6 +61,19 @@ export class InventoryController {
         parsed.data.perPage,
       ),
     };
+  }
+  @Get("expiry")
+  @ApiExcludeEndpoint()
+  @Permission("inventory.read")
+  async expiry(@Req() req: AuthRequest, @Query() query: unknown) {
+    const parsed=z.strictObject({
+      locationId:z.string().regex(/^[A-Za-z0-9_-]{1,128}$/).optional(),
+      category:z.enum(["soon","expired","quarantined","damaged"]).default("soon"),
+      q:z.string().trim().max(100).optional(),
+      page:z.string().regex(/^[1-9][0-9]{0,3}$/).transform(Number).pipe(z.number().int().max(1000)).optional(),
+    }).safeParse(query);
+    if(!parsed.success)throw new ApiProblem(400,"VALIDATION_FAILED","Invalid expiry register filters.");
+    return {ok:true,data:await this.inventory.expiry(req,parsed.data)};
   }
   // Real stock corrections require separate inventory manager request and
   // administrator decision. Disabled until independent physical-count UAT.

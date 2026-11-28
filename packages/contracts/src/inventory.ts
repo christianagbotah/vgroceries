@@ -179,3 +179,17 @@ export interface LotDisposeRequest {
   reason: string;
   actor?: string;
 }
+
+/** Production read-only lot register; commands have separate approval requirements. */
+export type ExpiryCategory = "soon" | "expired" | "quarantined" | "damaged";
+export interface VerifiedExpiryPage {
+  locationId: string;
+  locationName: string;
+  asOfDate: string;
+  category: ExpiryCategory;
+  page: number;
+  pageSize: number;
+  hasNext: boolean;
+  limitReached: boolean;
+  rows: (ExpiryLotRow & {unit:string;daysLeft:number|null})[];
+}

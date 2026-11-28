@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { resolveClientAdapter } from "@/services/adapters/browser";
+import { VerifiedExpiryRegister } from "@/features/staff/verified-expiry-register";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -18,6 +20,11 @@ type ExpiryBundle = Awaited<ReturnType<typeof apiOps.expiry>>;
 type LotRow = ExpiryBundle["expired"][number] & { soonRow?: boolean; daysLeft?: number };
 
 export default function AdminExpiryPage() {
+  if(resolveClientAdapter().kind==="http:api")return <VerifiedExpiryRegister/>;
+  return <DemoExpiryPage/>;
+}
+
+function DemoExpiryPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApiData(() => apiOps.expiry(), []);
@@ -67,7 +74,7 @@ export default function AdminExpiryPage() {
       <div>
         <h1 className="font-serif text-2xl font-bold">Expiry &amp; quarantine</h1>
         <p className="text-sm text-muted-foreground">
-          Expired, expiring, quarantined and damaged lots. Withdrawn goods are never sellable —
+          Demonstration data and simulated actions only. Expired, expiring, quarantined and damaged lots. Withdrawn goods are never sellable —
           the storefront only counts eligible regular lots.
         </p>
       </div>
