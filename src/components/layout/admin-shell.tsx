@@ -102,6 +102,7 @@ const GROUPS: NavGroup[] = [
     title: "Administration",
     items: [
       { href: "/admin/team", label: "Team & roles", permission: "team.manage", icon: ShieldCheck },
+      { href: "/admin/recruitment", label: "Recruitment", permission: "team.manage", icon: Users },
       { href: "/admin/audit", label: "Audit log", permission: "audit.view", icon: ScrollText },
       { href: "/admin/settings", label: "Settings", permission: "settings.manage", icon: Settings2 },
       { href: "/admin/demo", label: "Demo controls", permission: "demo.controls", icon: FlaskConical },

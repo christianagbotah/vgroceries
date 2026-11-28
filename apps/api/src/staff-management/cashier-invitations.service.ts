@@ -36,6 +36,9 @@ export class CashierInvitationsService {
         });
         let userId: string;
         if (existing) {
+          const direct=await tx.directStaffHire.findUnique({where:{userId:existing.id},select:{userId:true}});
+          const candidate=await tx.recruitmentApplication.findUnique({where:{hiredUserId:existing.id},select:{id:true}});
+          if(direct||candidate)throw new ApiProblem(409,"RECRUITMENT_INVITATION","Recruitment-managed invitations must retain their approved hiring record. Use recruitment invitation management when available.");
           // Reissue is possible only for a still-pending cashier; accepting,
           // suspended, or other-role accounts cannot be overwritten.
           if (existing.role !== "cashier" || existing.active ||
@@ -157,14 +160,27 @@ export class CashierInvitationsService {
         data: { acceptedAt: now },
       });
       if (used.count !== 1) throw invalidInvitation();
+      const candidate=await tx.recruitmentApplication.findUnique({where:{hiredUserId:invitation.userId},include:{vacancy:true}});
+      const direct=await tx.directStaffHire.findUnique({where:{userId:invitation.userId}});
+      if(direct&&candidate)throw invalidInvitation();
+      const provenance=direct??(candidate?.status==="converted"?candidate.vacancy:null);
+      if(candidate&&!provenance)throw invalidInvitation();
+      const role=provenance?.role??"cashier";
+      if(!["cashier","rider","inventory_manager"].includes(role))throw invalidInvitation();
+      if(role==="rider"&&!await tx.riderProfile.findUnique({where:{userId:invitation.userId}}))throw invalidInvitation();
       const user = await tx.user.updateMany({
-        where: { id: invitation.userId, role: "cashier", active: false },
+        where: { id: invitation.userId, role, active: false },
         data: { passwordHash, active: true },
       });
       if (user.count !== 1) throw invalidInvitation();
       const branches = await tx.userLocation.count({
         where: { userId: invitation.userId, location: { active: true } },
       });
+      if(provenance){
+        const grants=await tx.userLocation.findMany({where:{userId:invitation.userId},select:{locationId:true}});
+        if(grants.length!==1||grants[0].locationId!==provenance.locationId)
+          throw new ApiProblem(409,"HIRING_BRANCH_MISMATCH","Contact your administrator to review the original approved branch.");
+      }
       if (branches === 0)
         throw new ApiProblem(409, "NO_ACTIVE_BRANCH", "Contact your administrator to assign an active branch.");
       await tx.session.updateMany({
@@ -174,7 +190,7 @@ export class CashierInvitationsService {
       await tx.auditEvent.create({
         data: {
           actorId: invitation.userId,
-          action: "staff.cashier_invitation_accepted",
+          action: "staff."+role+"_invitation_accepted",
           entityId: invitation.userId, requestId,
           details: { via: "one_time_code" },
         },

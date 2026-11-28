@@ -63,3 +63,5 @@ export * from "./market-payment-eligibility";
 export * from "./branch-merchant-draft";
 
 export * from "./market-money";
+
+export * from "./recruitment";

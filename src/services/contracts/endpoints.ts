@@ -13,6 +13,17 @@ import {
  */
 export const restEndpoints: Record<string, RestEndpoint> = {
   ...sharedRestEndpoints,
+  "careers.list":{method:"GET",path:"/careers"},
+  "careers.apply":{method:"POST",path:"/careers/{id}/apply"},
+  "admin.recruitment.invitations":{method:"GET",path:"/admin/recruitment/invitations"},
+  "admin.recruitment.invitation-action":{method:"POST",path:"/admin/recruitment/invitations/{id}/actions"},
+  "admin.recruitment.list":{method:"GET",path:"/admin/recruitment"},
+  "admin.recruitment.create":{method:"POST",path:"/admin/recruitment/vacancies"},
+  "admin.recruitment.update":{method:"PUT",path:"/admin/recruitment/vacancies/{id}"},
+  "admin.recruitment.applications":{method:"GET",path:"/admin/recruitment/vacancies/{id}/applications"},
+  "admin.recruitment.review":{method:"POST",path:"/admin/recruitment/applications/{id}/review"},
+  "admin.recruitment.hire":{method:"POST",path:"/admin/recruitment/applications/{id}/hire"},
+  "admin.recruitment.direct-hire":{method:"POST",path:"/admin/recruitment/direct-hires"},
   "admin.verified.order.note": {method:"POST",path:"/admin/orders/{orderId}/notes",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.queue": {method:"GET",path:"/admin/fulfilment"},
   "admin.verified.fulfilment.detail": {method:"GET",path:"/admin/fulfilment/orders/{orderId}"},

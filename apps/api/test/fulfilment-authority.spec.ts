@@ -52,9 +52,9 @@ function assertAdminMutation(op: any, requestSchema: string) {
   assert.equal(responseRef(op), "#/components/schemas/FulfilmentActionResponseEnvelope");
 }
 
-test("production OpenAPI exposes exactly eight Fulfilment Authority paths on a 168-path surface", () => {
+test("production OpenAPI exposes exactly eight Fulfilment Authority paths on a 177-path surface", () => {
   for (const path of Object.values(fulfilmentPaths)) assert.ok(document.paths[path], `missing ${path}`);
-  assert.equal(Object.keys(document.paths).length, 168);
+  assert.equal(Object.keys(document.paths).length, 179);
 
   assert.ok(document.paths[fulfilmentPaths.queue].get);
   assert.ok(document.paths[fulfilmentPaths.detail].get);

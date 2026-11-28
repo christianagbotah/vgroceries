@@ -80,6 +80,7 @@ export class StaffManagementService {
       throw new ApiProblem(404, "NOT_FOUND", "Eligible staff account not found.");
 
     return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "StaffInvitation" WHERE "userId"=${staffId} FOR UPDATE`;
       // Lock the row to serialize competing activation, branch and password
       // changes. Re-check the target role while locked.
       const records = await tx.$queryRaw<Array<{ role: string; active: boolean }>>`
@@ -100,6 +101,12 @@ export class StaffManagementService {
             "This cashier must redeem the one-time invitation before activation or password changes.");
       }
       if (body.action === "assign_locations") {
+        const invitation=await tx.staffInvitation.findUnique({where:{userId:staffId},select:{acceptedAt:true}});
+        if(invitation&&!invitation.acceptedAt){
+          const direct=await tx.directStaffHire.findUnique({where:{userId:staffId},select:{locationId:true}});
+          const candidate=await tx.recruitmentApplication.findUnique({where:{hiredUserId:staffId},include:{vacancy:true}});
+          if(direct||candidate)throw new ApiProblem(409,"RECRUITMENT_INVITATION","Pending recruitment invitations retain their approved branch.");
+        }
         await this.assertActiveLocations(tx, body.locationIds);
         await tx.userLocation.deleteMany({ where: { userId: staffId } });
         await tx.userLocation.createMany({

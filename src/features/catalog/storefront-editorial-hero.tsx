@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft, ArrowRight, Leaf, Pause, Play, ShoppingBasket, ShieldCheck, Truck, Package, Search,
@@ -15,6 +15,10 @@ import {
 } from "@/lib/product-image-map";
 
 const AUTO_ADVANCE_MS = 5600;
+// The server snapshot keeps SSR controls inert until React attaches handlers.
+const subscribeHydration = () => () => {};
+const clientHydrationSnapshot = () => true;
+const serverHydrationSnapshot = () => false;
 
 type HeroSlide = {
   id: string;
@@ -88,6 +92,7 @@ export function StorefrontEditorialHero({
   const reduceMotion = useReducedMotion();
   const slides = useMemo(() => buildStorefrontHeroSlides(content, featuredProducts), [content, featuredProducts]);
   const [active, setActive] = useState(0);
+  const hydrated = useSyncExternalStore(subscribeHydration, clientHydrationSnapshot, serverHydrationSnapshot);
   const [playbackStopped, setPlaybackStopped] = useState(false);
   const current = slides[active] ?? slides[0];
   const productSlide = current.id.startsWith("product-");
@@ -109,6 +114,7 @@ export function StorefrontEditorialHero({
   return (
     <section
       data-storefront-template="freshmarket-001"
+      data-hero-interactive={hydrated ? "true" : "false"}
       aria-labelledby="home-hero-title"
       aria-roledescription="carousel"
       aria-label="Featured grocery promotions and products"
@@ -127,12 +133,12 @@ export function StorefrontEditorialHero({
       <div className="relative grid min-h-0 md:min-h-[420px] md:grid-cols-[46%_54%] lg:min-h-[480px] xl:min-h-[510px]">
         {/* Real HTML copy and CTAs, never baked into the photograph. */}
         <div className="relative z-20 flex min-w-0 flex-col justify-center px-5 pb-5 pt-7 sm:px-9 sm:pt-10 md:py-12 lg:pl-12 lg:pr-2 xl:pl-16">
-          <AnimatePresence initial={false} mode="wait">
+          <AnimatePresence initial={false} mode={reduceMotion ? "sync" : "wait"}>
             <motion.div
               key={current.id}
               initial={false}
               animate={{ opacity: 1, y: 0 }}
-              exit={reduceMotion ? undefined : { opacity: 0, y: -5 }}
+              exit={reduceMotion ? { opacity: 0, y: 0, transition: { duration: 0 } } : { opacity: 0, y: -5 }}
               transition={transition}
               className="min-w-0"
             >
@@ -161,7 +167,7 @@ export function StorefrontEditorialHero({
               key={current.id}
               initial={false}
               animate={{ opacity: 1 }}
-              exit={reduceMotion ? undefined : { opacity: 0 }}
+              exit={reduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0 }}
               transition={transition}
               className="absolute inset-0"
             >
@@ -197,18 +203,18 @@ export function StorefrontEditorialHero({
       <div className="flex min-h-[55px] items-center justify-between gap-2 px-4 py-2 sm:px-8">
         <div className="flex items-center gap-1" role="group" aria-label="Choose a featured slide">
           {slides.map((slide,index)=>(
-            <button type="button" key={slide.id} onClick={()=>navigate(index)} aria-label={`Show featured slide ${index+1}: ${slide.headline}`} aria-current={index===active?"true":undefined} className="group grid size-8 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-[#087438]">
+            <button type="button" key={slide.id} disabled={!hydrated} onClick={()=>navigate(index)} aria-label={`Show featured slide ${index+1}: ${slide.headline}`} aria-current={index===active?"true":undefined} className="group grid size-8 place-items-center rounded-md focus-visible:outline-2 focus-visible:outline-[#087438]">
               <span aria-hidden className={`h-2 rounded-full transition-all ${index===active?"w-6 bg-[#087438]":"w-2 bg-[#b8c9ab] group-hover:bg-[#6d985d]"}`}/>
             </button>
           ))}
         </div>
         <div className="flex items-center gap-2">
           <span className="hidden text-xs font-medium tabular-nums text-[#586754] sm:inline">{active+1} / {slides.length}</span>
-          <button type="button" disabled={Boolean(reduceMotion)} onClick={()=>setPlaybackStopped(value=>!value)} aria-label={playbackStopped?"Play featured slideshow":"Pause featured slideshow"} className="grid size-10 place-items-center rounded-full border border-[#d4dfca] bg-white hover:bg-[#edf5e4] focus-visible:outline-2 focus-visible:outline-[#087438] disabled:opacity-50">
+          <button type="button" disabled={!hydrated || Boolean(reduceMotion)} onClick={()=>setPlaybackStopped(value=>!value)} aria-label={playbackStopped?"Play featured slideshow":"Pause featured slideshow"} className="grid size-10 place-items-center rounded-full border border-[#d4dfca] bg-white hover:bg-[#edf5e4] focus-visible:outline-2 focus-visible:outline-[#087438] disabled:opacity-50">
             {playbackStopped||reduceMotion?<Play className="size-4" aria-hidden/>:<Pause className="size-4" aria-hidden/>}
           </button>
-          <button type="button" onClick={()=>navigate(active-1)} aria-label="Previous featured slide" className="grid size-10 place-items-center rounded-full border border-[#d4dfca] bg-white hover:bg-[#edf5e4] focus-visible:outline-2 focus-visible:outline-[#087438]"><ArrowLeft className="size-4" aria-hidden/></button>
-          <button type="button" onClick={()=>navigate(active+1)} aria-label="Next featured slide" className="grid size-10 place-items-center rounded-full bg-[#087438] text-white hover:bg-[#075c2e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087438]"><ArrowRight className="size-4" aria-hidden/></button>
+          <button type="button" disabled={!hydrated} onClick={()=>navigate(active-1)} aria-label="Previous featured slide" className="grid size-10 place-items-center rounded-full border border-[#d4dfca] bg-white hover:bg-[#edf5e4] focus-visible:outline-2 focus-visible:outline-[#087438]"><ArrowLeft className="size-4" aria-hidden/></button>
+          <button type="button" disabled={!hydrated} onClick={()=>navigate(active+1)} aria-label="Next featured slide" className="grid size-10 place-items-center rounded-full bg-[#087438] text-white hover:bg-[#075c2e] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#087438]"><ArrowRight className="size-4" aria-hidden/></button>
         </div>
       </div>
       <p className="sr-only" aria-live={paused?"polite":"off"}>Slide {active+1} of {slides.length}: {current.headline}</p>
