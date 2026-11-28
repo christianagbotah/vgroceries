@@ -100,7 +100,7 @@ function AppDialog({ request, settle }: { request: Request; settle: (value: bool
   return <AlertDialog open onOpenChange={(open) => { if (!open) settle(null); }}>
     <AlertDialogContent
       data-app-dialog={kind}
-      className="max-h-[calc(100dvh-2rem)] sm:max-w-md overflow-y-auto rounded-2xl p-5 sm:p-6"
+      className="max-h-[calc(100dvh-2rem)] sm:max-w-md overflow-y-auto rounded-2xl p-5 sm:p-6 motion-reduce:animate-none motion-reduce:transition-none"
       onCloseAutoFocus={(event) => { event.preventDefault(); if (opener?.isConnected) opener.focus(); }}
     >
       <div className="flex items-start gap-3">
@@ -118,10 +118,10 @@ function AppDialog({ request, settle }: { request: Request; settle: (value: bool
       </div>}
       <AlertDialogFooter className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {kind === "notice"
-          ? <AlertDialogCancel className="min-h-11 sm:col-span-2" onClick={() => settle(true)}>{options.confirmLabel ?? "OK"}</AlertDialogCancel>
+          ? <AlertDialogCancel className="min-h-12 h-auto sm:col-span-2" onClick={() => settle(true)}>{options.confirmLabel ?? "OK"}</AlertDialogCancel>
           : <>
-            <AlertDialogCancel className="min-h-11">{options.cancelLabel ?? "Cancel"}</AlertDialogCancel>
-            <Button type="button" className="min-h-11 whitespace-normal" variant={tone === "danger" ? "destructive" : "default"}
+            <AlertDialogCancel className="min-h-12 h-auto">{options.cancelLabel ?? "Cancel"}</AlertDialogCancel>
+            <Button type="button" className="min-h-12 h-auto whitespace-normal" variant={tone === "danger" ? "destructive" : "default"}
               disabled={!valid} onClick={() => settle(prompt ? value : true)}>{options.confirmLabel ?? (prompt ? "Save" : "Confirm")}</Button>
           </>}
       </AlertDialogFooter>

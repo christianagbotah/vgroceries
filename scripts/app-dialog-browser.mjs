@@ -35,7 +35,7 @@ try{
   const g=await modal.boundingBox();
   assert.ok(g&&g.x>=0&&g.x+g.width<=width+1,"Dialog must stay in viewport");
   const buttons=await modal.getByRole("button").all();
-  for(const button of buttons)assert.ok((await button.boundingBox()).height>=44,"Touch target height");
+  for(const button of buttons){const rect=await button.boundingBox();assert.ok(rect&&rect.height>=44,"Touch target height: "+JSON.stringify({width,rect}));}
  }
  await modal.getByRole("button",{name:"Cancel",exact:true}).click();
  await modal.waitFor({state:"hidden"});
