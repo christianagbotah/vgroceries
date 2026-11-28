@@ -44,6 +44,12 @@ const eslintConfig = [...nextCoreWebVitals, ...nextTypescript, {
     "no-useless-escape": "off",
   },
 }, {
+  files: ["src/**/*.{ts,tsx,js,jsx}", "public/**/*.{js,mjs,cjs}"],
+  rules: {
+    "no-restricted-globals": ["error", ...["alert", "confirm", "prompt"].map(name => ({name, message: "Use the application dialog system."}))],
+    "no-restricted-properties": ["error", ...["window", "globalThis", "self", "top", "parent", "frames", "global", "document"].flatMap(object => ["alert", "confirm", "prompt"].map(property => ({object, property, message: "Use the application dialog system."})))],
+  },
+}, {
   ignores: ["apps/api/dist/**", "packages/contracts/dist/**", "node_modules/**", ".next/**", "out/**", "build/**", "next-env.d.ts", "examples/**", "skills"]
 }];
 

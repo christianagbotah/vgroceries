@@ -1,4 +1,6 @@
 "use client";
+import { useAppDialog } from "@/components/shared/app-dialog";
+
 
 import { useEffect, useMemo, useState } from "react";
 import { apiOps, ApiError } from "@/services/client";
@@ -38,6 +40,7 @@ export function WorkflowsPanel(){
   const [creating,setCreating]=useState(false);
   const [newName,setNewName]=useState("");
   const [newDescription,setNewDescription]=useState("");
+  const {askConfirmation,dialog}=useAppDialog(selectedId+":"+viewVersionId+":"+(draft?.revision??"")+":"+state.loading+":"+state.error);
 
   useEffect(()=>{if(!selectedId&&state.data?.length)setSelectedId(state.data[0]!.id)},[selectedId,state.data]);
   const workflow=useMemo(()=>state.data?.find(row=>row.id===selectedId)??null,[state.data,selectedId]);
@@ -54,12 +57,12 @@ export function WorkflowsPanel(){
   const removeStage=(index:number)=>{if(!draft)return;setDraft({...draft,stages:normalizeStages(draft.stages.filter((_,i)=>i!==index))})};
   const addStage=()=>{if(!draft)return;const index=draft.stages.length;const stage:Stage={stageKey:`checkpoint_${index+1}_${Date.now().toString(36)}`,eventKind:"custom_checkpoint",customerTitleTemplate:"New checkpoint",customerDetailTemplate:null,adminLabel:"New checkpoint",adminHelpText:null,customerVisible:true,showPlannedWhenPending:true,slaMinutes:null,sortOrder:index+1,displayGroup:null,exceptionSeverity:"info",notificationsAllowed:false};setDraft({...draft,stages:[...draft.stages,stage]})};
   const saveDraft=async()=>{if(!workflow||!draft||draft.status!=="draft")return;setBusy(true);setDraftError(null);try{const saved=await apiOps.logisticsWorkflowSave(workflow.id,draft.id,{expectedRevision:draft.revision,defaultSlaMinutes:draft.defaultSlaMinutes??null,stages:draft.stages.map(({id:_id,...stage})=>stage)},crypto.randomUUID());setDraft(cloneVersion(saved));await refresh()}catch(e){if(e instanceof ApiError&&["CONFLICT","IDEMPOTENCY_CONFLICT"].includes(e.code))setDraftError("This workflow changed elsewhere. Your unsaved local content is still here; reload the server version before retrying.");else setDraftError(e instanceof ApiError?e.message:"Could not save the workflow draft.")}finally{setBusy(false)}};
-  const publish=async()=>{if(!workflow||!draft||draft.status!=="draft")return;if(!window.confirm("Publish this workflow version? Published configuration becomes read-only."))return;setBusy(true);setDraftError(null);try{const updated=await apiOps.logisticsWorkflowPublish(workflow.id,{versionId:draft.id,expectedRevision:draft.revision},crypto.randomUUID());setDraft(null);setViewVersionId(updated.currentPublishedVersionId??draft.id);await refresh()}catch(e){if(e instanceof ApiError&&e.code==="CONFLICT")setDraftError("This workflow changed elsewhere. Your unsaved local content is still here; reload the server version before publishing.");else setDraftError(e instanceof ApiError?e.message:"Could not publish workflow.")}finally{setBusy(false)}};
+  const publish=async()=>{if(!workflow||!draft||draft.status!=="draft")return;if(busy||!await askConfirmation({title:"Publish workflow version?",description:"Published configuration becomes read-only. The server will verify the current draft revision before publishing.",tone:"warning",confirmLabel:"Publish workflow"}))return;setBusy(true);setDraftError(null);try{const updated=await apiOps.logisticsWorkflowPublish(workflow.id,{versionId:draft.id,expectedRevision:draft.revision},crypto.randomUUID());setDraft(null);setViewVersionId(updated.currentPublishedVersionId??draft.id);await refresh()}catch(e){if(e instanceof ApiError&&e.code==="CONFLICT")setDraftError("This workflow changed elsewhere. Your unsaved local content is still here; reload the server version before publishing.");else setDraftError(e instanceof ApiError?e.message:"Could not publish workflow.")}finally{setBusy(false)}};
 
   if(state.loading)return <LoadingState rows={6} label="Loading delivery workflows"/>;
   if(state.error)return <ErrorState message={state.error} onRetry={state.reload}/>;
   const workflows=state.data??[];
-  return <div className="min-w-0 space-y-4 pt-3">
+  return <div className="min-w-0 space-y-4 pt-3">{dialog}
     <div className="flex flex-wrap items-center justify-between gap-3"><div><h2 className="font-serif text-lg font-bold">Delivery workflows</h2><p className="text-sm text-muted-foreground">Publish versioned customer-facing journey configuration without changing physical shipment authority.</p></div><Button onClick={()=>setCreating(true)}><Plus className="size-4"/> Create workflow template</Button></div>
     {creating?<div className="rounded-xl border bg-card p-4"><div className="grid gap-3 md:grid-cols-2"><div><Label htmlFor="workflow-name">Workflow name</Label><Input id="workflow-name" className="mt-1" value={newName} onChange={e=>setNewName(e.target.value)} placeholder="e.g. Nationwide doorstep"/></div><div><Label htmlFor="workflow-description">Description</Label><Input id="workflow-description" className="mt-1" value={newDescription} onChange={e=>setNewDescription(e.target.value)} placeholder="Internal configuration description"/></div></div><div className="mt-3 flex gap-2"><Button onClick={createTemplate} disabled={busy||!newName.trim()}>Create draft</Button><Button variant="outline" onClick={()=>setCreating(false)}>Cancel</Button></div></div>:null}
     {!workflows.length?<EmptyState icon={Workflow} title="No delivery workflows yet" description="Create a template, add protected system-event stages, then publish a version before route rules can use it."/>:<div className="grid min-w-0 gap-4 xl:grid-cols-[300px_minmax(0,1fr)]">

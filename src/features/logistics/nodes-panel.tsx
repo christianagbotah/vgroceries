@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { useAppDialog } from "@/components/shared/app-dialog";
+
 import { apiOps, ApiError } from "@/services/client";
 import type { LogisticsNodeView, LogisticsNodeKind } from "@/services/contracts";
 import { useApiData } from "@/features/staff/admin-data";
@@ -33,6 +35,7 @@ const fromNode = (n: LogisticsNodeView): FormState => ({ code:n.code, name:n.nam
 
 export function NodesPanel() {
   const { data, loading, error, reload } = useApiData(() => apiOps.logisticsNodes(), []);
+  const {askConfirmation,dialog}=useAppDialog(String(loading)+":"+String(error));
   const [search, setSearch] = useState("");
   const [editingId, setEditingId] = useState<string | null>(null);
   const [form, setForm] = useState<FormState | null>(null);
@@ -67,7 +70,7 @@ export function NodesPanel() {
     } finally { setSaving(false); }
   };
   const deactivate = async (node: LogisticsNodeView) => {
-    if (!window.confirm(`Deactivate ${node.name}? Active routes or lanes must be removed first.`)) return;
+    if (saving || !await askConfirmation({title:"Deactivate location?",description:`Deactivate ${node.name}? Active routes or lanes must be removed first.`,tone:"danger",confirmLabel:"Deactivate location"})) return;
     setEditingId(node.id); setForm(fromNode(node)); setFormError(null); setSaving(true);
     try { await apiOps.logisticsNodeUpdate(node.id, { active: false }, crypto.randomUUID()); setForm(null); setEditingId(null); await reload(); }
     catch (e) { setFormError(e instanceof ApiError ? e.message : "Dependencies prevent this node from being deactivated."); }
@@ -77,7 +80,7 @@ export function NodesPanel() {
   if (loading) return <LoadingState rows={5} label="Loading logistics locations" />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
 
-  return <div className="min-w-0 space-y-4 pt-3">
+  return <div className="min-w-0 space-y-4 pt-3">{dialog}
     <div className="flex flex-wrap items-end justify-between gap-3">
       <div className="min-w-[220px] flex-1 max-w-lg"><Label htmlFor="node-search">Search locations</Label><div className="relative mt-1"><Search className="absolute left-3 top-3 size-4 text-muted-foreground" aria-hidden /><Input id="node-search" className="h-10 pl-9" value={search} onChange={(e)=>setSearch(e.target.value)} placeholder="Code, internal name or public name" /></div></div>
       <Button onClick={startCreate}><Plus className="size-4" aria-hidden /> Add location or hub</Button>
