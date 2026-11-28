@@ -54,3 +54,17 @@ test("interview scheduling does not authorize early approval",()=>{
  expect(service).toContain('body.status==="approved"&&!recruitmentInterviewApprovalReady(row.interviewAt,now)');
  expect(service).toContain("previousInterviewAt");
 });
+
+test("applicant history is scoped to the selected vacancy and returns only explicit safe fields",()=>{
+ const service=readFileSync("apps/api/src/staff-management/recruitment.service.ts","utf8");
+ const controller=readFileSync("apps/api/src/staff-management/recruitment.controller.ts","utf8");
+ const view=readFileSync("src/app/admin/recruitment/page.tsx","utf8");
+ expect(service).toContain("entityId:{in:applications.map(row=>row.id)}");
+ expect(service).toContain("take:2001");
+ expect(service).toContain("historyCapped:events.length>2000");
+ expect(service).toContain('previousInterviewAt:timestamp("previousInterviewAt")');
+ expect(controller).toContain('res.setHeader("Cache-Control","no-store")');
+ expect(view).toContain("Review history");
+ expect(view).toContain("event.applicationId===r.id");
+ expect(view).toContain("setHistory([])");
+});
