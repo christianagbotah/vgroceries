@@ -202,7 +202,10 @@ export class FulfilmentCommandService {
     order: LockedOrder,
     locationId?: string,
   ): Promise<{ locationId: string; coverage: LockedClaimCoverage }> {
-    const resolvedLocation = locationId ?? await this.deriveLocation(tx, order);
+    const resolvedLocation = locationId ?? order.sourceLocationId ?? await this.deriveLocation(tx, order);
+    if (order.marketCountry !== "GH" || order.currency !== "GHS" ||
+        (order.sourceLocationId !== null && order.sourceLocationId !== resolvedLocation))
+      reservationLost("Fulfilment must use the original order market and stock location.");
     const coverage = await this.coverage.lockExact(tx, {
       claimType: "order",
       claimId: order.id,
@@ -337,7 +340,7 @@ export class FulfilmentCommandService {
     if (rows.some(r => !["active","expired"].includes(r.state)) || order.paymentStatus !== "succeeded")
       reservationLost("Order stock hold expired. Verified payment and stock recovery are required.");
     const locations = [...new Set(rows.map(r => r.position.locationId))];
-    if (locations.length !== 1 || locations[0] !== this.config.commerce.locationId || (expectedLocation && locations[0] !== expectedLocation))
+    if (locations.length !== 1 || locations[0] !== this.config.commerce.locationId || (expectedLocation && locations[0] !== expectedLocation) || (order.sourceLocationId !== null && locations[0] !== order.sourceLocationId))
       reservationLost("Expired reservation location could not be safely verified.");
     const money = await this.paymentCapture.lockForOrder(tx, order.id);
     const capture = money.successfulCaptures[0];

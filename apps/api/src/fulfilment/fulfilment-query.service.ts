@@ -74,7 +74,7 @@ export class FulfilmentQueryService {
   ): CoverageState {
     const rows = this.selectReservations(order, allRows);
     const locations = [...new Set(rows.map((row) => row.position.locationId))];
-    const locationId = order.fulfilmentRun?.locationId ?? locations[0] ?? this.fallbackLocation();
+    const locationId = order.sourceLocationId ?? order.fulfilmentRun?.locationId ?? locations[0] ?? this.fallbackLocation();
 
     if (order.stockConsumedAt) {
       return {
@@ -92,7 +92,10 @@ export class FulfilmentQueryService {
     const now = Date.now();
     const expected = new Map(order.lines.map((line) => [line.id, line]));
     const generations = new Set<number>();
-    let reservationLost = locations.length !== 1 || rows.some((row) => row.expiresAt.getTime() <= now);
+    const marketMismatch = order.marketCountry !== "GH" || order.currency !== "GHS" ||
+      (order.sourceLocationId !== null && order.fulfilmentRun !== null && order.fulfilmentRun.locationId !== order.sourceLocationId);
+    let reservationLost = marketMismatch || locations.length !== 1 ||
+      rows.some((row) => row.position.locationId !== locationId || row.expiresAt.getTime() <= now);
     const totals = new Map<string, Prisma.Decimal>();
 
     for (const row of rows) {
@@ -132,7 +135,7 @@ export class FulfilmentQueryService {
       reservations: rows,
       locationId,
       reservationLost,
-      recoverableExpiry: allRows.length>0 &&
+      recoverableExpiry: !marketMismatch && allRows.length>0 &&
         allRows.every(row=>["active","expired"].includes(row.state) &&
           (row.state==="expired" || row.expiresAt.getTime()<=now) &&
           row.position.locationId===locationId &&
