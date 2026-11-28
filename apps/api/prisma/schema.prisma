@@ -276,6 +276,7 @@ model StockLot {
   originalPhysicalReturnCustodies PhysicalReturnCustody[] @relation("PhysicalReturnOriginalLot")
   quarantinedPhysicalReturnCustody PhysicalReturnCustody? @relation("PhysicalReturnQuarantineLot")
   physicalReturnResaleReview PhysicalReturnResaleReview?
+  procurementMatchLine ProcurementMatchedReceiptLine?
   @@unique([id, positionId])
   @@index([positionId, kind, quarantined, expiryDate])
 }
@@ -333,6 +334,7 @@ model StockReceipt {
   movements StockMovement[]
   physicalReturnCustodies PhysicalReturnCustody[]
   physicalReturnResaleReviews PhysicalReturnResaleReview[]
+  procurementMatch ProcurementMatchedReceipt?
 }
 
 model StockMovement {
@@ -1981,6 +1983,7 @@ model ProcurementPurchaseOrder {
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   lines ProcurementPurchaseLine[]
   transmission ProcurementPurchaseTransmission?
+  procurementReceipts ProcurementMatchedReceipt[]
   @@index([locationId,status,createdAt,id])
   @@index([supplierId,createdAt])
 }
@@ -1997,6 +2000,7 @@ model ProcurementPurchaseLine {
   quantity Decimal @db.Decimal(12,3)
   unitCostMinor Int
   lineTotalMinor Int
+  matchedReceiptLines ProcurementMatchedReceiptLine[]
   @@unique([orderId,variantId])
 }
 
@@ -2010,4 +2014,35 @@ model ProcurementPurchaseTransmission {
   sentAt DateTime @db.Timestamptz(3)
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   recordedBy String
+}
+
+model ProcurementMatchedReceipt {
+  id String @id @default(uuid())
+  orderId String
+  order ProcurementPurchaseOrder @relation(fields:[orderId],references:[id],onDelete:Restrict)
+  stockReceiptId String @unique
+  stockReceipt StockReceipt @relation(fields:[stockReceiptId],references:[id],onDelete:Restrict)
+  deliveryReference String
+  orderVersion Int
+  receivedBy String
+  receivedAt DateTime @default(now()) @db.Timestamptz(3)
+  note String
+  lines ProcurementMatchedReceiptLine[]
+  @@unique([orderId,deliveryReference])
+  @@index([orderId,receivedAt])
+}
+model ProcurementMatchedReceiptLine {
+  id String @id @default(uuid())
+  receiptId String
+  receipt ProcurementMatchedReceipt @relation(fields:[receiptId],references:[id],onDelete:Restrict)
+  purchaseLineId String
+  purchaseLine ProcurementPurchaseLine @relation(fields:[purchaseLineId],references:[id],onDelete:Restrict)
+  stockLotId String @unique
+  stockLot StockLot @relation(fields:[stockLotId],references:[id],onDelete:Restrict)
+  quantity Decimal @db.Decimal(12,3)
+  unitCostMinor Int
+  lotNumber String
+  expiryDate DateTime? @db.Date
+  quarantined Boolean
+  @@index([purchaseLineId])
 }

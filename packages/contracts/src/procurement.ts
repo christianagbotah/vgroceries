@@ -55,13 +55,15 @@ export type ProcurementPoInput=z.infer<typeof procurementPoCreateSchema>;
 export type ProcurementPoUpdate=z.infer<typeof procurementPoUpdateSchema>;
 export type ProcurementPoAction=z.infer<typeof procurementPoActionSchema>;
 export interface ProcurementPoLine{
- variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lineTotalMinor:number;
+ variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lineTotalMinor:number;receivedQuantity:string;remainingQuantity:string;
 }
 export interface ProcurementPoRow{
  id:string;reference:string;supplierId:string;supplierCode:string;supplierName:string;locationId:string;locationName:string;
  currency:"GHS";status:ProcurementPoStatus;version:number;expectedOn:string|null;note:string;totalMinor:number;createdAt:string;
  submittedAt:string|null;submissionNote:string|null;decidedAt:string|null;decisionNote:string|null;lines:ProcurementPoLine[];
  transmission:{channel:typeof procurementTransmissionChannels[number];reference:string;sentAt:string;recordedAt:string}|null;
+ receivingStatus:"not_received"|"partial"|"complete";
+ canReceive:boolean;
  canEdit:boolean;canSubmit:boolean;canCancel:boolean;canDecide:boolean;canRecordSent:boolean;
 }
 export interface ProcurementPoPage{
@@ -74,3 +76,22 @@ export interface ProcurementPoOptions{
  moreSuppliers:boolean;moreVariants:boolean;
 }
 export interface ProcurementPoOutcome{id:string;reference:string;version:number;status:ProcurementPoStatus}
+
+export const matchedPurchaseReceiptSchema=z.strictObject({
+ orderId:z.string().uuid(),
+ version:z.number().int().positive().max(2147483646),
+ deliveryReference:z.string().trim().toUpperCase().min(3).max(120).regex(/^[A-Z0-9][A-Z0-9 _./-]*$/),
+ note:z.string().trim().min(3).max(500),
+ inspected:z.literal(true),
+ lines:z.array(z.strictObject({
+   variantId:z.string().min(1).max(128),
+   quantity:z.string().regex(/^\d{1,7}(\.\d{1,3})?$/).refine(v=>Number(v)>0&&Number(v)<=1000000),
+   lotNumber:z.string().trim().min(1).max(120),
+   expiryDate:z.iso.date().refine(v=>v>="2000-01-01"&&v<="2099-12-31").nullable(),
+   quarantine:z.boolean(),
+ })).min(1).max(50).refine(v=>new Set(v.map(l=>JSON.stringify([l.variantId,l.lotNumber.toUpperCase()]))).size===v.length,"Duplicate lot in receipt"),
+});
+export type MatchedPurchaseReceiptInput=z.infer<typeof matchedPurchaseReceiptSchema>;
+export interface MatchedPurchaseReceiptOutcome{
+ receiptId:string;orderId:string;version:number;receivingStatus:"partial"|"complete";quarantinedLots:number;
+}

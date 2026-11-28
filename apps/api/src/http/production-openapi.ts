@@ -6339,6 +6339,12 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       },
                       "lineTotalMinor": {
                         "type": "integer"
+                      },
+                      "receivedQuantity": {
+                        "type": "string"
+                      },
+                      "remainingQuantity": {
+                        "type": "string"
                       }
                     },
                     "required": [
@@ -6349,7 +6355,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       "unit",
                       "quantity",
                       "unitCostMinor",
-                      "lineTotalMinor"
+                      "lineTotalMinor",
+                      "receivedQuantity",
+                      "remainingQuantity"
                     ],
                     "additionalProperties": false
                   }
@@ -6406,6 +6414,17 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 },
                 "canRecordSent": {
                   "type": "boolean"
+                },
+                "receivingStatus": {
+                  "type": "string",
+                  "enum": [
+                    "not_received",
+                    "partial",
+                    "complete"
+                  ]
+                },
+                "canReceive": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -6433,7 +6452,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "canDecide",
                 "submissionNote",
                 "transmission",
-                "canRecordSent"
+                "canRecordSent",
+                "receivingStatus",
+                "canReceive"
               ],
               "additionalProperties": false
             }
@@ -7325,6 +7346,276 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/ProcurementPoAction"
+            }
+          }
+        }
+      }
+    }
+  }
+});
+  Object.assign(doc.components!.schemas!, {
+  "MatchedPurchaseReceiptInput": {
+    "type": "object",
+    "properties": {
+      "orderId": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "version": {
+        "type": "integer",
+        "minimum": 1
+      },
+      "deliveryReference": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 120
+      },
+      "note": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 500
+      },
+      "inspected": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "lines": {
+        "type": "array",
+        "minItems": 1,
+        "maxItems": 50,
+        "items": {
+          "type": "object",
+          "properties": {
+            "variantId": {
+              "type": "string"
+            },
+            "quantity": {
+              "type": "string",
+              "pattern": "^\\d{1,7}(\\.\\d{1,3})?$"
+            },
+            "lotNumber": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 120
+            },
+            "expiryDate": {
+              "type": "string",
+              "format": "date",
+              "nullable": true
+            },
+            "quarantine": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "variantId",
+            "quantity",
+            "lotNumber",
+            "expiryDate",
+            "quarantine"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "orderId",
+      "version",
+      "deliveryReference",
+      "note",
+      "inspected",
+      "lines"
+    ],
+    "additionalProperties": false
+  },
+  "MatchedPurchaseReceiptOutcomeEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "receiptId": {
+            "type": "string"
+          },
+          "orderId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "receivingStatus": {
+            "type": "string",
+            "enum": [
+              "partial",
+              "complete"
+            ]
+          },
+          "quarantinedLots": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "receiptId",
+          "orderId",
+          "version",
+          "receivingStatus",
+          "quarantinedLots"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/inventory/receive-purchase": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Record inspected supplier goods against a transmitted, approved purchase order in the authorized configured stock location. Atomic revision, remaining quantity, approved unit cost, stock movement, receipt linkage and quarantine checks.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MatchedPurchaseReceiptOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Invalid order state, stale revision, duplicate delivery, excess quantity or replay conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/MatchedPurchaseReceiptInput"
             }
           }
         }

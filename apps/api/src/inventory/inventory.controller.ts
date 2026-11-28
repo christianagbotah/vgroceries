@@ -12,7 +12,7 @@ import {
 import { ApiBody, ApiCookieAuth, ApiHeader, ApiTags, ApiExcludeEndpoint } from "@nestjs/swagger";
 import {
   catalogQuerySchema,
-  stockReceiveRequestSchema,
+  stockReceiveRequestSchema, matchedPurchaseReceiptSchema,
   requestAdjustmentSchema, decideAdjustmentSchema,
 } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
@@ -122,6 +122,14 @@ export class InventoryController {
     return { ok: true, data: await this.adjustments.decide(req, parsed.data) };
   }
 
+  @Post("receive-purchase")
+  @ApiExcludeEndpoint()
+  @Permission("inventory.receive")
+  async receivePurchase(@Req()req:AuthRequest,@Body()raw:unknown,@Headers("idempotency-key")key?:string){
+    const parsed=matchedPurchaseReceiptSchema.safeParse(raw);
+    if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Valid matched receipt and Idempotency-Key required.");
+    return {ok:true,data:await this.inventory.receivePurchase(req,parsed.data,key)};
+  }
   @Post("receive")
   @Permission("inventory.receive")
   @ApiHeader({
