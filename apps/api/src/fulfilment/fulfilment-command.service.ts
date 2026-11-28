@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { AllocationService } from "../inventory/allocation.service";
+import { paidStockCommitmentDeadline } from "../inventory/paid-stock-commitment";
 import {
   fulfilmentActionResponseSchema,
   type FulfilmentActionResponse,
@@ -350,7 +351,7 @@ export class FulfilmentCommandService {
     const locationId = locations[0]!;
     await this.allocation.ensureClaimCoverage(tx, {
       claimType: "order", claimId: order.id, locationId,
-      expiresAt: new Date(now.getTime() + this.config.payments.confirmedHoldMinutes * 60_000),
+      expiresAt: paidStockCommitmentDeadline(),
       actorId: context.actorId, requestId: context.requestId, lines: this.expectedLines(order),
     });
     return (await this.lockCoverage(tx, order, locationId)).locationId;

@@ -298,6 +298,7 @@ test("paid order stranded in picking can recover an expired reservation without 
  assert.equal(await db.orderEvent.count({where:{orderId:f.order.id,action:"fulfilment.reservation_recovered"}}),1);
  const hold=await db.reservation.findFirstOrThrow({where:{claimId:f.order.id,state:"active",generation:2}});
  assert.equal(hold.quantity.toString(),"2");
+ assert.equal(hold.expiresAt.toISOString(),"9999-12-31T23:59:59.999Z");
  assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString(),before);
  const after=await request("GET",path,{token:admin});
  assert.ok(after.body.data.allowedActions.includes("record_pick"));

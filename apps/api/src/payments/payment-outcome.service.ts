@@ -2,6 +2,7 @@ import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { AllocationService } from "../inventory/allocation.service";
+import { paidStockCommitmentDeadline } from "../inventory/paid-stock-commitment";
 import { ApiProblem } from "../http/errors";
 import type { PaymentProviderObservation } from "./payment-provider";
 
@@ -157,7 +158,7 @@ export class PaymentOutcomeService {
     state: Awaited<ReturnType<PaymentOutcomeService["lockAuthority"]>>,
     observation: PaymentProviderObservation,
   ): Promise<PaymentOutcomeResult> {
-    const { payments, commerce } = this.authority();
+    const { commerce } = this.authority();
     const { attempt, order, hasNewerAttempt } = state;
     if (terminal.has(attempt.status)) {
       if (attempt.status === "succeeded")
@@ -174,7 +175,7 @@ export class PaymentOutcomeService {
           claimType: "order",
           claimId: order.id,
           locationId: commerce.locationId,
-          expiresAt: new Date(Date.now() + payments.confirmedHoldMinutes * 60_000),
+          expiresAt: paidStockCommitmentDeadline(),
           actorId: context.actorId,
           requestId: context.requestId,
           lines: order.lines.map((line) => ({ claimLineId: line.id, variantId: line.variantId, quantity: line.quantity.toString() })),
