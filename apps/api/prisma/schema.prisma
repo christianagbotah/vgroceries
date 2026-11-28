@@ -1864,4 +1864,19 @@ model BranchMarketDraft {
   fallbackProvider String?
   version Int @default(1)
   updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+  merchants BranchMerchantDraft[]
+}
+
+// Encrypted write-only merchant onboarding candidate, not a payment credential source.
+model BranchMerchantDraft {
+  branchId String
+  branch BranchMarketDraft @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  provider String
+  branchVersion Int
+  country String
+  currency String
+  ciphertext String
+  version Int @default(1)
+  updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+  @@id([branchId, provider])
 }

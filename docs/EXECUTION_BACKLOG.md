@@ -356,3 +356,11 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Country/provider planning policy PR #254 merged eb1be4f97aceb6ab0d8d309797b1535ba50feb14; exact main CI and API success. No live routing changes.
 - [ ] Branch market draft vertical slice submitted: additive planning table, strict server-derived country/currency/timezone, one head-office draft, code uniqueness, versioned admin-only create/update/list, audit trail, responsive Settings UI and provider compatibility checks. No credentials, no active location binding or commerce changes. Verify CI and migration in isolated DB before deployment.
 - [ ] Next: secure per-market merchant configuration, location provisioning/ownership and server-resolved market isolation, price books and immutable currency snapshots, provider adapter integration and callback/refund verification. Do not enable unverified foreign markets.
+
+
+### 2026-11-28 — execution ownership checkpoint
+- [x] Full audit: 134 open numbered acceptance items and 39 open PRs before #255 merge; many are evidence gates, not missing code. Preserve historical work; port focused changes rather than wholesale stale-branch merges.
+- [x] Branch onboarding #255 passed CI/API on exact head e10abbd62cb98229794e9d4052ac06eec66b0cfe and merged 108654729eeeeb1e377ef5af7d2215014d0aaaf2. Production migration/release still open.
+- [ ] Branch merchant draft slice submitted: per-branch/provider encrypted credentials, revision/country/currency-bound AAD, strict provider schemas, no-store admin metadata, versioned writes, audit, UI, negative authorization and isolation tests. No keys provisioned, no real gateway calls or routing enabled.
+- [ ] Prioritize market authority and money snapshots, then review and selectively port historical Flutterwave PR #135; live Ghana checkout remains GHS only. Require independently verified status, correct amount/currency, callback authenticity, original merchant refund and no automatic fallback on uncertain initiation.
+- [ ] Continue all P0 customer checkout/recovery, payment/notifications, POS, inventory, fulfilment, COD/returns and ops acceptance before P1 reporting, AI and device work. Missing live merchant credentials, independent backup destination, customer receipt and actual staff acceptance remain separately tracked evidence gates.

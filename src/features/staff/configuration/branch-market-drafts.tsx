@@ -4,6 +4,7 @@ import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {Label} from "@/components/ui/label";
 import {configurationApi} from "./client";
+import {BranchMerchantDrafts} from "./branch-merchant-drafts";
 import {branchMarkets,branchProviderLabels,branchMarketDraftCreateSchema,marketProviderCoverage,type BranchMarketDraftInput,type BranchMarketDraftView} from "@/services/contracts";
 
 const empty:BranchMarketDraftInput={code:"",name:"",kind:"branch",country:"GH",primaryProvider:null,fallbackProvider:null};
@@ -15,6 +16,7 @@ export function BranchMarketDrafts(){
   const [rows,setRows]=useState<BranchMarketDraftView[]|null>(null);
   const [form,setForm]=useState<BranchMarketDraftInput>(empty);
   const [editing,setEditing]=useState<BranchMarketDraftView|null>(null);
+  const [merchantBranch,setMerchantBranch]=useState<BranchMarketDraftView|null>(null);
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState("");
   const [notice,setNotice]=useState("");
@@ -31,7 +33,7 @@ export function BranchMarketDrafts(){
     try{
       const saved=editing?await configurationApi.updateBranchMarket(editing.id,{...parsed.data,version:editing.version}):await configurationApi.createBranchMarket(parsed.data);
       setRows(prev=>[...(prev??[]).filter(row=>row.id!==saved.id),saved].sort((a,b)=>a.name.localeCompare(b.name)));
-      setEditing(null);setForm(empty);setNotice("Branch draft saved. Storefront and payments remain inactive.");
+      setEditing(null);setForm(empty);setMerchantBranch(null);setNotice("Branch draft saved. Storefront and payments remain inactive.");
     }catch(e){setError(e instanceof Error?e.message:"Unable to save branch draft.");}finally{setBusy(false);}
   }
   const providerOption=(p:keyof typeof branchProviderLabels)=> <option key={p} value={p}>{branchProviderLabels[p]}{marketProviderCoverage(form.country,market.currency,p)==="requires_country_confirmation"?" (country confirmation required)":""}</option>;
@@ -42,8 +44,9 @@ export function BranchMarketDrafts(){
     {!rows?<Button variant="outline" onClick={()=>setReload(v=>v+1)} disabled={busy}>Reload branch drafts</Button>:<>
       <div className="space-y-2">
         {rows.length===0&&<p className="text-sm text-muted-foreground">No branch market drafts yet.</p>}
-        {rows.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div className="min-w-0"><p className="font-semibold break-words">{row.name} · {row.code}</p><p className="text-sm text-muted-foreground">{row.kind==="head_office"?"Head office":"Branch"} · {branchMarkets[row.country].name} · {row.currency} · Draft only</p><p className="text-xs text-muted-foreground">{row.primaryProvider?branchProviderLabels[row.primaryProvider]:"No provider selected"}{row.fallbackProvider?" / "+branchProviderLabels[row.fallbackProvider]:""}</p></div><Button size="sm" variant="outline" disabled={busy} onClick={()=>{setEditing(row);setForm(toInput(row));setError("");setNotice("");}}>Edit draft</Button></div>)}
+        {rows.map(row=><div key={row.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3"><div className="min-w-0"><p className="font-semibold break-words">{row.name} · {row.code}</p><p className="text-sm text-muted-foreground">{row.kind==="head_office"?"Head office":"Branch"} · {branchMarkets[row.country].name} · {row.currency} · Draft only</p><p className="text-xs text-muted-foreground">{row.primaryProvider?branchProviderLabels[row.primaryProvider]:"No provider selected"}{row.fallbackProvider?" / "+branchProviderLabels[row.fallbackProvider]:""}</p></div><Button size="sm" variant="outline" disabled={busy} onClick={()=>{setEditing(row);setForm(toInput(row));setError("");setNotice("");}}>Edit draft</Button><Button size="sm" variant="outline" disabled={busy} onClick={()=>setMerchantBranch(row)}>Merchant accounts</Button></div>)}
       </div>
+      {merchantBranch&&<BranchMerchantDrafts key={merchantBranch.id+":"+merchantBranch.version} branch={merchantBranch}/>}
       <form className="space-y-4 border-t pt-4" onSubmit={save}>
         <h3 className="font-semibold">{editing?"Edit branch draft":"Create branch draft"}</h3>
         <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">

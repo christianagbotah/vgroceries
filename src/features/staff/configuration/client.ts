@@ -1,4 +1,4 @@
-import type { BranchMarketDraftInput, BranchMarketDraftView } from "@/services/contracts";
+import type { BranchMarketDraftInput, BranchMarketDraftView, BranchMerchantDraftInput, BranchMerchantStatusResponse } from "@/services/contracts";
 import { api } from "@/services/client";
 import { resolveClientAdapter, ApiError } from "@/services/adapters/browser";
 
@@ -12,6 +12,8 @@ export function requireRealAdminTransport() {
   if (resolveClientAdapter().kind !== "http:api") throw new ApiError("UNAVAILABLE","Sign in with a real administrator account to manage persistent configuration. Demo sessions cannot save these settings.");
 }
 export const configurationApi = {
+  branchMerchants:async(id:string)=>{requireRealAdminTransport();return api<BranchMerchantStatusResponse>("admin.branch-merchant.list",{query:{id}});},
+  saveBranchMerchant:(id:string,body:BranchMerchantDraftInput)=>{requireRealAdminTransport();return api<{version:number;activationSupported:false}>("admin.branch-merchant.save",{query:{id},body});},
   branchMarkets:async()=>{requireRealAdminTransport();return api<BranchMarketDraftView[]>("admin.branch-market.list");},
   createBranchMarket:(body:BranchMarketDraftInput)=>{requireRealAdminTransport();return api<BranchMarketDraftView>("admin.branch-market.create",{body});},
   updateBranchMarket:(id:string,body:BranchMarketDraftInput & {version:number})=>{requireRealAdminTransport();return api<BranchMarketDraftView>("admin.branch-market.update",{query:{id},body});},
