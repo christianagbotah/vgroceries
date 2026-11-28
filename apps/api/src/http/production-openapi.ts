@@ -4587,5 +4587,403 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "AdminOperationalReportEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "salesByDay": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "date": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "onlineMinor": {
+                  "type": "integer"
+                },
+                "posMinor": {
+                  "type": "integer"
+                },
+                "orders": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "date",
+                "onlineMinor",
+                "posMinor",
+                "orders"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "topProducts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "variant": {
+                  "type": "string"
+                },
+                "qty": {
+                  "type": "number"
+                },
+                "revenueMinor": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "name",
+                "variant",
+                "qty",
+                "revenueMinor"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "fulfilmentCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "deliveryCounts": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "integer"
+            }
+          },
+          "returnsSummary": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "integer"
+              },
+              "pending": {
+                "type": "integer"
+              },
+              "resolved": {
+                "type": "integer"
+              },
+              "refundedMinor": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "total",
+              "pending",
+              "resolved",
+              "refundedMinor"
+            ],
+            "additionalProperties": false
+          },
+          "cashSummary": {
+            "type": "object",
+            "properties": {
+              "openSessions": {
+                "type": "integer"
+              },
+              "expectedMinor": {
+                "type": "integer"
+              },
+              "lastClosedDiffMinor": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "openSessions",
+              "expectedMinor",
+              "lastClosedDiffMinor"
+            ],
+            "additionalProperties": false
+          },
+          "stockValue": {
+            "type": "object",
+            "properties": {
+              "costBasisMinor": {
+                "type": "integer"
+              },
+              "sellableUnits": {
+                "type": "number"
+              },
+              "zeroVariants": {
+                "type": "integer"
+              },
+              "lowVariants": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "costBasisMinor",
+              "sellableUnits",
+              "zeroVariants",
+              "lowVariants"
+            ],
+            "additionalProperties": false
+          },
+          "paymentsReconciliation": {
+            "type": "object",
+            "properties": {
+              "settled": {
+                "type": "integer"
+              },
+              "unsettled": {
+                "type": "integer"
+              },
+              "exceptions": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "settled",
+              "unsettled",
+              "exceptions"
+            ],
+            "additionalProperties": false
+          },
+          "reportScope": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date"
+              },
+              "to": {
+                "type": "string",
+                "format": "date"
+              },
+              "generatedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "country": {
+                "type": "string",
+                "enum": [
+                  "GH"
+                ]
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "GHS"
+                ]
+              },
+              "stockLocationId": {
+                "type": "string"
+              },
+              "posLocationId": {
+                "type": "string"
+              },
+              "unknownCostLots": {
+                "type": "integer"
+              },
+              "missingPosReceiptCount": {
+                "type": "integer"
+              },
+              "lastClosedExists": {
+                "type": "boolean"
+              },
+              "undatedRefundCount": {
+                "type": "integer"
+              }
+            },
+            "required": [
+              "from",
+              "to",
+              "generatedAt",
+              "country",
+              "currency",
+              "stockLocationId",
+              "posLocationId",
+              "unknownCostLots",
+              "missingPosReceiptCount",
+              "lastClosedExists",
+              "undatedRefundCount"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "salesByDay",
+          "topProducts",
+          "fulfilmentCounts",
+          "deliveryCounts",
+          "returnsSummary",
+          "cashSummary",
+          "stockValue",
+          "paymentsReconciliation",
+          "reportScope"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/reports": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Administrator-only Ghana operational report, bounded inclusive UTC dates, gross online order and verified counter cash values, current configured branch snapshots, no personal records or settlement claim.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminOperationalReportEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "409": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "from",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "date"
+          }
+        },
+        {
+          "name": "to",
+          "in": "query",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "date"
+          }
+        }
+      ]
+    }
+  }
+});
   return doc;
 }

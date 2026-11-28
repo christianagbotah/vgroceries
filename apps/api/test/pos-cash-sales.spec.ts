@@ -143,6 +143,11 @@ test("one counted cash sale atomically depletes reserved goods and updates till 
   const receipt=await api("GET",`/admin/pos/cash-sales/${sale.id}`,admin);
   assert.equal(receipt.status,200);
   assert.equal(receipt.payload.data.reference,sale.reference);
+  const reportDate=new Date().toISOString().slice(0,10);
+  const operational=await api("GET","/admin/reports?from="+reportDate+"&to="+reportDate,admin);
+  assert.equal(operational.status,200,JSON.stringify(operational.payload));
+  assert.equal(operational.payload.data.salesByDay[0].posMinor,sale.subtotalMinor);
+  assert.ok(operational.payload.data.topProducts.some((row:{revenueMinor:number})=>row.revenueMinor>0));
   // Authenticated cash and till records must not enter shared/browser caches.
   for(const path of [
     "/admin/pos/cash-sales",
