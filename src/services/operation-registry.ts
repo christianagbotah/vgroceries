@@ -110,6 +110,7 @@ export const operationMeta: Record<string, OperationMeta> = {
   "admin.verified.fulfilment.detail": {},
   "admin.verified.fulfilment.pick": { invalidates: [...ORD, ...STOCK] },
   "admin.verified.fulfilment.confirm": { invalidates: [...ORD, ...STOCK, ...CAT] },
+  "admin.verified.fulfilment.recover-reservation": { invalidates: [...ORD, ...STOCK, ...CAT] },
   "admin.verified.fulfilment.start-picking": { invalidates: [...ORD, ...STOCK] },
   "admin.verified.fulfilment.pack": { invalidates: [...ORD, ...STOCK] },
   "admin.verified.fulfilment.handover": { invalidates: [...ORD, ...STOCK, ...CAT, ...DEL, ...PAY] },

@@ -113,6 +113,14 @@ export class FulfilmentController {
     return { ok: true, data: await this.commands.confirm(orderId, this.context(req)) };
   }
 
+  @Post("orders/:orderId/recover-reservation")
+  @HttpCode(200)
+  async recoverReservation(@Req() req:AuthRequest,@Param("orderId") orderId:string,@Body() body:unknown) {
+    this.requireAdmin(req);
+    this.parse(fulfilmentStartPickingRequestSchema,body,"Reservation recovery body is invalid.");
+    return {ok:true,data:await this.commands.recoverReservation(orderId,this.context(req))};
+  }
+
   @Post("orders/:orderId/start-picking")
   @HttpCode(200)
   async startPicking(

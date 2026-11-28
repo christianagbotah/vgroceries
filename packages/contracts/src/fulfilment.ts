@@ -20,6 +20,7 @@ export type ProductionFulfilmentStatus = z.infer<typeof fulfilmentStatusSchema>;
 export const fulfilmentActionSchema = z.enum([
   "confirm",
   "start_picking",
+  "recover_reservation",
   "record_pick",
   "pack",
   "handover",

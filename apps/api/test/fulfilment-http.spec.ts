@@ -276,3 +276,42 @@ test("paid order cannot reacquire an expired hold when another order owns the st
   assert.equal(await db.fulfilmentRun.count({where:{orderId:fixture.order.id}}),0);
   assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString(),before);
 });
+
+test("paid order stranded in picking can recover an expired reservation without another charge",async()=>{
+ const f=await createOrder("paid-picking-recovery");const admin=await native("admin-commerce@example.test");
+ await db.paymentAttempt.create({data:{id:"picking-recovery-capture",orderId:f.order.id,provider:"fake",method:"mobile_money",currency:"GHS",amountMinor:1000,merchantReference:"PICKING-RECOVERY-CAPTURE",status:"succeeded",initiationState:"accepted",settlementState:"reconciled",resolvedAt:new Date(Date.now()-120000)}});
+ const path="/admin/fulfilment/orders/"+f.order.id;
+ assert.equal((await request("POST",path+"/confirm",{token:admin,key:"recovery-confirm-1",body:{}})).response.status,200);
+ assert.equal((await request("POST",path+"/start-picking",{token:admin,key:"recovery-start-1",body:{}})).response.status,200);
+ await db.reservation.update({where:{id:f.reservation.id},data:{expiresAt:new Date(Date.now()-60000)}});
+ const detail=await request("GET",path,{token:admin});
+ assert.ok(detail.body.data.allowedActions.includes("recover_reservation"));
+ assert.ok(!detail.body.data.allowedActions.includes("record_pick"));
+ const before=(await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString();
+ const input={token:admin,key:"recovery-restore-1",body:{}};
+ const result=await request("POST",path+"/recover-reservation",input);
+ assert.equal(result.response.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.data.fulfilmentStatus,"picking");
+ const replay=await request("POST",path+"/recover-reservation",input);
+ assert.equal(replay.response.status,200);
+ assert.equal(await db.paymentAttempt.count({where:{orderId:f.order.id}}),1);
+ assert.equal(await db.orderEvent.count({where:{orderId:f.order.id,action:"fulfilment.reservation_recovered"}}),1);
+ const hold=await db.reservation.findFirstOrThrow({where:{claimId:f.order.id,state:"active",generation:2}});
+ assert.equal(hold.quantity.toString(),"2");
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString(),before);
+ const after=await request("GET",path,{token:admin});
+ assert.ok(after.body.data.allowedActions.includes("record_pick"));
+ assert.ok(!after.body.data.allowedActions.includes("recover_reservation"));
+ assert.equal((await request("PUT",path+"/picks/"+hold.id,{token:admin,key:"recovery-pick-1",body:{pickedQuantity:"2"}})).response.status,200);
+ assert.equal((await request("POST",path+"/pack",{token:admin,key:"recovery-pack-1",body:{}})).response.status,200);
+});
+test("expired picking order without verified capture cannot recover",async()=>{
+ const f=await createOrder("picking-recovery-unverified");const admin=await native("admin-commerce@example.test");
+ const path="/admin/fulfilment/orders/"+f.order.id;
+ assert.equal((await request("POST",path+"/confirm",{token:admin,key:"unverified-confirm",body:{}})).response.status,200);
+ assert.equal((await request("POST",path+"/start-picking",{token:admin,key:"unverified-start",body:{}})).response.status,200);
+ await db.reservation.update({where:{id:f.reservation.id},data:{expiresAt:new Date(Date.now()-60000)}});
+ const result=await request("POST",path+"/recover-reservation",{token:admin,key:"unverified-recover",body:{}});
+ assert.equal(result.response.status,409);
+ assert.equal(await db.reservation.count({where:{claimId:f.order.id,generation:2}}),0);
+});

@@ -197,6 +197,11 @@ export class FulfilmentQueryService {
       if (action === "handover") return reasons.length === 0;
       return true;
     });
+    // Offer an explicit recovery request; the command rechecks exact financial
+    // evidence, location, stock and prior physical picks under the order lock.
+    if(coverage.reservationLost && order.paymentStatus==="succeeded" &&
+      ["confirmed","picking"].includes(order.fulfilmentStatus) && order.fulfilmentRun?.confirmedAt)
+      allowedActions.push("recover_reservation");
     return {
       blockingReasons: reasons,
       allowedActions,

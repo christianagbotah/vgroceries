@@ -432,9 +432,9 @@ export const apiOps = {
     if(!result.success || result.data.orderId!==orderId)throw new ApiError("BAD_RESPONSE","Fulfilment detail could not be verified.");
     return result.data;
   },
-  verifiedFulfilmentAction: async (orderId:string,action:"confirm"|"start-picking"|"pack"|"handover") => {
+  verifiedFulfilmentAction: async (orderId:string,action:"confirm"|"start-picking"|"pack"|"handover"|"recover-reservation",recoveryKey?:string) => {
     if(!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","A real staff session is required.");
-    const result=fulfilmentActionResponseSchema.safeParse(await api("admin.verified.fulfilment."+action,{query:{orderId},body:{},idempotencyKey:"fulfilment:"+action+":"+orderId}));
+    const result=fulfilmentActionResponseSchema.safeParse(await api("admin.verified.fulfilment."+action,{query:{orderId},body:{},idempotencyKey:action==="recover-reservation"?(recoveryKey??"recover:"+crypto.randomUUID()):"fulfilment:"+action+":"+orderId}));
     if(!result.success || result.data.orderId!==orderId)throw new ApiError("BAD_RESPONSE","Action outcome could not be verified. Refresh before retrying.");
     return result.data;
   },
