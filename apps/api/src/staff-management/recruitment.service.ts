@@ -3,7 +3,7 @@ import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {hashPassword,randomToken,tokenHash} from "../identity/crypto";
-import {normalizeGhanaPhone,recruitmentTransitions,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring} from "@variety/contracts";
+import {normalizeGhanaPhone,recruitmentTransitions,recruitmentInterviewApprovalReady,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring} from "@variety/contracts";
 const conflict=(message:string)=>new ApiProblem(409,"RECRUITMENT_CONFLICT",message);
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Vacancy or application not found.");
 const publicSelect={id:true,title:true,role:true,locationName:true,description:true,requirements:true,employmentType:true,closingAt:true} as const;
@@ -82,9 +82,11 @@ export class RecruitmentService {
    const row=await tx.recruitmentApplication.findUnique({where:{id}});
    if(!row)throw missing();
    if(row.version!==body.version||!recruitmentTransitions[row.status]?.includes(body.status))throw conflict("Application changed or this review transition is not allowed.");
-   if(body.status==="interview"&&(!body.interviewAt||new Date(body.interviewAt)<=new Date()))throw new ApiProblem(400,"VALIDATION_FAILED","Schedule a future interview.");
+   const now=new Date();
+   if(body.status==="interview"&&(!body.interviewAt||new Date(body.interviewAt)<=now))throw new ApiProblem(400,"VALIDATION_FAILED","Schedule a future interview.");
+   if(body.status==="approved"&&!recruitmentInterviewApprovalReady(row.interviewAt,now))throw conflict("The scheduled interview has not taken place yet. Complete the interview before approving.");
    const updated=await tx.recruitmentApplication.update({where:{id},data:{status:body.status,reviewNote:body.note,interviewAt:body.status==="interview"?new Date(body.interviewAt!):row.interviewAt,version:{increment:1}}});
-   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status}}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status,previousInterviewAt:row.interviewAt?.toISOString()??null,interviewAt:updated.interviewAt?.toISOString()??null}}});
    return updated;
   });
  }
