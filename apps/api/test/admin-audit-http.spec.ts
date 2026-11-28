@@ -50,7 +50,7 @@ test("operational reports require admin authority, bounded UTC dates and a real 
  ["unpaid","pending","awaiting_confirmation","2001-04-05T23:59:59Z",500],
  ["cancelled","succeeded","cancelled","2001-04-05T10:00:00Z",2000],
  ["outside","succeeded","confirmed","2001-04-06T00:00:00Z",3000],
- ] as const)await db.order.create({data:{id:"report-order-"+suffix,reference:"SYNTHETIC-REPORT-"+suffix,customerName:"Synthetic report customer",customerPhone:"0000000000",fulfilment:"delivery",paymentMethod:"mobile_money",paymentStatus,fulfilmentStatus,deliveryStatus:"unassigned",subtotalMinor:totalMinor,totalMinor,verificationKeyVersion:1,verificationCodeHash:"a".repeat(64),createdAt:new Date(createdAt)}});
+ ] as const)await db.order.create({data:{id:"report-order-"+suffix,reference:"SYNTHETIC-REPORT-"+suffix,customerUserId:"audit-test-customer",customerName:"Synthetic report customer",customerPhone:"0000000000",fulfilment:"delivery",paymentMethod:"mobile_money",paymentStatus,fulfilmentStatus,deliveryStatus:"unassigned",subtotalMinor:totalMinor,totalMinor,verificationKeyVersion:1,verificationCodeHash:"a".repeat(64),createdAt:new Date(createdAt)}});
  const result=await request(route+q,admin);assert.equal(result.status,200,JSON.stringify(result.body));
  assert.deepEqual(result.body.data.salesByDay,[{date:"2001-04-05",onlineMinor:1250,posMinor:0,orders:2}]);
  assert.equal(result.body.data.reportScope.currency,"GHS");
