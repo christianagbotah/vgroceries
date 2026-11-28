@@ -12,6 +12,7 @@ const publicSelect={id:true,title:true,role:true,locationName:true,description:t
 export class RecruitmentService {
  constructor(private readonly db:Database,@Inject(API_CONFIG) private readonly config:ApiConfig){}
  async publicVacancies(){
+  if(!this.config.recruitmentPublicIntakeEnabled)return [];
   const locations=await this.db.location.findMany({where:{active:true},select:{id:true}});
   return this.db.recruitmentVacancy.findMany({where:{status:"open",closingAt:{gt:new Date()},locationId:{in:locations.map(location=>location.id)}},select:publicSelect,orderBy:[{closingAt:"asc"},{id:"asc"}],take:100});
  }
@@ -33,6 +34,7 @@ export class RecruitmentService {
   if(counts.some((n,i)=>n>buckets[i].limit))throw new ApiProblem(429,"RATE_LIMITED","Too many application attempts. Try again later.");
  }
  async apply(vacancyId:string,body:RecruitmentApplication,ip:string){
+  if(!this.config.recruitmentPublicIntakeEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Applications are not open at this time.");
   const email=body.email.toLowerCase();
   await this.throttle(ip,email);
   const phone=normalizeGhanaPhone(body.phone);
@@ -57,6 +59,7 @@ export class RecruitmentService {
   return this.db.$transaction(async tx=>{
    const branch=await tx.location.findFirst({where:{id:body.locationId,active:true},select:{id:true,name:true}});
    if(!branch)throw new ApiProblem(400,"INVALID_LOCATION","Select an active branch.");
+   if(body.status==="open"&&!this.config.recruitmentPublicIntakeEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Public recruitment must be authorized before publishing vacancies.");
    if(body.status==="open"&&new Date(body.closingAt)<=new Date())throw new ApiProblem(400,"VALIDATION_FAILED","Closing date must be in the future.");
    const fields={...body,locationName:branch.name,closingAt:new Date(body.closingAt)};
    let vacancy;

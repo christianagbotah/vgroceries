@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLeft, ArrowRight, Leaf, Pause, Play, ShoppingBasket, ShieldCheck, Truck, Package, Search,
@@ -15,6 +15,10 @@ import {
 } from "@/lib/product-image-map";
 
 const AUTO_ADVANCE_MS = 5600;
+// The server snapshot keeps SSR controls inert until React attaches handlers.
+const subscribeHydration = () => () => {};
+const clientHydrationSnapshot = () => true;
+const serverHydrationSnapshot = () => false;
 
 type HeroSlide = {
   id: string;
@@ -88,8 +92,7 @@ export function StorefrontEditorialHero({
   const reduceMotion = useReducedMotion();
   const slides = useMemo(() => buildStorefrontHeroSlides(content, featuredProducts), [content, featuredProducts]);
   const [active, setActive] = useState(0);
-  const [hydrated, setHydrated] = useState(false);
-  useEffect(() => { setHydrated(true); }, []);
+  const hydrated = useSyncExternalStore(subscribeHydration, clientHydrationSnapshot, serverHydrationSnapshot);
   const [playbackStopped, setPlaybackStopped] = useState(false);
   const current = slides[active] ?? slides[0];
   const productSlide = current.id.startsWith("product-");

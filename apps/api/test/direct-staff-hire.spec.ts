@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import type {INestApplication} from "@nestjs/common";
 import {createApplication} from "../src/bootstrap";
 import {readConfig} from "../src/config";
+import {RecruitmentService} from "../src/staff-management/recruitment.service";
 import {Database} from "../src/database/database";
 import {hashPassword,tokenHash} from "../src/identity/crypto";
 const origin="http://localhost:3000",password="Synthetic direct hire test password 2026!";
@@ -14,7 +15,7 @@ async function req(path:string,method="GET",body?:unknown,headers:Record<string,
 }
 before(async()=>{
  assert.equal(new URL(process.env.DATABASE_URL!).pathname,"/variety_foundation_test");
- app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",API_INSECURE_COOKIES:"true",STAFF_MANAGEMENT_ENABLED:"true",COMMERCE_LOCATION_ID:"loc_direct_hire",CHECKOUT_PAYMENT_HOLD_MINUTES:"15",CHECKOUT_OFFLINE_HOLD_MINUTES:"30",GUEST_CHECKOUT_TTL_MINUTES:"60",ORDER_VERIFICATION_ACTIVE_VERSION:"1",ORDER_VERIFICATION_KEYS:JSON.stringify({1:randomBytes(32).toString("hex")})}));
+ app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",API_INSECURE_COOKIES:"true",STAFF_MANAGEMENT_ENABLED:"true",RECRUITMENT_PUBLIC_INTAKE_ENABLED:"true",COMMERCE_LOCATION_ID:"loc_direct_hire",CHECKOUT_PAYMENT_HOLD_MINUTES:"15",CHECKOUT_OFFLINE_HOLD_MINUTES:"30",GUEST_CHECKOUT_TTL_MINUTES:"60",ORDER_VERIFICATION_ACTIVE_VERSION:"1",ORDER_VERIFICATION_KEYS:JSON.stringify({1:randomBytes(32).toString("hex")})}));
  await app.listen(0,"127.0.0.1");base=await app.getUrl();db=app.get(Database);
  for(const id of ["loc_direct_hire","loc_direct_other"])await db.location.upsert({where:{id},create:{id,name:id,active:true},update:{active:true}});
  const passwordHash=await hashPassword(password);
@@ -25,6 +26,16 @@ before(async()=>{
  admin=await login("direct-admin@example.test");staff=await login("direct-inventory@example.test");
 });
 after(async()=>{await app?.close()});
+test("public recruitment is independently default-off and rejects intake before database access",async()=>{
+ const config=readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,STAFF_MANAGEMENT_ENABLED:"true"});
+ assert.equal(config.staffManagementEnabled,true);
+ assert.equal(config.recruitmentPublicIntakeEnabled,false);
+ assert.throws(()=>readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,RECRUITMENT_PUBLIC_INTAKE_ENABLED:"yes"}),/RECRUITMENT_PUBLIC_INTAKE_ENABLED/);
+ const denied=new RecruitmentService({} as Database,config);
+ assert.deepEqual(await denied.publicVacancies(),[]);
+ await assert.rejects(()=>denied.apply("synthetic-disabled",{name:"Synthetic Applicant",email:"disabled@example.test",phone:"0248765432",locality:"Accra",experience:"Synthetic candidate experience",consent:true},"127.0.0.1"),/Applications are not open/);
+});
+
 test("direct rider registration is admin-only, branch-bound and creates a single inactive identity",async()=>{
  const path="/admin/recruitment/direct-hires";
  const input={name:"Synthetic Rider",email:"direct-new-rider@example.test",phone:"0249876543",role:"rider",locationId:"loc_direct_hire",identityVerified:true,reviewNote:"Synthetic reviewed hire.",riderKind:"in_house",vehicle:"motorcycle"};

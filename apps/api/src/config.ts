@@ -110,6 +110,7 @@ export interface ApiConfig {
   customerReturnClaimsEnabled: boolean;
   physicalReturnClaimLinkEnabled: boolean;
   staffManagementEnabled: boolean;
+  recruitmentPublicIntakeEnabled: boolean;
   passwordRecoveryEnabled: boolean;
   stockAdjustmentsEnabled: boolean;
   posTillFoundationEnabled: boolean;
@@ -197,6 +198,10 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if(rawStaffManagement!==undefined&&!["true","false"].includes(rawStaffManagement))
     throw new Error("STAFF_MANAGEMENT_ENABLED must be true or false");
   const staffManagementEnabled=rawStaffManagement==="true";
+  const rawRecruitmentIntake=env.RECRUITMENT_PUBLIC_INTAKE_ENABLED;
+  if(rawRecruitmentIntake!==undefined&&!["true","false"].includes(rawRecruitmentIntake))
+    throw new Error("RECRUITMENT_PUBLIC_INTAKE_ENABLED must be true or false");
+  const recruitmentPublicIntakeEnabled=rawRecruitmentIntake==="true";
   const rawPasswordRecovery=env.PASSWORD_RECOVERY_ENABLED;
   if(rawPasswordRecovery!==undefined&&!["true","false"].includes(rawPasswordRecovery))
     throw new Error("PASSWORD_RECOVERY_ENABLED must be true or false");
@@ -796,6 +801,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     customerReturnClaimsEnabled,
     physicalReturnClaimLinkEnabled,
     staffManagementEnabled,
+    recruitmentPublicIntakeEnabled,
     passwordRecoveryEnabled,
     stockAdjustmentsEnabled,
     posTillFoundationEnabled,
