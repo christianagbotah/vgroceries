@@ -22,10 +22,17 @@ export type RecruitmentApplication=z.infer<typeof recruitmentApplicationSchema>;
 export type RecruitmentReview=z.infer<typeof recruitmentReviewSchema>;
 export const recruitmentTransitions:Record<string,readonly string[]>={
  submitted:["shortlisted","rejected"],shortlisted:["interview","rejected"],
- interview:["approved","rejected"],approved:[],rejected:[],converted:[],
+ interview:["interview","approved","rejected"],approved:[],rejected:[],converted:[],
 };
 export const recruitmentHiringSchema=z.strictObject({
  version:z.number().int().positive(),riderKind:z.enum(["in_house","contracted"]).optional(),
  vehicle:z.enum(["motorcycle","bicycle","car"]).optional(),
 });
 export type RecruitmentHiring=z.infer<typeof recruitmentHiringSchema>;
+
+/** Scheduling an interview is not evidence that it has taken place. */
+export function recruitmentInterviewApprovalReady(interviewAt:Date|string|null, now:Date):boolean {
+ if(interviewAt===null)return false;
+ const scheduled=new Date(interviewAt).getTime(), current=now.getTime();
+ return Number.isFinite(scheduled)&&Number.isFinite(current)&&scheduled<=current;
+}
