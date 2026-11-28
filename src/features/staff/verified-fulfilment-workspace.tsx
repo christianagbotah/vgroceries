@@ -13,20 +13,31 @@ import type {FulfilmentDetailResponse,ProductionFulfilmentStatus,ProductionFulfi
 
 const queues:[ProductionFulfilmentStatus,string][]=[["awaiting_confirmation","Awaiting confirmation"],["confirmed","Ready to pick"],["picking","Picking / exceptions"],["packed","Delivery handover"],["ready_for_collection","Collection"],["dispatched","Dispatched"],["delivered","Delivered"],["collected","Collected"],["cancelled","Cancelled"]];
 const label=(s:string)=>s.replace(/_/g," ");
-const blocks:Record<string,string>={reservation_lost:"Stock reservation expired or incomplete. Review the order before proceeding.",picks_incomplete:"Record the actual picked quantity for every reserved lot.",shortage:"One or more lots have a shortage. Resolve before packing.",payment_pending:"Payment still pending.",payment_requires_review:"Payment needs review.",payment_insufficient:"Payment coverage is insufficient.",collection_cash_unverified:"Collection cash has not been verified.",already_handed_over:"Stock was already handed over.",invalid_state:"Action is not valid in this state."};
+const blocks:Record<string,string>={reservation_lost:"Stock reservation expired or incomplete. Review the order before proceeding.",picks_incomplete:"Confirm the exact reserved quantity for every lot. Report a shortage separately.",shortage:"One or more lots have a shortage. Resolve before packing.",payment_pending:"Payment still pending.",payment_requires_review:"Payment needs review.",payment_insufficient:"Payment coverage is insufficient.",collection_cash_unverified:"Collection cash has not been verified.",already_handed_over:"Stock was already handed over.",invalid_state:"Action is not valid in this state."};
 const actions:{name:ProductionFulfilmentAction;route:"confirm"|"start-picking"|"pack"|"handover";caption:string}[]=[{name:"confirm",route:"confirm",caption:"Confirm order"},{name:"start_picking",route:"start-picking",caption:"Start picking"},{name:"pack",route:"pack",caption:"Mark packed"},{name:"handover",route:"handover",caption:"Confirm physical handover"}];
 type Reservation=FulfilmentDetailResponse["lines"][number]["reservations"][number];
 function PickRow({row,orderId,disabled,save,replayLedger}:{row:Reservation;orderId:string;disabled:boolean;save:(work:()=>Promise<unknown>)=>Promise<void>;replayLedger:PickReplayLedger}){
- const [qty,setQty]=useState(row.pickedQuantity??"");
+ const [reporting,setReporting]=useState(false);
+ const [qty,setQty]=useState(row.pickState==="shortage"?row.pickedQuantity??"":"");
  const [note,setNote]=useState(row.shortageNote??"");
- const valid=/^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/.test(qty)&&Number.isFinite(Number(qty))&&Number(qty)<=Number(row.expectedQuantity);
- const shortage=valid&&Number(qty)<Number(row.expectedQuantity);
- const submit=()=>{const raw={pickedQuantity:qty,...(note.trim()?{note:note.trim()}: {})};void save(async()=>{const replay=replayLedger.keyFor(orderId,row.reservationId,raw);await apiOps.verifiedFulfilmentPick(orderId,row.reservationId,raw,replay);replayLedger.confirmed(orderId,row.reservationId);});};
- return <div className="grid gap-3 rounded-lg border p-3 md:grid-cols-[1fr_120px_1fr_auto] md:items-end">
-  <div className="text-sm"><p className="font-medium">Lot {row.lotNumber}</p><p className="text-muted-foreground">Reserved: {row.expectedQuantity} · {row.expiryDate?"Expires "+row.expiryDate:"No expiry recorded"}</p><p>Recorded: {row.pickedQuantity??"Not recorded"} {row.pickState?("("+label(row.pickState)+")"):""}</p></div>
-  <div><Label htmlFor={"qty-"+row.reservationId}>Actual picked</Label><Input id={"qty-"+row.reservationId} inputMode="decimal" value={qty} onChange={e=>setQty(e.target.value)} disabled={disabled} placeholder="Quantity"/></div>
-  <div><Label htmlFor={"note-"+row.reservationId}>{shortage?"Shortage note (required)":"Note (optional)"}</Label><Input id={"note-"+row.reservationId} value={note} onChange={e=>setNote(e.target.value)} maxLength={500} disabled={disabled}/></div>
-  <Button disabled={disabled||!valid||(shortage&&!note.trim())} onClick={submit}>Record pick</Button>
+ const valid=/^(?:0|[1-9]\d*)(?:\.\d{1,3})?$/.test(qty)&&Number.isFinite(Number(qty))&&Number(qty)<Number(row.expectedQuantity);
+ const submit=(pickedQuantity:string,reason?:string)=>{const raw={pickedQuantity,...(reason?.trim()?{note:reason.trim()}: {})};void save(async()=>{const replay=replayLedger.keyFor(orderId,row.reservationId,raw);await apiOps.verifiedFulfilmentPick(orderId,row.reservationId,raw,replay);replayLedger.confirmed(orderId,row.reservationId);});};
+ return <div className="space-y-3 rounded-lg border p-3">
+  <div className="flex flex-wrap items-center justify-between gap-3">
+   <div className="text-sm"><p className="font-medium">Lot {row.lotNumber}</p><p className="text-muted-foreground">Reserved: {row.expectedQuantity} · {row.expiryDate?"Expires "+row.expiryDate:"No expiry recorded"}</p><p>Recorded: {row.pickedQuantity??"Not recorded"} {row.pickState?("("+label(row.pickState)+")"):""}</p></div>
+   <div className="flex flex-wrap items-center gap-2">
+    <span className="rounded-md bg-muted px-3 py-2 text-sm font-semibold tabular-nums">Required pick: {row.expectedQuantity}</span>
+    <Button disabled={disabled||row.pickState==="picked"&&!reporting} onClick={()=>submit(row.expectedQuantity)}>{row.pickState==="picked"?"Pick confirmed":"Confirm pick: "+row.expectedQuantity}</Button>
+    <Button type="button" variant="outline" disabled={disabled} onClick={()=>{setReporting(v=>!v);setQty(row.pickState==="shortage"?row.pickedQuantity??"":"");setNote(row.shortageNote??"");}}>{reporting?"Cancel shortage":"Report shortage"}</Button>
+   </div>
+  </div>
+  {row.pickState==="shortage"&&<p role="alert" className="text-sm text-destructive">Shortage recorded. Packing is blocked until the exact reservation is picked or the order is resolved. {row.shortageNote}</p>}
+  {reporting&&<div className="grid gap-3 border-t pt-3 sm:grid-cols-[minmax(0,120px)_1fr_auto] sm:items-end">
+   <p className="text-sm text-muted-foreground sm:col-span-3">Only report a genuine missing, damaged or unavailable quantity. This does not amend the order or authorize partial packing.</p>
+   <div><Label htmlFor={"qty-"+row.reservationId}>Quantity physically found</Label><Input id={"qty-"+row.reservationId} inputMode="decimal" value={qty} onChange={e=>setQty(e.target.value)} disabled={disabled} placeholder="0" /></div>
+   <div><Label htmlFor={"note-"+row.reservationId}>Shortage reason (required)</Label><Input id={"note-"+row.reservationId} value={note} onChange={e=>setNote(e.target.value)} maxLength={500} disabled={disabled}/></div>
+   <Button variant="outline" disabled={disabled||!valid||!note.trim()} onClick={()=>submit(qty,note)}>Record shortage</Button>
+  </div>}
  </div>;
 }
 export function VerifiedFulfilmentDetail({orderId,onChange,embedded=false}:{orderId:string;onChange:()=>void;embedded?:boolean}){

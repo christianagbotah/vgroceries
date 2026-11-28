@@ -464,6 +464,8 @@ export class FulfilmentCommandService {
         if (picked.gt(reservation.quantity))
           ruleViolation("Picked quantity cannot exceed the reserved quantity.");
         const state = picked.eq(reservation.quantity) ? "picked" : "shortage";
+        if (state === "shortage" && !note)
+          ruleViolation("A shortage reason is required when the picked quantity is below the reserved quantity.");
         const now = new Date();
         await tx.fulfilmentPick.upsert({
           where: { reservationId },
