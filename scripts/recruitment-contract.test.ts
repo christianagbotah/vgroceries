@@ -1,6 +1,6 @@
 import {expect,test} from "bun:test";
 import {readFileSync} from "node:fs";
-import {recruitmentTransitions,recruitmentApplicationSchema,recruitmentHiringSchema,vacancyInputSchema} from "../packages/contracts/src/recruitment";
+import {recruitmentTransitions,recruitmentInterviewApprovalReady,recruitmentApplicationSchema,recruitmentHiringSchema,vacancyInputSchema} from "../packages/contracts/src/recruitment";
 test("public applications require consent and cannot supply privileged fields",()=>{
  const body={name:"Test Applicant",email:"candidate@example.test",phone:"0241234567",locality:"Accra",experience:"Relevant retail experience",consent:true};
  expect(recruitmentApplicationSchema.safeParse(body).success).toBe(true);
@@ -39,4 +39,18 @@ test("public vacancy filtering and intake remain independent of account registra
  expect(view).toContain('"careers.apply"');
  expect(view).not.toContain('"admin.recruitment.hire"');
  expect(view).toContain("This is not an offer of employment or a staff account.");
+});
+
+test("interview scheduling does not authorize early approval",()=>{
+ const now=new Date("2026-12-05T10:00:00Z");
+ expect(recruitmentInterviewApprovalReady("2026-12-05T10:01:00Z",now)).toBe(false);
+ expect(recruitmentInterviewApprovalReady(null,now)).toBe(false);
+ expect(recruitmentInterviewApprovalReady("invalid",now)).toBe(false);
+ expect(recruitmentInterviewApprovalReady("2026-12-05T09:00:00Z",now)).toBe(true);
+ expect(recruitmentInterviewApprovalReady("2026-12-05T10:00:00Z",now)).toBe(true);
+ expect(recruitmentTransitions.interview).toContain("interview");
+ expect(recruitmentTransitions.shortlisted).not.toContain("approved");
+ const service=readFileSync("apps/api/src/staff-management/recruitment.service.ts","utf8");
+ expect(service).toContain('body.status==="approved"&&!recruitmentInterviewApprovalReady(row.interviewAt,now)');
+ expect(service).toContain("previousInterviewAt");
 });
