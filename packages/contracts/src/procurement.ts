@@ -19,3 +19,45 @@ export interface ProcurementSupplierPage{
  rows:ProcurementSupplierRow[];page:number;pageSize:number;hasNext:boolean;limitReached:boolean;status:"all"|"active"|"inactive";q:string;
 }
 export interface ProcurementSupplierOutcome{id:string;version:number}
+
+export const procurementPoStatuses=["draft","submitted","approved","rejected","cancelled"] as const;
+export type ProcurementPoStatus=typeof procurementPoStatuses[number];
+export const procurementPoLineSchema=z.strictObject({
+ variantId:z.string().min(1).max(128),
+ quantity:z.string().regex(/^\d{1,7}(\.\d{1,3})?$/).refine(v=>Number(v)>0&&Number(v)<=1000000),
+ unitCostMinor:z.number().int().min(0).max(100000000),
+});
+export const procurementPoCreateSchema=z.strictObject({
+ supplierId:z.string().uuid(),
+ expectedOn:z.iso.date().refine(v=>v>="2000-01-01"&&v<="2099-12-31").nullable(),
+ note:z.string().trim().max(1000),
+ lines:z.array(procurementPoLineSchema).min(1).max(50).refine(v=>new Set(v.map(l=>l.variantId)).size===v.length,"Duplicate variant"),
+});
+export const procurementPoUpdateSchema=procurementPoCreateSchema.extend({version:z.number().int().positive().max(2147483646)});
+export const procurementPoActionSchema=z.strictObject({
+ version:z.number().int().positive().max(2147483646),
+ action:z.enum(["submit","approve","reject","cancel"]),
+ note:z.string().trim().min(3).max(500),
+});
+export type ProcurementPoInput=z.infer<typeof procurementPoCreateSchema>;
+export type ProcurementPoUpdate=z.infer<typeof procurementPoUpdateSchema>;
+export type ProcurementPoAction=z.infer<typeof procurementPoActionSchema>;
+export interface ProcurementPoLine{
+ variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lineTotalMinor:number;
+}
+export interface ProcurementPoRow{
+ id:string;reference:string;supplierId:string;supplierCode:string;supplierName:string;locationId:string;locationName:string;
+ currency:"GHS";status:ProcurementPoStatus;version:number;expectedOn:string|null;note:string;totalMinor:number;createdAt:string;
+ submittedAt:string|null;submissionNote:string|null;decidedAt:string|null;decisionNote:string|null;lines:ProcurementPoLine[];
+ canEdit:boolean;canSubmit:boolean;canCancel:boolean;canDecide:boolean;
+}
+export interface ProcurementPoPage{
+ locationId:string;locationName:string;rows:ProcurementPoRow[];page:number;pageSize:number;hasNext:boolean;limitReached:boolean;status:"all"|ProcurementPoStatus;q:string;
+}
+export interface ProcurementPoOptions{
+ locationId:string;locationName:string;
+ suppliers:{id:string;code:string;name:string}[];
+ variants:{id:string;sku:string;name:string;productName:string;unit:string}[];
+ moreSuppliers:boolean;moreVariants:boolean;
+}
+export interface ProcurementPoOutcome{id:string;reference:string;version:number;status:ProcurementPoStatus}

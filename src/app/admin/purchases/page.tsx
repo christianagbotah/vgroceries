@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { resolveClientAdapter } from "@/services/adapters/browser";
+import { VerifiedPurchaseOrders } from "@/features/staff/verified-purchase-orders";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -20,6 +22,10 @@ type PurchaseRow = Awaited<ReturnType<typeof apiOps.purchases>>[number];
 type EditLine = PurchaseRow["lines"][number] & { unitCostInput: string };
 
 export default function AdminPurchasesPage() {
+  if(resolveClientAdapter().kind==="http:api")return <VerifiedPurchaseOrders/>;
+  return <DemoPurchasesPage/>;
+}
+function DemoPurchasesPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApiData(() => apiOps.purchases(), []);
