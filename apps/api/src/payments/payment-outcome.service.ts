@@ -167,7 +167,11 @@ export class PaymentOutcomeService {
     }
 
     const providerRef = attempt.providerRef ?? observation.providerReference;
-    const incompatible = hasNewerAttempt || order.fulfilmentStatus === "cancelled" || !!order.stockConsumedAt;
+    // A verified capture still needs to be recorded, but never allocate stock
+    // against a different configured branch when the original location is known.
+    const marketMismatch = order.marketCountry !== "GH" ||
+      (order.sourceLocationId !== null && order.sourceLocationId !== commerce.locationId);
+    const incompatible = hasNewerAttempt || order.fulfilmentStatus === "cancelled" || !!order.stockConsumedAt || marketMismatch;
     if (!incompatible) {
       try {
         await this.allocation.ensureClaimCoverage(tx, {
@@ -194,7 +198,7 @@ export class PaymentOutcomeService {
     }
 
     if (incompatible) {
-      const reason = hasNewerAttempt ? "stale_attempt_succeeded" : order.fulfilmentStatus === "cancelled" ? "succeeded_after_cancellation" : "succeeded_after_stock_handover";
+      const reason = marketMismatch ? "succeeded_market_location_mismatch" : hasNewerAttempt ? "stale_attempt_succeeded" : order.fulfilmentStatus === "cancelled" ? "succeeded_after_cancellation" : "succeeded_after_stock_handover";
       await tx.paymentAttempt.update({
         where: { id: attempt.id },
         data: { providerRef, settledChannel: observation.settledChannel ?? attempt.settledChannel, status: "succeeded", initiationState: "accepted", settlementState: "exception", resolvedAt: new Date(), version: { increment: 1 } },
@@ -224,7 +228,7 @@ export class PaymentOutcomeService {
     context: PaymentOutcomeContext,
   ): Promise<PaymentOutcomeResult> {
     const state = await this.lockAuthority(tx, attemptId);
-    const mismatch = this.mismatch(state.attempt, observation);
+    const mismatch = state.order.currency !== state.attempt.currency ? "order_currency" : this.mismatch(state.attempt, observation);
     if (mismatch) {
       await this.review(tx, context, state.attempt, `provider_evidence_mismatch_${mismatch}`);
       return { processingResult: "mismatch", attemptStatus: state.attempt.status, orderPaymentStatus: "requires_review" };

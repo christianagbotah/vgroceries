@@ -88,3 +88,23 @@ test("order SMS opt-in is atomic, replay-safe and never inferred from a phone nu
   }
   assert.equal(await db.orderSmsConsent.count(),1);
 });
+
+
+test("checkout captures immutable server-owned Ghana currency and source location",async()=>{
+ const g=await guest();const h={cookie:g.cookie,"x-csrf-token":g.csrf};
+ const created=await complete(collectionBody(),"market-snapshot-1",h);
+ assert.equal(created.r.status,201);
+ const id=created.body.data.orderId;
+ const row=await db.order.findUniqueOrThrow({where:{id}});
+ assert.equal(row.marketCountry,"GH");
+ assert.equal(row.currency,"GHS");
+ assert.equal(row.sourceLocationId,"loc_accra");
+ for(const data of [{currency:"NGN"},{marketCountry:"NG"},{sourceLocationId:"loc_inactive"}])
+  await assert.rejects(()=>db.order.update({where:{id},data}));
+ const same=await db.order.findUniqueOrThrow({where:{id}});
+ assert.equal(same.currency,"GHS");
+ assert.equal(same.sourceLocationId,"loc_accra");
+ const forged=await complete({...collectionBody(),currency:"NGN",sourceLocationId:"loc_inactive"},"market-forged-1",h);
+ assert.equal(forged.r.status,400);
+ assert.equal(await db.order.count(),1);
+});

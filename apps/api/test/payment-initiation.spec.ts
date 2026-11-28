@@ -116,7 +116,9 @@ test("customer initiation derives money/provider authority server-side and repla
   assert.equal(row.provider, "fake");
   assert.equal(order.paymentMethod, "electronic");
   assert.equal(row.method, "mobile_money");
-  assert.equal(row.currency, "GHS");
+  assert.equal(row.currency, order.currency);
+  assert.equal(order.marketCountry,"GH");
+  assert.equal(order.sourceLocationId,"loc_accra");
   assert.match(row.merchantReference, /^VG-PAY-[0-9A-F]{24}$/);
   assert.equal(row.merchantReference.length, 31);
   assert.equal(row.amountMinor, order.totalMinor);
