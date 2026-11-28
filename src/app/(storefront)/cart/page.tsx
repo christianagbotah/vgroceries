@@ -27,11 +27,12 @@ export default function CartPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [checking,setChecking]=useState<string|null>(null);
+  const [stockRefresh,setStockRefresh]=useState(0);
   const [quantityError,setQuantityError]=useState<{id:string;message:string}|null>(null);
   async function changeQty(id:string,q:string){
     setChecking(id);setQuantityError(null);
     try{await checkedCartQuantity(id,q);}
-    catch(e){setQuantityError({id,message:e instanceof Error?e.message:"Unable to verify available stock."});}
+    catch(e){setQuantityError({id,message:e instanceof Error?e.message:"Unable to verify available stock."});setStockRefresh(v=>v+1);}
     finally{setChecking(null);}
   }
 
@@ -62,7 +63,7 @@ export default function CartPage() {
     return () => {
       cancelled = true;
     };
-  }, [lines]);
+  }, [lines,stockRefresh]);
 
   const estimated = useMemo(() => {
     let subtotal = 0;

@@ -93,6 +93,8 @@ try {
   await quantity.getByRole("button",{name:"Increase quantity"}).click();
   await page.getByText(/You requested 3, but only 1/).waitFor();
   assert.equal(await readQty(),"2","A newer stock withdrawal must reject the increment");
+  await page.getByRole("button",{name:"Resolve unavailable quantities"}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Resolve unavailable quantities"}).isDisabled(),true);
   assert.ok(stockReads>priorReads);
   console.log("CART_LIVE_STOCK_CAP_PASS");
   await remove.click();
