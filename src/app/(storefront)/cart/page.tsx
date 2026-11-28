@@ -150,6 +150,7 @@ export default function CartPage() {
                     </p>
                   ) : null}
 
+                  {variant?.isAvailable&&!oversold&&<p className="text-xs text-muted-foreground">Last checked: {variant.availableToSell} {variant.unit} available</p>}
                   {quantityError?.id===line.variantId&&<p role="alert" className="text-sm text-destructive">{quantityError.message}</p>}
                   <div data-cart-line-actions className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
                     {variant?.isAvailable ? (

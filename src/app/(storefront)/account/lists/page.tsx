@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { apiOps, ApiError, type CatalogProduct } from "@/services/client";
-import { useCart } from "@/features/checkout/cart-store";
+import { checkedCartAdd, checkedCartAddBatch } from "@/features/checkout/checked-cart-stock";
 import { useToast } from "@/hooks/use-toast";
 import { LoadingState, ErrorState, EmptyState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
@@ -19,7 +19,6 @@ import { planBudgetAdditions, savedCartAddition } from "@/features/catalog/saved
 
 export default function AccountListsPage() {
   const { toast } = useToast();
-  const addToCart = useCart((s) => s.add);
   const [tab, setTab] = useState("wishlist");
 
   // wishlist
@@ -91,10 +90,10 @@ export default function AccountListsPage() {
         toast({ title: "Item unavailable", description: "This saved pack is no longer available. Nothing was added.", variant: "destructive" });
         return;
       }
-      addToCart(line);
+      await checkedCartAdd(line);
       toast({ title: "Added at current catalogue price", description: line.name });
-    } catch {
-      toast({ title: "Availability could not be checked", description: "Nothing was added. Please try again.", variant: "destructive" });
+    } catch(e) {
+      toast({ title: "Item could not be added", description: e instanceof Error?e.message:"Nothing was added. Please try again.", variant: "destructive" });
     } finally {
       setWishlistChecking(null);
     }
@@ -105,23 +104,23 @@ export default function AccountListsPage() {
     try {
       const detail = await apiOps.orderStatus(lastOrder.id);
       const products = await apiOps.byVariants(detail.lines.map((l) => l.variantId));
-      let added = 0;
+      const additions:NonNullable<ReturnType<typeof savedCartAddition>>[]=[];
       const skipped: string[] = [];
       for (const line of detail.lines) {
         const resolved = savedCartAddition(products, line.variantId, line.quantity);
         if (resolved) {
-          addToCart(resolved);
-          added += 1;
+          additions.push(resolved);
         } else {
           skipped.push(line.productName);
         }
       }
+      const {count:added}=await checkedCartAddBatch(additions);
       toast({
         title: `Added ${added} item${added === 1 ? "" : "s"} at current catalogue prices`,
         description: skipped.length ? `Skipped (unavailable or insufficient stock): ${skipped.join(", ")}` : undefined,
       });
-    } catch {
-      toast({ title: "Could not verify your repeat basket", description: "Nothing was added. Please try again.", variant: "destructive" });
+    } catch(e) {
+      toast({ title: "Could not verify your repeat basket", description: e instanceof Error?e.message+" Nothing was added.":"Nothing was added. Please try again.", variant: "destructive" });
     }
   };
 
@@ -157,14 +156,14 @@ export default function AccountListsPage() {
         setBasketError(`No suggested products could be added within your original ${formatMoney(basketBudgetMinor)} budget. Please generate a new basket.`);
         return;
       }
-      for (const line of plan.lines) addToCart(line);
+      const verified=await checkedCartAddBatch(plan.lines,basketBudgetMinor);
       toast({
-        title: `Added ${plan.lines.length} item${plan.lines.length === 1 ? "" : "s"} · ${formatMoney(plan.totalMinor)} subtotal`,
+        title: `Added ${plan.lines.length} item${plan.lines.length === 1 ? "" : "s"} · ${formatMoney(verified.totalMinor)} subtotal`,
         description: plan.skipped.length ? `Skipped: ${plan.skipped.join("; ")}` : "Verified against current catalogue prices and availability.",
       });
       if (plan.skipped.length) setBasketError(`Some items were skipped: ${plan.skipped.join("; ")}`);
-    } catch {
-      setBasketError("We could not verify current availability and prices. Nothing was added. Please try again.");
+    } catch(e) {
+      setBasketError(e instanceof Error?e.message+" Nothing was added.":"We could not verify current availability and prices. Nothing was added. Please try again.");
     } finally {
       setBasketAdding(false);
     }

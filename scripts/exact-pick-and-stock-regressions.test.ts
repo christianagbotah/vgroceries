@@ -24,3 +24,16 @@ test("customer-facing cart mutations query current stock before modifying local 
  expect(checkout).toContain("details?.conflicts");
  expect(checkout).toContain("No new order or payment was created.");
 });
+
+test("saved lists, repeat orders and assistant cannot bypass combined cart stock limits",()=>{
+ for(const path of ["src/app/(storefront)/account/lists/page.tsx","src/app/(storefront)/assistant/page.tsx"]){
+  const ui=readFileSync(path,"utf8");
+  expect(ui).toContain("await checkedCartAdd(");
+  expect(ui).toContain("await checkedCartAddBatch(");
+  expect(ui).not.toContain("cart-store");
+ }
+ const guard=readFileSync("src/features/checkout/checked-cart-stock.ts","utf8");
+ expect(guard).toContain("const requested=addQty(before.get(line.variantId)!,line.quantity)");
+ expect(guard).toContain("useCart.setState(state=>");
+ expect(guard).toContain("totalMinor>budgetMinor");
+});
