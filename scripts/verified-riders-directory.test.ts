@@ -1,6 +1,7 @@
 import {test,expect} from "bun:test";
 import {readFileSync} from "node:fs";
-import {dispatchRiderFleetResponseSchema,riderAvailabilityRequestSchema} from "../packages/contracts/src/dispatch";
+import {dispatchRiderFleetResponseSchema} from "../packages/contracts/src/dispatch";
+import {riderAvailabilityRequestSchema} from "../packages/contracts/src/rider";
 test("production rider page uses verified directory rather than legacy demo operations",()=>{
  const page=readFileSync("src/app/admin/riders/page.tsx","utf8");
  const view=readFileSync("src/features/staff/configuration/verified-riders.tsx","utf8");
