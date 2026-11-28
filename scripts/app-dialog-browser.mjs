@@ -52,7 +52,7 @@ try{
  assert.equal(await modal.count(),0);
  await page.getByRole("button",{name:"Deactivate",exact:true}).click();
  const danger=modal.getByRole("button",{name:"Deactivate location",exact:true});
- assert.equal(await danger.getAttribute("data-variant"),"destructive");
+ assert.ok((await danger.getAttribute("class")).split(/\s+/).includes("bg-destructive"));
  await modal.getByRole("button",{name:"Cancel",exact:true}).click();
  await page.getByRole("button",{name:"Notice",exact:true}).click();
  await modal.getByRole("button",{name:"OK",exact:true}).click();
