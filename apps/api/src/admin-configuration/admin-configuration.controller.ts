@@ -1,3 +1,5 @@
+import { Prisma } from "@prisma/client";
+import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft } from "@variety/contracts";
 import { Body, Controller, Get, HttpCode, Inject, Module, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
@@ -37,6 +39,48 @@ export class AdminConfigurationController {
       await tx.auditEvent.create({data:{actorId:req.actor.id,requestId:req.requestId,action:"business_profile.updated",entityId:"main",details:{version:version+1,fields:Object.keys(fields)}}});
       return {...await tx.businessProfile.findUniqueOrThrow({where:{id:"main"}}),currency:"GHS"};
     }));
+  }
+  // Draft-only administrative onboarding. No stock location, merchant or storefront is activated.
+  @Get("settings/branch-markets")
+  async branchMarkets(@Req() req:AuthRequest) {
+    requireAdmin(req);
+    const rows=await this.db.branchMarketDraft.findMany({orderBy:[{kind:"desc"},{name:"asc"},{id:"asc"}]});
+    return ok(rows.map(row=>({...row,mode:"planning_only",activationSupported:false})));
+  }
+  @Post("settings/branch-markets")
+  async createBranchMarket(@Req() req:AuthRequest,@Body() body:unknown) {
+    requireAdmin(req);
+    const parsed=branchMarketDraftCreateSchema.safeParse(body); if(!parsed.success) return invalid();
+    const fields=deriveBranchDraft(parsed.data);
+    try {
+      return ok(await this.db.$transaction(async tx=>{
+        const row=await tx.branchMarketDraft.create({data:fields});
+        await tx.auditEvent.create({data:{actorId:req.actor.id,requestId:req.requestId,action:"branch_market_draft.created",entityId:row.id,details:{country:row.country,currency:row.currency,kind:row.kind,version:row.version}}});
+        return {...row,mode:"planning_only",activationSupported:false};
+      }));
+    } catch(error) {
+      if(error instanceof Prisma.PrismaClientKnownRequestError && error.code==="P2002") throw new ApiProblem(409,"CONFLICT","Branch code or head office draft already exists. Reload your list.");
+      throw error;
+    }
+  }
+  @Post("settings/branch-markets/:id/update") @HttpCode(200)
+  async updateBranchMarket(@Req() req:AuthRequest,@Param("id") id:string,@Body() body:unknown) {
+    requireAdmin(req);
+    const parsed=branchMarketDraftUpdateSchema.safeParse(body); if(!parsed.success) return invalid();
+    const {version,...input}=parsed.data;
+    const fields=deriveBranchDraft(input);
+    try {
+      return ok(await this.db.$transaction(async tx=>{
+        const changed=await tx.branchMarketDraft.updateMany({where:{id,version},data:{...fields,version:{increment:1}}});
+        if(changed.count!==1) return conflict();
+        const row=await tx.branchMarketDraft.findUniqueOrThrow({where:{id}});
+        await tx.auditEvent.create({data:{actorId:req.actor.id,requestId:req.requestId,action:"branch_market_draft.updated",entityId:id,details:{country:row.country,currency:row.currency,kind:row.kind,version:row.version}}});
+        return {...row,mode:"planning_only",activationSupported:false};
+      }));
+    } catch(error) {
+      if(error instanceof Prisma.PrismaClientKnownRequestError && error.code==="P2002") throw new ApiProblem(409,"CONFLICT","Branch code or head office draft already exists. Reload your list.");
+      throw error;
+    }
   }
   @Get("delivery-providers")
   async partners(@Req() req:AuthRequest) {

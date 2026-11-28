@@ -1,3 +1,4 @@
+import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema } from "./branch-market-draft";
 /**
  * Shared API contracts — validation schemas (zod).
  *
@@ -673,6 +674,8 @@ function withoutTransportReplay(schema: z.ZodTypeAny): z.ZodTypeAny {
 }
 
 export const requestSchemas: Record<string, z.ZodTypeAny> = {
+  "admin.branch-market.create": branchMarketDraftCreateSchema,
+  "admin.branch-market.update": branchMarketDraftUpdateSchema,
   "orders.track-public": trackPublicRequestSchema,
   "auth.login": loginRequestSchema,
   "auth.signup": registerRequestSchema,
