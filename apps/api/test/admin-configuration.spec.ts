@@ -1,3 +1,5 @@
+import { branchMarketDraftCreateSchema,branchMarketDraftUpdateSchema,deriveBranchDraft } from "@variety/contracts";
+import { AdminConfigurationController } from "../src/admin-configuration/admin-configuration.controller";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { createDecipheriv } from "node:crypto";
@@ -38,4 +40,20 @@ test("vault uses randomized authenticated encryption bound to record and revisio
  assert.deepEqual(decrypt(id,1),value);
  assert.throws(()=>decrypt(id,2));assert.throws(()=>decrypt("hubtel-sms",1));
  assert.throws(()=>encryptCredentialDraft(id,1,value,"invalid"));
+});
+
+test("branch market drafts derive country currency and reject live activation or incompatible providers",()=>{
+ const nigeria={code:" lag-01 ",name:"Lagos branch",kind:"branch" as const,country:"NG" as const,primaryProvider:"paystack" as const,fallbackProvider:"flutterwave" as const};
+ assert.deepEqual(deriveBranchDraft(nigeria),{...nigeria,code:"LAG-01",currency:"NGN",timezone:"Africa/Lagos"});
+ assert.equal(deriveBranchDraft({...nigeria,country:"TG",primaryProvider:"paygate_global",fallbackProvider:null}).currency,"XOF");
+ for(const extra of [{currency:"GHS"},{timezone:"Africa/Accra"},{activationSupported:true},{active:true},{credentials:{secretKey:"fake"}},{primaryProvider:"hubtel"},{fallbackProvider:"paystack"},{primaryProvider:null},{country:"US"}])
+   assert.equal(branchMarketDraftCreateSchema.safeParse({...nigeria,...extra}).success,false);
+ assert.equal(branchMarketDraftUpdateSchema.safeParse({...nigeria,version:1}).success,true);
+ assert.equal(branchMarketDraftUpdateSchema.safeParse({...nigeria,version:0}).success,false);
+});
+test("branch draft endpoints reject nonadministrators before touching the database",async()=>{
+ const controller=new AdminConfigurationController({} as any,{} as any);
+ const req={actor:{role:"cashier",id:"test"}} as any;
+ for(const action of [()=>controller.branchMarkets(req),()=>controller.createBranchMarket(req,{}),()=>controller.updateBranchMarket(req,"fake",{})])
+   await assert.rejects(action,(error:any)=>error.getStatus()===403);
 });

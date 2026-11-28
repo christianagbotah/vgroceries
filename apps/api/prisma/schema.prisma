@@ -1849,3 +1849,19 @@ model InternalTransferDispatchLot {
   valueMinor BigInt
   @@index([dispatchId])
 }
+
+
+// Administrative onboarding plan only; never used by live commerce routing.
+model BranchMarketDraft {
+  id String @id @default(uuid())
+  code String @unique
+  name String
+  kind String
+  country String
+  currency String
+  timezone String
+  primaryProvider String?
+  fallbackProvider String?
+  version Int @default(1)
+  updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+}
