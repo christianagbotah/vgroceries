@@ -1980,6 +1980,7 @@ model ProcurementPurchaseOrder {
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
   lines ProcurementPurchaseLine[]
+  transmission ProcurementPurchaseTransmission?
   @@index([locationId,status,createdAt,id])
   @@index([supplierId,createdAt])
 }
@@ -1997,4 +1998,16 @@ model ProcurementPurchaseLine {
   unitCostMinor Int
   lineTotalMinor Int
   @@unique([orderId,variantId])
+}
+
+model ProcurementPurchaseTransmission {
+  id String @id @default(uuid())
+  orderId String @unique
+  order ProcurementPurchaseOrder @relation(fields:[orderId],references:[id],onDelete:Restrict)
+  channel String
+  reference String
+  note String
+  sentAt DateTime @db.Timestamptz(3)
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  recordedBy String
 }

@@ -34,11 +34,23 @@ export const procurementPoCreateSchema=z.strictObject({
  lines:z.array(procurementPoLineSchema).min(1).max(50).refine(v=>new Set(v.map(l=>l.variantId)).size===v.length,"Duplicate variant"),
 });
 export const procurementPoUpdateSchema=procurementPoCreateSchema.extend({version:z.number().int().positive().max(2147483646)});
-export const procurementPoActionSchema=z.strictObject({
- version:z.number().int().positive().max(2147483646),
- action:z.enum(["submit","approve","reject","cancel"]),
- note:z.string().trim().min(3).max(500),
-});
+export const procurementTransmissionChannels=["email","whatsapp","paper","supplier_portal","other"] as const;
+export const procurementPoActionSchema=z.union([
+ z.strictObject({
+  version:z.number().int().positive().max(2147483646),
+  action:z.enum(["submit","approve","reject","cancel"]),
+  note:z.string().trim().min(3).max(500),
+ }),
+ z.strictObject({
+  version:z.number().int().positive().max(2147483646),
+  action:z.literal("record_sent"),
+  note:z.string().trim().min(3).max(500),
+  channel:z.enum(procurementTransmissionChannels),
+  reference:z.string().trim().min(3).max(120),
+  sentAt:z.iso.datetime(),
+  confirmedSent:z.literal(true),
+ }),
+]);
 export type ProcurementPoInput=z.infer<typeof procurementPoCreateSchema>;
 export type ProcurementPoUpdate=z.infer<typeof procurementPoUpdateSchema>;
 export type ProcurementPoAction=z.infer<typeof procurementPoActionSchema>;
@@ -49,7 +61,8 @@ export interface ProcurementPoRow{
  id:string;reference:string;supplierId:string;supplierCode:string;supplierName:string;locationId:string;locationName:string;
  currency:"GHS";status:ProcurementPoStatus;version:number;expectedOn:string|null;note:string;totalMinor:number;createdAt:string;
  submittedAt:string|null;submissionNote:string|null;decidedAt:string|null;decisionNote:string|null;lines:ProcurementPoLine[];
- canEdit:boolean;canSubmit:boolean;canCancel:boolean;canDecide:boolean;
+ transmission:{channel:typeof procurementTransmissionChannels[number];reference:string;sentAt:string;recordedAt:string}|null;
+ canEdit:boolean;canSubmit:boolean;canCancel:boolean;canDecide:boolean;canRecordSent:boolean;
 }
 export interface ProcurementPoPage{
  locationId:string;locationName:string;rows:ProcurementPoRow[];page:number;pageSize:number;hasNext:boolean;limitReached:boolean;status:"all"|ProcurementPoStatus;q:string;
