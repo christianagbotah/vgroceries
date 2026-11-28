@@ -137,6 +137,7 @@ export function StorefrontHeader() {
                   <Link href="/account" onClick={() => setOpen(false)} className="rounded-xl px-3 py-3 text-[15px] hover:bg-accent">My account</Link>
                   <Link href="/account/lists" onClick={() => setOpen(false)} className="rounded-xl px-3 py-3 text-[15px] hover:bg-accent">Saved lists</Link>
                   <Link href="/track" onClick={() => setOpen(false)} className="rounded-xl px-3 py-3 text-[15px] hover:bg-accent">Track an order</Link>
+                  <Link href="/careers" onClick={() => setOpen(false)} className="rounded-xl px-3 py-3 text-[15px] hover:bg-accent">Careers</Link>
                 </nav>
               </SheetContent>
             </Sheet>
