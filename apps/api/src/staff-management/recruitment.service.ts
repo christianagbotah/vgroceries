@@ -74,7 +74,24 @@ export class RecruitmentService {
  async applications(vacancyId:string){
   if(!await this.db.recruitmentVacancy.findUnique({where:{id:vacancyId},select:{id:true}}))throw missing();
   const rows=await this.db.recruitmentApplication.findMany({where:{vacancyId},orderBy:[{createdAt:"desc"},{id:"asc"}],take:501});
-  return {applications:rows.slice(0,500),capped:rows.length>500};
+  const applications=rows.slice(0,500);
+  // Audit history is bounded and uses only IDs of candidates in this
+  // vacancy. Do not expose arbitrary audit payloads, actor contact details,
+  // activation codes or operational logs to the recruitment view.
+  const events=applications.length?await this.db.auditEvent.findMany({
+   where:{entityId:{in:applications.map(row=>row.id)},action:{in:[
+    "recruitment.shortlisted","recruitment.interview","recruitment.approved","recruitment.rejected","recruitment.converted"
+   ]}},select:{id:true,entityId:true,action:true,createdAt:true,details:true},
+   orderBy:[{createdAt:"desc"},{id:"desc"}],take:2001,
+  }):[];
+  const history=events.slice(0,2000).map(event=>{
+   const detail=event.details;
+   const fields=detail&&typeof detail==="object"&&!Array.isArray(detail)?detail:{};
+   const timestamp=(key:string)=>typeof fields[key]==="string"&&Number.isFinite(Date.parse(fields[key] as string))?fields[key] as string:null;
+   return {id:event.id,applicationId:event.entityId,status:event.action.slice("recruitment.".length),createdAt:event.createdAt,
+    previousInterviewAt:timestamp("previousInterviewAt"),interviewAt:timestamp("interviewAt")};
+  });
+  return {applications,capped:rows.length>500,history,historyCapped:events.length>2000};
  }
  async review(id:string,body:RecruitmentReview,actorId:string,requestId:string){
   return this.db.$transaction(async tx=>{
