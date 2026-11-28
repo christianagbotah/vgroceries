@@ -1,0 +1,144 @@
+import {Inject,Injectable} from "@nestjs/common";
+import {Prisma} from "@prisma/client";
+import {randomUUID} from "node:crypto";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow} from "@variety/contracts";
+import {API_CONFIG,type ApiConfig} from "../config";
+import {Database} from "../database/database";
+import {ApiProblem} from "../http/errors";
+import type {AuthRequest} from "../identity/identity.service";
+import {tokenHash} from "../identity/crypto";
+
+type Tx=Prisma.TransactionClient;
+type Order=Prisma.ProcurementPurchaseOrderGetPayload<{include:{lines:true}}>;
+const terminalLimit=2147483647;
+@Injectable()
+export class AdminPurchasesService{
+ constructor(private readonly db:Database,@Inject(API_CONFIG)private readonly config:ApiConfig){}
+ private async scope(req:AuthRequest,tx:Tx,lock=false){
+  const id=this.config.stockLocationId;
+  if(!["admin","inventory_manager"].includes(req.actor.role)||req.actor.role!=="admin"&&!req.actor.locationIds.includes(id))
+   throw new ApiProblem(403,"FORBIDDEN","Purchase-order location access denied.");
+  if(lock)await tx.$queryRaw`SELECT id FROM "Location" WHERE id=${id} FOR SHARE`;
+  const location=await tx.location.findUnique({where:{id},select:{id:true,name:true,active:true}});
+  if(!location?.active)throw new ApiProblem(404,"NOT_FOUND","Active purchasing location not found.");
+  return location;
+ }
+ private row(req:AuthRequest,row:Order):ProcurementPoRow{
+  const maker=row.createdBy===req.actor.id,draft=row.status==="draft",submitted=row.status==="submitted";
+  return {id:row.id,reference:row.reference,supplierId:row.supplierId,supplierCode:row.supplierCode,supplierName:row.supplierName,
+   locationId:row.locationId,locationName:row.locationName,currency:"GHS",status:row.status as ProcurementPoStatus,version:row.version,
+   expectedOn:row.expectedOn?.toISOString().slice(0,10)??null,note:row.note,totalMinor:row.totalMinor,createdAt:row.createdAt.toISOString(),
+   submittedAt:row.submittedAt?.toISOString()??null,submissionNote:row.submissionNote,decidedAt:row.decidedAt?.toISOString()??null,decisionNote:row.decisionNote,
+   lines:row.lines.map(l=>({variantId:l.variantId,sku:l.sku,productName:l.productName,variantName:l.variantName,unit:l.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lineTotalMinor:l.lineTotalMinor})),
+   canEdit:maker&&draft,canSubmit:maker&&draft,canCancel:maker&&(draft||submitted),canDecide:req.actor.role==="admin"&&!maker&&submitted};
+ }
+ async list(req:AuthRequest,filters:{status:"all"|ProcurementPoStatus;q:string;page?:number}):Promise<ProcurementPoPage>{
+  return this.db.$transaction(async tx=>{
+   const location=await this.scope(req,tx);const {status,q}=filters,page=filters.page??1,pageSize=25;
+   const where:Prisma.ProcurementPurchaseOrderWhereInput={locationId:location.id,...(status==="all"?{}:{status}),
+    ...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{supplierCode:{contains:q,mode:"insensitive"}},{supplierName:{contains:q,mode:"insensitive"}}]}:{})};
+   const found=await tx.procurementPurchaseOrder.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{lines:{orderBy:{variantId:"asc"}}}});
+   return {locationId:location.id,locationName:location.name,status,q,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:found.slice(0,pageSize).map(r=>this.row(req,r))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+ async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{
+  const location=await this.scope(req,this.db),{supplierQ,variantQ}=filters;
+  const [suppliers,variants]=await Promise.all([
+   this.db.procurementSupplier.findMany({where:{isActive:true,...(supplierQ?{OR:[{code:{contains:supplierQ,mode:"insensitive"}},{name:{contains:supplierQ,mode:"insensitive"}}]}:{})},select:{id:true,code:true,name:true},orderBy:[{name:"asc"},{id:"asc"}],take:51}),
+   this.db.variant.findMany({where:{active:true,...(variantQ?{OR:[{sku:{contains:variantQ,mode:"insensitive"}},{name:{contains:variantQ,mode:"insensitive"}},{product:{name:{contains:variantQ,mode:"insensitive"}}}]}:{})},select:{id:true,sku:true,name:true,unit:true,product:{select:{name:true}}},orderBy:[{sku:"asc"},{id:"asc"}],take:51})
+  ]);
+  return {locationId:location.id,locationName:location.name,suppliers:suppliers.slice(0,50),variants:variants.slice(0,50).map(v=>({id:v.id,sku:v.sku,name:v.name,productName:v.product.name,unit:v.unit})),moreSuppliers:suppliers.length>50,moreVariants:variants.length>50};
+ }
+ private async activeInputs(tx:Tx,supplierId:string,ids:string[]){
+  await tx.$queryRaw`SELECT id FROM "ProcurementSupplier" WHERE id=${supplierId} FOR SHARE`;
+  const supplier=await tx.procurementSupplier.findUnique({where:{id:supplierId},select:{id:true,code:true,name:true,isActive:true}});
+  if(!supplier?.isActive)throw new ApiProblem(409,"CONFLICT","Choose an active supplier.");
+  if(ids.length===0||ids.length>50)throw new ApiProblem(409,"CONFLICT","Purchase lines could not be verified.");
+  await tx.$queryRaw`SELECT id FROM "Variant" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR SHARE`;
+  const variants=await tx.variant.findMany({where:{id:{in:ids},active:true},select:{id:true,sku:true,name:true,unit:true,product:{select:{name:true}}}});
+  if(variants.length!==ids.length)throw new ApiProblem(409,"CONFLICT","One or more variants are unavailable for purchasing.");
+  return {supplier,variants:new Map(variants.map(v=>[v.id,v]))};
+ }
+ private async draft(tx:Tx,input:ProcurementPoInput){
+  const {supplier,variants}=await this.activeInputs(tx,input.supplierId,input.lines.map(l=>l.variantId));
+  let totalMinor=0;
+  const lines=input.lines.map(l=>{
+   const variant=variants.get(l.variantId)!,quantity=new Prisma.Decimal(l.quantity);
+   if(!["kg","litre"].includes(variant.unit)&&!quantity.isInteger())throw new ApiProblem(400,"VALIDATION_FAILED","This variant requires whole base units.");
+   const amount=quantity.mul(l.unitCostMinor).toDecimalPlaces(0,Prisma.Decimal.ROUND_HALF_UP);
+   if(amount.gt(terminalLimit))throw new ApiProblem(400,"VALIDATION_FAILED","Purchase line exceeds the supported value.");
+   const lineTotalMinor=amount.toNumber();totalMinor+=lineTotalMinor;
+   if(totalMinor>terminalLimit)throw new ApiProblem(400,"VALIDATION_FAILED","Purchase order exceeds the supported value.");
+   return {id:randomUUID(),variantId:variant.id,sku:variant.sku,productName:variant.product.name,variantName:variant.name,unit:variant.unit,quantity,unitCostMinor:l.unitCostMinor,lineTotalMinor};
+  });
+  return {supplierId:supplier.id,supplierName:supplier.name,supplierCode:supplier.code,expectedOn:input.expectedOn?new Date(input.expectedOn+"T00:00:00.000Z"):null,note:input.note,totalMinor,lines};
+ }
+ private async mutate(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<ProcurementPoOutcome>){
+  return this.db.$transaction(async tx=>{
+   const location=await this.scope(req,tx,true),actorId=req.actor.id;
+   const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));
+   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
+   const where={actorId_operation_key:{actorId,operation,key}};
+   const prior=await tx.idempotency.findUnique({where});
+   if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key was already used for a different purchase action.");return prior.outcome as unknown as ProcurementPoOutcome;}
+   const outcome=await fn(tx,location);
+   await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{...outcome}}});
+   await tx.auditEvent.create({data:{actorId,action:operation,entityId:outcome.id,requestId:req.requestId,details:{version:outcome.version,status:outcome.status,locationId:location.id}}});
+   return outcome;
+  },{timeout:15000});
+ }
+ private async locked(tx:Tx,id:string,locationId:string,version:number){
+  await tx.$queryRaw`SELECT id FROM "ProcurementPurchaseOrder" WHERE id=${id} AND "locationId"=${locationId} FOR UPDATE`;
+  const row=await tx.procurementPurchaseOrder.findFirst({where:{id,locationId},include:{lines:true}});
+  if(!row)throw new ApiProblem(404,"NOT_FOUND","Purchase order not found.");
+  if(row.version!==version)throw new ApiProblem(409,"CONFLICT","Purchase order changed. Refresh and review again.");
+  return row;
+ }
+ async create(req:AuthRequest,input:ProcurementPoInput,key:string){
+  return this.mutate(req,"procurement.purchase_created",key,input,async(tx,location)=>{
+   const {lines,...header}=await this.draft(tx,input),id=randomUUID(),reference="PO-"+id.toUpperCase();
+   await tx.procurementPurchaseOrder.create({data:{id,reference,...header,locationId:location.id,locationName:location.name,createdBy:req.actor.id,lines:{create:lines}}});
+   return {id,reference,version:1,status:"draft"};
+  });
+ }
+ async update(req:AuthRequest,id:string,input:ProcurementPoUpdate,key:string){
+  return this.mutate(req,"procurement.purchase_updated",key,{id,input},async(tx,location)=>{
+   const row=await this.locked(tx,id,location.id,input.version);
+   if(row.createdBy!==req.actor.id)throw new ApiProblem(403,"FORBIDDEN","Only the creator can edit this draft.");
+   if(row.status!=="draft")throw new ApiProblem(409,"CONFLICT","Submitted and decided orders cannot be edited.");
+   const {lines,...header}=await this.draft(tx,input);
+   await tx.procurementPurchaseLine.deleteMany({where:{orderId:id}});
+   await tx.procurementPurchaseLine.createMany({data:lines.map(l=>({...l,orderId:id}))});
+   await tx.procurementPurchaseOrder.update({where:{id},data:{...header,version:{increment:1}}});
+   return {id,reference:row.reference,version:row.version+1,status:"draft"};
+  });
+ }
+ async action(req:AuthRequest,id:string,input:ProcurementPoAction,key:string){
+  return this.mutate(req,"procurement.purchase_"+input.action,key,{id,input},async(tx,location)=>{
+   const row=await this.locked(tx,id,location.id,input.version),maker=row.createdBy===req.actor.id;
+   const now=new Date();let status:ProcurementPoStatus;
+   const data:Prisma.ProcurementPurchaseOrderUpdateInput={version:{increment:1}};
+   if(input.action==="submit"){
+    if(!maker)throw new ApiProblem(403,"FORBIDDEN","Only the creator can submit this draft.");
+    if(row.status!=="draft")throw new ApiProblem(409,"CONFLICT","Only a draft can be submitted.");
+    if(row.expectedOn&&row.expectedOn.toISOString().slice(0,10)<now.toISOString().slice(0,10))throw new ApiProblem(409,"CONFLICT","Review the expected delivery date.");
+    await this.activeInputs(tx,row.supplierId,row.lines.map(l=>l.variantId));
+    status="submitted";data.submittedAt=now;data.submissionNote=input.note;
+   }else if(input.action==="cancel"){
+    if(!maker)throw new ApiProblem(403,"FORBIDDEN","Only the creator can cancel this order.");
+    if(!["draft","submitted"].includes(row.status))throw new ApiProblem(409,"CONFLICT","Only a draft or submitted order can be cancelled.");
+    status="cancelled";data.decidedBy=req.actor.id;data.decidedAt=now;data.decisionNote=input.note;
+   }else{
+    if(req.actor.role!=="admin"||maker)throw new ApiProblem(403,"FORBIDDEN","An independent administrator must decide this order.");
+    if(row.status!=="submitted")throw new ApiProblem(409,"CONFLICT","Only a submitted order can be decided.");
+    if(input.action==="approve"){
+     if(row.expectedOn&&row.expectedOn.toISOString().slice(0,10)<now.toISOString().slice(0,10))throw new ApiProblem(409,"CONFLICT","Expected delivery date has passed. Reject and prepare a new draft.");
+     await this.activeInputs(tx,row.supplierId,row.lines.map(l=>l.variantId));
+    }
+    status=input.action==="approve"?"approved":"rejected";data.decidedBy=req.actor.id;data.decidedAt=now;data.decisionNote=input.note;
+   }
+   await tx.procurementPurchaseOrder.update({where:{id},data:{...data,status}});
+   return {id,reference:row.reference,version:row.version+1,status};
+  });
+ }
+}

@@ -87,3 +87,55 @@ test("supplier master persists, normalizes codes, rejects other roles and stale 
  assert.equal((await request(route+"?page=1001",admin)).status,400);
  assert.equal((await request(route+"?unexpected=1",admin)).status,400);
 });
+
+test("purchase drafts use exact cedi costs, idempotency, location authority and independent approval without stock movement",async()=>{
+ const route="/admin/purchases";
+ const supplier=await db.procurementSupplier.create({data:{code:"PO-SYNTHETIC",name:"Synthetic PO supplier",phone:"0000000000",isActive:true}});
+ await db.location.upsert({where:{id:"loc_accra"},create:{id:"loc_accra",name:"Accra",active:true},update:{active:true}});
+ await db.category.create({data:{id:"po-test-category",slug:"synthetic-po",name:"Synthetic PO category"}});
+ await db.product.create({data:{id:"po-test-product",slug:"synthetic-po-product",name:"Synthetic PO product",categoryId:"po-test-category",published:false,tags:[],variants:{create:[{id:"po-test-weight",sku:"PO-WEIGHT",name:"Weighted",unit:"kg",priceMinor:100},{id:"po-test-piece",sku:"PO-PIECE",name:"Piece",unit:"piece",priceMinor:100}]}}});
+ const passwordHash=await hashPassword(password);
+ for(const id of ["po-test-maker","po-test-unassigned","po-test-other"])
+   await db.user.create({data:{id,email:id+"@example.test",name:id,passwordHash,role:"inventory_manager",active:true}});
+ for(const id of ["po-test-maker","po-test-other"])await db.userLocation.create({data:{userId:id,locationId:"loc_accra"}});
+ async function login(id:string){const r=await fetch(base+"/api/v1/auth/sessions",{method:"POST",headers:{"content-type":"application/json",origin},body:JSON.stringify({email:id+"@example.test",password,client:"native"})});assert.equal(r.status,201);return {authorization:"Bearer "+(await r.json()).data.accessToken};}
+ const maker=await login("po-test-maker"),unassigned=await login("po-test-unassigned"),other=await login("po-test-other");
+ const input={supplierId:supplier.id,expectedOn:null,note:"Synthetic purchase draft",lines:[{variantId:"po-test-weight",quantity:"1.005",unitCostMinor:100},{variantId:"po-test-piece",quantity:"2",unitCostMinor:199}]};
+ async function save(path:string,body:unknown,key:string,headers:Record<string,string>){
+   const r=await fetch(base+"/api/v1"+path,{method:"POST",headers:{...headers,"content-type":"application/json","idempotency-key":key},body:JSON.stringify(body)});return {status:r.status,body:await r.json() as any};
+ }
+ assert.equal((await request(route)).status,401);
+ assert.equal((await request(route,customer)).status,403);
+ assert.equal((await request(route,unassigned)).status,403);
+ assert.equal((await request(route+"?locationId=loc_inactive",maker)).status,400);
+ const options=await request(route+"/options?supplierQ=PO-SYNTHETIC&variantQ=PO-",maker);
+ assert.equal(options.status,200,JSON.stringify(options.body));
+ assert.deepEqual(options.body.data.suppliers,[{id:supplier.id,code:supplier.code,name:supplier.name}]);
+ assert.equal(options.body.data.variants.length,2);
+ const snapshot=async()=>({stock:await db.stockLot.count(),movements:await db.stockMovement.count(),receipts:await db.stockReceipt.count(),orders:await db.order.count()});
+ const before=await snapshot();
+ assert.equal((await save(route,{...input,lines:[{variantId:"po-test-piece",quantity:"1.5",unitCostMinor:100}]},"po-fractional-piece",maker)).status,400);
+ assert.equal((await save(route,{...input,lines:[input.lines[0],input.lines[0]]},"po-duplicate-variant",maker)).status,400);
+ const created=await save(route,input,"po-create-unique-001",maker);assert.equal(created.status,201,JSON.stringify(created.body));const id=created.body.data.id;
+ assert.deepEqual((await save(route,input,"po-create-unique-001",maker)).body.data,created.body.data);
+ assert.equal((await save(route,{...input,note:"changed"},"po-create-unique-001",maker)).status,409);
+ const read=await request(route+"?q="+encodeURIComponent(created.body.data.reference),maker);
+ assert.equal(read.status,200);assert.equal(read.body.data.rows[0].totalMinor,499);assert.equal(read.body.data.rows[0].currency,"GHS");
+ const update={...input,version:1,note:"Updated draft"};
+ assert.equal((await save(route+"/"+id+"/update",update,"po-other-edit",other)).status,403);
+ assert.equal((await save(route+"/"+id+"/update",update,"po-maker-edit",maker)).status,201);
+ assert.equal((await save(route+"/"+id+"/update",update,"po-stale-edit",maker)).status,409);
+ const actions=route+"/"+id+"/actions";
+ assert.equal((await save(actions,{version:2,action:"submit",note:"Review requested"},"po-maker-submit",maker)).status,201);
+ assert.equal((await save(actions,{version:3,action:"approve",note:"Approve"},"po-maker-self-approve",maker)).status,403);
+ assert.equal((await save(actions,{version:3,action:"approve",note:"Approve"},"po-other-manager-approve",other)).status,403);
+ assert.equal((await save(route+"/"+id+"/update",{...update,version:3},"po-after-submit-edit",maker)).status,409);
+ const approval={version:3,action:"approve",note:"Independent approval"};
+ const results=await Promise.all([save(actions,approval,"po-approve-one",admin),save(actions,approval,"po-approve-two",admin)]);
+ assert.deepEqual(results.map(r=>r.status).sort(),[201,409]);
+ const approved=await request(route+"?q="+encodeURIComponent(created.body.data.reference)+"&status=approved",admin);
+ assert.equal(approved.body.data.rows[0].status,"approved");assert.equal(approved.body.data.rows[0].version,4);assert.equal(approved.body.data.rows[0].totalMinor,499);
+ assert.equal(approved.body.data.rows[0].submissionNote,"Review requested");assert.equal(approved.body.data.rows[0].canEdit,false);assert.equal(approved.body.data.rows[0].canDecide,false);
+ assert.equal((await db.auditEvent.findMany({where:{entityId:id}})).length,4);
+ assert.deepEqual(await snapshot(),before,"Approval cannot create stock, receipts, sales or stock movements");
+});
