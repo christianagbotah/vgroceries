@@ -1,4 +1,5 @@
 import {expect,test} from "bun:test";
+import {readFileSync} from "node:fs";
 import {recruitmentTransitions,recruitmentApplicationSchema,recruitmentHiringSchema,vacancyInputSchema} from "../packages/contracts/src/recruitment";
 test("public applications require consent and cannot supply privileged fields",()=>{
  const body={name:"Test Applicant",email:"candidate@example.test",phone:"0241234567",locality:"Accra",experience:"Relevant retail experience",consent:true};
@@ -12,4 +13,30 @@ test("approved or converted applicants cannot be advanced by generic review",()=
  expect(recruitmentTransitions.approved).toEqual([]);
  expect(recruitmentTransitions.converted).toEqual([]);
  expect(vacancyInputSchema.shape.role.safeParse("admin").success).toBe(false);
+});
+
+test("careers and recruitment have discoverable navigation from the storefront and rider directory",()=>{
+ const storefront=readFileSync("src/components/layout/storefront-shell.tsx","utf8");
+ const riders=readFileSync("src/features/staff/configuration/verified-riders.tsx","utf8");
+ expect(storefront.match(/href="\/careers"/g)?.length).toBeGreaterThanOrEqual(2);
+ expect(riders).toContain('href="/admin/recruitment"');
+ expect(riders).toContain("Recruit riders");
+});
+test("review forms offer real date and employment controls and no free-text role selection",()=>{
+ const view=readFileSync("src/app/admin/recruitment/page.tsx","utf8");
+ expect(view).toContain('type="datetime-local"');
+ expect(view).toContain('value="in_house"');
+ expect(view).toContain('value="contracted"');
+ expect(view).toContain('hireForm.checked');
+ expect(view).toContain("await askConfirmation(");
+ expect(view).not.toContain("requestText(");
+});
+test("public vacancy filtering and intake remain independent of account registration",()=>{
+ const view=readFileSync("src/app/(storefront)/careers/page.tsx","utf8");
+ expect(view).toContain('aria-label="Search vacancies"');
+ expect(view).toContain('aria-label="Employment type"');
+ expect(view).toContain("pending.current");
+ expect(view).toContain('"careers.apply"');
+ expect(view).not.toContain('"admin.recruitment.hire"');
+ expect(view).toContain("This is not an offer of employment or a staff account.");
 });
