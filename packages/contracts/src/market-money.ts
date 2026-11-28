@@ -12,7 +12,7 @@ export function parseMarketMajorAmount(currency:string,value:string):number{
  const pattern=digits===0?/^(?:0|[1-9]\d*)$/:/^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/;
  if(value.length>32||!pattern.test(value))throw new RangeError("Invalid currency amount");
  const [whole,fraction=""]=value.split(".");
- const minor=BigInt(whole)*BigInt(10)**BigInt(digits)+(fraction?BigInt(fraction.padEnd(digits,"0")):BigInt(0));
+ const minor=BigInt(whole)*BigInt(digits===2?100:1)+(fraction?BigInt(fraction.padEnd(digits,"0")):BigInt(0));
  if(minor>BigInt(Number.MAX_SAFE_INTEGER))throw new RangeError("Currency amount out of range");
  return Number(minor);
 }
