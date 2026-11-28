@@ -47,6 +47,13 @@ export interface SalesByDayRow {
 
 /** Reports bundle shared by the admin reports screen and the client adapter. */
 export interface ReportBundleView {
+  /** Present only for verified Ghana operational reports. */
+  reportScope?: {
+    from: string; to: string; generatedAt: string; country: "GH"; currency: "GHS";
+    stockLocationId: string; posLocationId: string;
+    unknownCostLots: number; missingPosReceiptCount: number; lastClosedExists: boolean;
+    undatedRefundCount: number;
+  };
   salesByDay: SalesByDayRow[];
   topProducts: { name: string; variant: string; qty: number; revenueMinor: number }[];
   fulfilmentCounts: Record<string, number>;

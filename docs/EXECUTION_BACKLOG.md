@@ -443,3 +443,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Implement existing Audit Log route against actual AuditEvent rows, administrator-only, exact action/actor/entity search, 50-row pages capped at 1,000, stable ordering, and explicit demo labels. Exclude arbitrary audit details, request IDs and customer/staff contact lookups. No audit mutation or live fixture.
 - [ ] Verify real DB role gates, page boundaries and minimal projection; exact OpenAPI route list; browser acceptance and operational approval. Stacked on recruitment candidate to avoid conflicting OpenAPI counts. Rebase/retarget only after parent merge, verify final exact head and release separately.
 - [ ] Remaining report authority, deeper domain-specific audit evidence, indexed/keyset audit pagination and approved retention/export policy.
+
+### Operational reporting authority
+- [x] Recruitment PR #264 and Audit Log PR #265 merged. Exact combined main CI 46193652337 and API 46193652436 passed. RC27 package 46194142263 succeeded with RC26 feature parity; live installation requires verified migration and rollback gates.
+- [ ] PR #266 adds safe report CSV serialization and stale-range protection. New operational reports branch builds on that commit; add protected real Ghana order/POS, current inventory/till, claims, refunds and payment cohort reporting, bounded UTC dates, explicit missing cost/receipt/refund-date caveats, no personal record projection. Validate against actual verified POS sale and date/authorization boundaries. Distinguish gross order value from net revenue, settlement, profit and all-market reporting.
+- [ ] Verify final branch and main, reconcile dashboard summary separately, test production report browser, deploy only verified runtime.
