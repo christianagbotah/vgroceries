@@ -316,3 +316,18 @@ test("expired picking order without verified capture cannot recover",async()=>{
  assert.equal(result.response.status,409);
  assert.equal(await db.reservation.count({where:{claimId:f.order.id,generation:2}}),0);
 });
+
+test("expired picking with previously recorded goods requires physical reconciliation",async()=>{
+ const f=await createOrder("picking-recovery-prior-pick");const admin=await native("admin-commerce@example.test");
+ await db.paymentAttempt.create({data:{id:"prior-pick-capture",orderId:f.order.id,provider:"fake",method:"mobile_money",currency:"GHS",amountMinor:1000,merchantReference:"PRIOR-PICK-CAPTURE",status:"succeeded",initiationState:"accepted",settlementState:"reconciled",resolvedAt:new Date(Date.now()-120000)}});
+ const path="/admin/fulfilment/orders/"+f.order.id;
+ assert.equal((await request("POST",path+"/confirm",{token:admin,key:"prior-pick-confirm",body:{}})).response.status,200);
+ assert.equal((await request("POST",path+"/start-picking",{token:admin,key:"prior-pick-start",body:{}})).response.status,200);
+ assert.equal((await request("PUT",path+"/picks/"+f.reservation.id,{token:admin,key:"prior-pick-record",body:{pickedQuantity:"2"}})).response.status,200);
+ await db.reservation.update({where:{id:f.reservation.id},data:{expiresAt:new Date(Date.now()-60000)}});
+ const detail=await request("GET",path,{token:admin});
+ assert.ok(!detail.body.data.allowedActions.includes("recover_reservation"));
+ assert.equal((await request("POST",path+"/recover-reservation",{token:admin,key:"prior-pick-recover",body:{}})).response.status,409);
+ assert.equal(await db.reservation.count({where:{claimId:f.order.id,generation:2}}),0);
+ assert.equal(await db.fulfilmentPick.count({where:{orderId:f.order.id}}),1);
+});

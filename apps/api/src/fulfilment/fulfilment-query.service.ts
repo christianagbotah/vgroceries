@@ -33,6 +33,7 @@ type CoverageState = {
   reservations: ReservationProjection[];
   locationId: string;
   reservationLost: boolean;
+  recoverableExpiry: boolean;
   reservationCount: number;
   pickedReservationCount: number;
   shortageCount: number;
@@ -80,6 +81,7 @@ export class FulfilmentQueryService {
         reservations: rows,
         locationId,
         reservationLost: false,
+        recoverableExpiry:false,
         reservationCount: rows.length,
         pickedReservationCount: rows.filter((row) => row.fulfilmentPick?.state === "picked").length,
         shortageCount: rows.filter((row) => row.fulfilmentPick?.state === "shortage").length,
@@ -130,6 +132,11 @@ export class FulfilmentQueryService {
       reservations: rows,
       locationId,
       reservationLost,
+      recoverableExpiry: allRows.length>0 &&
+        allRows.every(row=>["active","expired"].includes(row.state) &&
+          (row.state==="expired" || row.expiresAt.getTime()<=now) &&
+          row.position.locationId===locationId &&
+          (!row.fulfilmentPick || row.fulfilmentPick.pickedQuantity.eq(0))),
       reservationCount: rows.length,
       pickedReservationCount,
       shortageCount,
@@ -199,7 +206,7 @@ export class FulfilmentQueryService {
     });
     // Offer an explicit recovery request; the command rechecks exact financial
     // evidence, location, stock and prior physical picks under the order lock.
-    if(coverage.reservationLost && order.paymentStatus==="succeeded" &&
+    if(coverage.reservationLost && coverage.recoverableExpiry && order.paymentStatus==="succeeded" &&
       ["confirmed","picking"].includes(order.fulfilmentStatus) && order.fulfilmentRun?.confirmedAt)
       allowedActions.push("recover_reservation");
     return {
