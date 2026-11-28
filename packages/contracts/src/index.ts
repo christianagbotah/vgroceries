@@ -60,4 +60,6 @@ export * from "./order-notes";
 export * from "./branch-market-draft";
 export * from "./market-payment-eligibility";
 
+export * from "./branch-merchant-draft";
+
 export * from "./market-money";

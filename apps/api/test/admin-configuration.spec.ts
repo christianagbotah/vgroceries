@@ -57,3 +57,35 @@ test("branch draft endpoints reject nonadministrators before touching the databa
  for(const action of [()=>controller.branchMarkets(req),()=>controller.createBranchMarket(req,{}),()=>controller.updateBranchMarket(req,"fake",{})])
    await assert.rejects(action,(error:any)=>error.getStatus()===403);
 });
+
+
+test("branch merchant credentials are strictly scoped to selected provider and market revision",async()=>{
+ const {branchMerchantDraftSchema,branchMerchantAllowed,branchMerchantVaultIdentity}=await import("@variety/contracts");
+ const branch={id:"branch-a",version:3,country:"NG",currency:"NGN",primaryProvider:"paystack",fallbackProvider:"flutterwave"};
+ assert.equal(branchMerchantAllowed(branch,"paystack"),true);
+ assert.equal(branchMerchantAllowed(branch,"hubtel"),false);
+ assert.equal(branchMerchantAllowed({...branch,currency:"GHS"},"paystack"),false);
+ const input={provider:"paystack",version:0,branchVersion:3,credentials:{secretKey:"synthetic-key"}};
+ assert.equal(branchMerchantDraftSchema.safeParse(input).success,true);
+ for(const change of [{activate:true},{branchVersion:0},{credentials:{secretKey:"synthetic",endpoint:"https://invalid.example"}}])
+   assert.equal(branchMerchantDraftSchema.safeParse({...input,...change}).success,false);
+ const key="12".repeat(32);
+ const identity=branchMerchantVaultIdentity(branch,"paystack");
+ const encrypted=encryptCredentialDraft(identity,1,input.credentials,key);
+ const decrypt=(id:string)=>{
+  const [,iv,data,tag]=encrypted.split(".");
+  const cipher=createDecipheriv("aes-256-gcm",Buffer.from(key,"hex"),Buffer.from(iv,"base64url"));
+  cipher.setAAD(Buffer.from(JSON.stringify(["integration-draft-v1",id,1])));
+  cipher.setAuthTag(Buffer.from(tag,"base64url"));
+  return JSON.parse(Buffer.concat([cipher.update(Buffer.from(data,"base64url")),cipher.final()]).toString("utf8"));
+ };
+ assert.deepEqual(decrypt(identity),input.credentials);
+ for(const candidate of [{...branch,id:"branch-b"},{...branch,version:4},{...branch,country:"GH",currency:"GHS"}]) assert.throws(()=>decrypt(branchMerchantVaultIdentity(candidate,"paystack")));
+ assert.throws(()=>decrypt(branchMerchantVaultIdentity(branch,"flutterwave")));
+});
+test("branch merchant routes reject non-admin callers before accessing DB or vault",async()=>{
+ const controller=new AdminConfigurationController({} as any,{} as any);
+ const req={actor:{role:"cashier",id:"test"}} as any;
+ await assert.rejects(()=>controller.branchMerchants(req,"test"),(e:any)=>e.getStatus()===403);
+ await assert.rejects(()=>controller.saveBranchMerchant(req,"test",{}),(e:any)=>e.getStatus()===403);
+});

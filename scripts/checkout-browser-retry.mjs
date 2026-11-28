@@ -139,12 +139,12 @@ try {
 
   // Server-confirmed pre-commit shortage must permit a corrected new attempt.
   await submitAndWaitForRequest(3);
-  await expectVisibleError("Product is no longer available.");
+  await expectVisibleError("Stock changed while you were shopping. No new order or payment was created.");
   assert.equal(seen.length, 3);
   assert.equal(seen[2].key, key1);
   assert.equal(await page.evaluate(k => sessionStorage.getItem(k), attemptStorageKey), null, "Definite rejection releases key");
   await submitAndWaitForRequest(4);
-  await expectVisibleError("Product is no longer available.");
+  await expectVisibleError("Stock changed while you were shopping. No new order or payment was created.");
   assert.equal(seen.length, 4);
   assert.match(seen[3].key, /^co_[0-9a-f]{32}$/);
   assert.notEqual(seen[3].key, key1, "Corrected attempt must have a new replay identity");

@@ -136,6 +136,12 @@ test("provider event uses exact raw bytes, rejects bad auth/unknown provider, an
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
   assert.equal(await db.paymentProviderEvent.count({ where: { providerEventId: "evt-success-1" } }), 1);
   assert.equal(await db.outboxEvent.count({ where: { type: "payment.succeeded", aggregateId: attempt.id } }), 1);
+  const commitments=await db.reservation.findMany({where:{claimType:"order",claimId:orderId,state:"active"}});
+  assert.ok(commitments.length>0);
+  assert.ok(commitments.every(row=>row.expiresAt.toISOString()==="9999-12-31T23:59:59.999Z"));
+  // Ordinary reservation-expiry sweeps must not release paid commitments.
+  await db.$transaction(tx=>allocation.expire(tx,new Date("2100-01-01T00:00:00Z")));
+  assert.equal(await db.reservation.count({where:{claimType:"order",claimId:orderId,state:"active"}}),commitments.length);
 
   const duplicate = await event(attempt, "evt-success-1", "succeeded");
   assert.equal(duplicate.response.status, 200);

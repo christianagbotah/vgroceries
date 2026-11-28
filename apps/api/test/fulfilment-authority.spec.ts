@@ -22,6 +22,7 @@ const fulfilmentPaths = {
   detail: "/api/v1/admin/fulfilment/orders/{orderId}",
   confirm: "/api/v1/admin/fulfilment/orders/{orderId}/confirm",
   startPicking: "/api/v1/admin/fulfilment/orders/{orderId}/start-picking",
+  recoverReservation: "/api/v1/admin/fulfilment/orders/{orderId}/recover-reservation",
   pick: "/api/v1/admin/fulfilment/orders/{orderId}/picks/{reservationId}",
   pack: "/api/v1/admin/fulfilment/orders/{orderId}/pack",
   handover: "/api/v1/admin/fulfilment/orders/{orderId}/handover",
@@ -51,14 +52,16 @@ function assertAdminMutation(op: any, requestSchema: string) {
   assert.equal(responseRef(op), "#/components/schemas/FulfilmentActionResponseEnvelope");
 }
 
-test("production OpenAPI exposes exactly seven Fulfilment Authority paths on a 167-path surface", () => {
+test("production OpenAPI exposes exactly eight Fulfilment Authority paths on a 168-path surface", () => {
   for (const path of Object.values(fulfilmentPaths)) assert.ok(document.paths[path], `missing ${path}`);
-  assert.equal(Object.keys(document.paths).length, 167);
+  assert.equal(Object.keys(document.paths).length, 168);
 
   assert.ok(document.paths[fulfilmentPaths.queue].get);
   assert.ok(document.paths[fulfilmentPaths.detail].get);
   assert.ok(document.paths[fulfilmentPaths.confirm].post);
   assert.ok(document.paths[fulfilmentPaths.startPicking].post);
+  assert.ok(document.paths[fulfilmentPaths.recoverReservation].post);
+  assert.equal(Object.keys(document.paths).filter(path=>path.startsWith("/api/v1/admin/fulfilment")).length,8);
   assert.ok(document.paths[fulfilmentPaths.pick].put);
   assert.ok(document.paths[fulfilmentPaths.pack].post);
   assert.ok(document.paths[fulfilmentPaths.handover].post);
@@ -91,6 +94,7 @@ test("fulfilment queue and detail are administrator-authenticated and bounded", 
 test("fulfilment mutations document replay protection, strict schemas and PUT pick correction", () => {
   assertAdminMutation(document.paths[fulfilmentPaths.confirm].post, "FulfilmentConfirmRequest");
   assertAdminMutation(document.paths[fulfilmentPaths.startPicking].post, "FulfilmentStartPickingRequest");
+  assertAdminMutation(document.paths[fulfilmentPaths.recoverReservation].post, "FulfilmentStartPickingRequest");
   assertAdminMutation(document.paths[fulfilmentPaths.pack].post, "FulfilmentPackRequest");
   assertAdminMutation(document.paths[fulfilmentPaths.handover].post, "FulfilmentHandoverRequest");
 

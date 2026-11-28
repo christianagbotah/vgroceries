@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
-import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft } from "@variety/contracts";
-import { Body, Controller, Get, HttpCode, Inject, Module, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft, branchMerchantDraftSchema, branchMerchantAllowed, branchMerchantVaultIdentity } from "@variety/contracts";
+import { Body, Controller, Get, Header, HttpCode, Inject, Module, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
 import { AccessGuard } from "../identity/access.guard";
@@ -81,6 +81,42 @@ export class AdminConfigurationController {
       if(error instanceof Prisma.PrismaClientKnownRequestError && error.code==="P2002") throw new ApiProblem(409,"CONFLICT","Branch code or head office draft already exists. Reload your list.");
       throw error;
     }
+  }
+  @Get("settings/branch-markets/:id/merchants") @Header("Cache-Control","no-store")
+  async branchMerchants(@Req() req:AuthRequest,@Param("id") id:string) {
+    requireAdmin(req);
+    const branch=await this.db.branchMarketDraft.findUnique({where:{id},include:{merchants:{select:{provider:true,version:true,branchVersion:true,country:true,currency:true,updatedAt:true}}}});
+    if(!branch) throw new ApiProblem(404,"NOT_FOUND","Branch market draft not found.");
+    const providers=[branch.primaryProvider,branch.fallbackProvider].filter((p):p is string=>Boolean(p));
+    return ok({branchId:branch.id,branchVersion:branch.version,vaultReady:/^[0-9a-f]{64}$/i.test(process.env.ADMIN_INTEGRATION_VAULT_KEY??""),providers:providers.map(provider=>{
+      const draft=branch.merchants.find(row=>row.provider===provider)??null;
+      const metadata=draft?{version:draft.version,branchVersion:draft.branchVersion,country:draft.country,currency:draft.currency,updatedAt:draft.updatedAt}:null;
+      return {provider,credentialsSupported:branchMerchantAllowed(branch,provider),draft:metadata,current:Boolean(draft&&draft.branchVersion===branch.version&&draft.country===branch.country&&draft.currency===branch.currency),activationSupported:false};
+    })});
+  }
+  @Post("settings/branch-markets/:id/merchants/draft") @HttpCode(200) @Header("Cache-Control","no-store")
+  async saveBranchMerchant(@Req() req:AuthRequest,@Param("id") id:string,@Body() body:unknown) {
+    requireAdmin(req);
+    const parsed=branchMerchantDraftSchema.safeParse(body); if(!parsed.success) return invalid();
+    const {provider,branchVersion,version,credentials}=parsed.data;
+    const key=process.env.ADMIN_INTEGRATION_VAULT_KEY??"";
+    if(!/^[0-9a-f]{64}$/i.test(key)) throw new ApiProblem(503,"UNAVAILABLE","Credential vault is not provisioned.");
+    return ok(await this.db.$transaction(async tx=>{
+      // Same row lock serializes branch edits and credential writes, including first write.
+      await tx.$queryRaw`SELECT id FROM "BranchMarketDraft" WHERE id=${id} FOR UPDATE`;
+      const branch=await tx.branchMarketDraft.findUnique({where:{id}});
+      if(!branch) throw new ApiProblem(404,"NOT_FOUND","Branch market draft not found.");
+      if(branch.version!==branchVersion) return conflict();
+      if(!branchMerchantAllowed(branch,provider)) return invalid();
+      const identity={branchId:id,provider};
+      const prior=await tx.branchMerchantDraft.findUnique({where:{branchId_provider:identity},select:{version:true}});
+      if((prior?.version??0)!==version) return conflict();
+      const next=version+1;
+      const fields={branchVersion,country:branch.country,currency:branch.currency,version:next,ciphertext:encryptCredentialDraft(branchMerchantVaultIdentity(branch,provider),next,credentials,key)};
+      const stored=await tx.branchMerchantDraft.upsert({where:{branchId_provider:identity},create:{...identity,...fields},update:fields,select:{provider:true,version:true,branchVersion:true,country:true,currency:true,updatedAt:true}});
+      await tx.auditEvent.create({data:{actorId:req.actor.id,requestId:req.requestId,action:"branch_merchant_draft.saved",entityId:id,details:{provider,country:branch.country,currency:branch.currency,branchVersion,version:next}}});
+      return {...stored,activationSupported:false};
+    }));
   }
   @Get("delivery-providers")
   async partners(@Req() req:AuthRequest) {

@@ -11,6 +11,7 @@ import { useState } from "react";
 export function QuantityInput({
   value,
   onChange,
+  onLimit,
   min = "1",
   max,
   unit,
@@ -21,6 +22,8 @@ export function QuantityInput({
 }: {
   value: string;
   onChange: (next: string) => void;
+  /** For live stock-aware callers, validate an attempted above-limit value instead of silently clamping. */
+  onLimit?: (requested: string) => void;
   min?: string;
   max?: string;
   unit?: string;
@@ -65,7 +68,10 @@ export function QuantityInput({
             const cleaned = text.trim().replace(",", ".");
             if (/^\d+(\.\d{1,3})?$/.test(cleaned)) {
               let next = cleaned;
-              if (max && cmpQty(next, max) > 0) next = max;
+              if (max && cmpQty(next, max) > 0) {
+                if(onLimit){onLimit(next);setText(null);return;}
+                next = max;
+              }
               if (cmpQty(next, "0") <= 0) next = min;
               onChange(next);
             }

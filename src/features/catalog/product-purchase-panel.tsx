@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { QuantityInput } from "@/components/shared/quantity-input";
-import { useCart } from "@/features/checkout/cart-store";
+import { checkedCartAdd, checkAdditionalCartStock } from "@/features/checkout/checked-cart-stock";
 import { flyProductToCart } from "@/features/checkout/cart-motion";
 import type { CatalogProduct, CatalogVariant } from "@/services/client";
 import { ShoppingCart, TriangleAlert } from "lucide-react";
@@ -21,16 +21,25 @@ export function ProductPurchasePanel({ product }: { product: CatalogProduct }) {
   const available = product.variants.filter((v) => v.isAvailable);
   const [variantId, setVariantId] = useState(available[0]?.id ?? product.variants[0]?.id ?? "");
   const [quantity, setQuantity] = useState("1");
-  const { add } = useCart();
+  const [checking,setChecking]=useState(false);
+  const [stockError,setStockError]=useState("");
   const reducedMotion = useReducedMotion();
   const addRef = useRef<HTMLButtonElement>(null);
 
   const variant = product.variants.find((v) => v.id === variantId);
   const isAvailable = !!variant?.isAvailable;
 
-  const addToCart = () => {
+  async function changeQuantity(q:string){
+    if(!variant||checking)return;
+    setChecking(true);setStockError("");
+    try{await checkAdditionalCartStock(variant.id,q);setQuantity(q);}
+    catch(e){setStockError(e instanceof Error?e.message:"Unable to verify stock.");}
+    finally{setChecking(false);}
+  }
+  const addToCart = async () => {
     if (!variant || !isAvailable) return;
-    add({
+    if(checking)return;setChecking(true);setStockError("");
+    try {await checkedCartAdd({
       variantId: variant.id,
       productId: product.id,
       quantity,
@@ -40,6 +49,7 @@ export function ProductPurchasePanel({ product }: { product: CatalogProduct }) {
     });
     flyProductToCart(addRef.current,
       document.querySelector<HTMLImageElement>("[data-vg-product-hero] img"));
+    }catch(e){setStockError(e instanceof Error?e.message:"Unable to verify stock. Try again.");}finally{setChecking(false);}
   };
 
   return (
@@ -64,7 +74,8 @@ export function ProductPurchasePanel({ product }: { product: CatalogProduct }) {
         <legend className="text-sm font-semibold">Choose an option</legend>
         <RadioGroup
           value={variantId}
-          onValueChange={(next) => { setVariantId(next); setQuantity("1"); }}
+          disabled={checking}
+          onValueChange={(next) => { setVariantId(next); setQuantity("1"); setStockError(""); }}
           className="grid gap-2"
           aria-label={`${product.name} variants`}
         >
@@ -106,15 +117,18 @@ export function ProductPurchasePanel({ product }: { product: CatalogProduct }) {
           <div className="flex flex-wrap items-center gap-3">
             <QuantityInput
               value={quantity}
-              onChange={setQuantity}
+              disabled={checking}
+              onChange={(q)=>void changeQuantity(q)}
+              onLimit={(q)=>void changeQuantity(q)}
               max={variant.availableToSell}
               unit={variant.unit}
               ariaLabel={`Quantity of ${product.name} ${variant.name}`}
             />
-            <Button ref={addRef} size="lg" className="h-12 flex-1 min-w-40" onClick={addToCart}>
+            <Button ref={addRef} size="lg" className="h-12 flex-1 min-w-40" onClick={addToCart} disabled={checking}>
               <ShoppingCart className="size-5" aria-hidden /> Add to cart
             </Button>
           </div>
+          {stockError&&<p role="alert" className="text-sm text-destructive">{stockError}</p>}
           <p className="text-xs text-muted-foreground">
             Stock is re-checked again at checkout — adding to the cart does not reserve items.
           </p>
