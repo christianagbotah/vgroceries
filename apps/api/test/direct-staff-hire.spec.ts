@@ -1,4 +1,5 @@
 import {before,after,test} from "node:test";
+import {randomBytes} from "node:crypto";
 import assert from "node:assert/strict";
 import type {INestApplication} from "@nestjs/common";
 import {createApplication} from "../src/bootstrap";
@@ -13,7 +14,7 @@ async function req(path:string,method="GET",body?:unknown,headers:Record<string,
 }
 before(async()=>{
  assert.equal(new URL(process.env.DATABASE_URL!).pathname,"/variety_foundation_test");
- app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",API_INSECURE_COOKIES:"true",STAFF_MANAGEMENT_ENABLED:"true"}));
+ app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",API_INSECURE_COOKIES:"true",STAFF_MANAGEMENT_ENABLED:"true",COMMERCE_LOCATION_ID:"loc_direct_hire",CHECKOUT_PAYMENT_HOLD_MINUTES:"15",CHECKOUT_OFFLINE_HOLD_MINUTES:"30",GUEST_CHECKOUT_TTL_MINUTES:"60",ORDER_VERIFICATION_ACTIVE_VERSION:"1",ORDER_VERIFICATION_KEYS:JSON.stringify({1:randomBytes(32).toString("hex")})}));
  await app.listen(0,"127.0.0.1");base=await app.getUrl();db=app.get(Database);
  for(const id of ["loc_direct_hire","loc_direct_other"])await db.location.upsert({where:{id},create:{id,name:id,active:true},update:{active:true}});
  const passwordHash=await hashPassword(password);
