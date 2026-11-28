@@ -52,3 +52,8 @@ export const directStaffHireSchema=z.strictObject({
   ctx.addIssue({code:"custom",message:"Rider details are only valid for a rider",path:["vehicle"]});
 });
 export type DirectStaffHireInput=z.infer<typeof directStaffHireSchema>;
+
+export const recruitmentInvitationActionSchema=z.strictObject({
+ action:z.enum(["reissue","revoke"]),revision:z.iso.datetime(),
+});
+export type RecruitmentInvitationAction=z.infer<typeof recruitmentInvitationActionSchema>;

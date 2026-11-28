@@ -80,6 +80,7 @@ export class StaffManagementService {
       throw new ApiProblem(404, "NOT_FOUND", "Eligible staff account not found.");
 
     return this.db.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM "StaffInvitation" WHERE "userId"=${staffId} FOR UPDATE`;
       // Lock the row to serialize competing activation, branch and password
       // changes. Re-check the target role while locked.
       const records = await tx.$queryRaw<Array<{ role: string; active: boolean }>>`

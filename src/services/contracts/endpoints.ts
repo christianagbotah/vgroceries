@@ -15,6 +15,8 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   ...sharedRestEndpoints,
   "careers.list":{method:"GET",path:"/careers"},
   "careers.apply":{method:"POST",path:"/careers/{id}/apply"},
+  "admin.recruitment.invitations":{method:"GET",path:"/admin/recruitment/invitations"},
+  "admin.recruitment.invitation-action":{method:"POST",path:"/admin/recruitment/invitations/{id}/actions"},
   "admin.recruitment.list":{method:"GET",path:"/admin/recruitment"},
   "admin.recruitment.create":{method:"POST",path:"/admin/recruitment/vacancies"},
   "admin.recruitment.update":{method:"PUT",path:"/admin/recruitment/vacancies/{id}"},

@@ -5,7 +5,7 @@ import {API_CONFIG,type ApiConfig} from "../config";
 import {ApiProblem,type ApiRequest} from "../http/errors";
 import {AccessGuard} from "../identity/access.guard";
 import {trustedOrigin,type AuthRequest} from "../identity/identity.service";
-import {vacancyInputSchema,vacancyUpdateSchema,recruitmentApplicationSchema,recruitmentReviewSchema,recruitmentHiringSchema,directStaffHireSchema} from "@variety/contracts";
+import {vacancyInputSchema,vacancyUpdateSchema,recruitmentApplicationSchema,recruitmentReviewSchema,recruitmentHiringSchema,directStaffHireSchema,recruitmentInvitationActionSchema} from "@variety/contracts";
 import {RecruitmentService} from "./recruitment.service";
 import {z} from "zod";
 function parse<T>(schema:z.ZodType<T>,body:unknown):T{const result=schema.safeParse(body);if(!result.success)throw new ApiProblem(400,"VALIDATION_FAILED","Check the submitted recruitment information.");return result.data;}
@@ -30,6 +30,8 @@ export class RecruitmentController{
  @Put("vacancies/:id") async update(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown){this.admin(req);const {version,...data}=parse(vacancyUpdateSchema,raw);return {ok:true,data:await this.service.save(id,data,version,req.actor.id,req.requestId)};}
  @Get("vacancies/:id/applications") async applications(@Req()req:AuthRequest,@Param("id")id:string,@Res({passthrough:true})res:Response){this.admin(req);res.setHeader("Cache-Control","no-store");return {ok:true,data:await this.service.applications(id)};}
  @Post("applications/:id/review") async review(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown){this.admin(req);return {ok:true,data:await this.service.review(id,parse(recruitmentReviewSchema,raw),req.actor.id,req.requestId)};}
+ @Get("invitations") async invitations(@Req()req:AuthRequest){this.admin(req);return {ok:true,data:await this.service.invitations()};}
+ @Post("invitations/:id/actions") async invitationAction(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Res({passthrough:true})res:Response){this.admin(req);res.setHeader("Cache-Control","no-store");return {ok:true,data:await this.service.invitationAction(id,parse(recruitmentInvitationActionSchema,raw),req.actor.id,req.requestId)};}
  @Post("direct-hires") async directHire(@Req()req:AuthRequest,@Body()raw:unknown,@Res({passthrough:true})res:Response){this.admin(req);res.setHeader("Cache-Control","no-store");return {ok:true,data:await this.service.directHire(parse(directStaffHireSchema,raw),req.actor.id,req.requestId)};}
  @Post("applications/:id/hire") async hire(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Res({passthrough:true})res:Response){this.admin(req);res.setHeader("Cache-Control","no-store");return {ok:true,data:await this.service.hire(id,parse(recruitmentHiringSchema,raw),req.actor.id,req.requestId)};}
 }

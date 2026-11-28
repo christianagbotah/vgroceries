@@ -56,7 +56,23 @@ test("direct rider registration is admin-only, branch-bound and creates a single
  assert.equal(user.locations.length,1);
  assert.equal(await db.recruitmentApplication.count({where:{hiredUserId:user.id}}),0);
  assert.equal((await req(path,"POST",input,admin)).status,409);
- assert.equal((await req("/auth/staff-invitations/accept","POST",{code:data.code,password},{origin})).status,201);
+ const directory="/admin/recruitment/invitations",action=directory+"/"+user.id+"/actions";
+ assert.equal((await req(directory)).status,401);
+ assert.equal((await req(directory,"GET",undefined,staff)).status,403);
+ const first=(await req(directory,"GET",undefined,admin)).payload.data.invitations.find((i:{userId:string})=>i.userId===user.id);
+ assert.ok(first);assert.equal(first.status,"pending");assert.equal(JSON.stringify(first).includes(data.code),false);
+ assert.equal((await req(action,"POST",{action:"revoke",revision:first.revision},staff)).status,403);
+ const revoked=await req(action,"POST",{action:"revoke",revision:first.revision},admin);
+ assert.equal(revoked.status,201,JSON.stringify(revoked.payload));
+ assert.equal((await req("/auth/staff-invitations/accept","POST",{code:data.code,password},{origin})).status,400);
+ assert.equal((await req(action,"POST",{action:"reissue",revision:first.revision},admin)).status,409);
+ const revision=revoked.payload.data.revision;
+ const attempts=await Promise.all([req(action,"POST",{action:"reissue",revision},admin),req(action,"POST",{action:"reissue",revision},admin)]);
+ assert.deepEqual(attempts.map(r=>r.status).sort(),[201,409]);
+ const replacement=attempts.find(r=>r.status===201)!.payload.data;
+ assert.notEqual(replacement.code,data.code);
+ assert.equal((await req("/auth/staff-invitations/accept","POST",{code:replacement.code,password},{origin})).status,201);
+ assert.equal((await req(action,"POST",{action:"reissue",revision:replacement.revision},admin)).status,409);
  assert.equal((await req("/auth/staff-invitations/accept","POST",{code:data.code,password},{origin})).status,400);
  assert.equal((await db.user.findUniqueOrThrow({where:{id:user.id}})).active,true);
  assert.equal((await db.riderProfile.findUniqueOrThrow({where:{userId:user.id}})).availabilityState,"offline");
@@ -128,7 +144,7 @@ test("production recruitment OpenAPI describes only the intended public and admi
  const result=await req("/openapi.json");
  const paths=result.payload.paths;
  const keys=Object.keys(paths).filter(p=>p.startsWith("/api/v1/careers")||p.startsWith("/api/v1/admin/recruitment")).sort();
- assert.deepEqual(keys,["/api/v1/admin/recruitment","/api/v1/admin/recruitment/applications/{id}/hire","/api/v1/admin/recruitment/applications/{id}/review","/api/v1/admin/recruitment/direct-hires","/api/v1/admin/recruitment/vacancies","/api/v1/admin/recruitment/vacancies/{id}","/api/v1/admin/recruitment/vacancies/{id}/applications","/api/v1/careers","/api/v1/careers/{id}/apply"]);
+ assert.deepEqual(keys,["/api/v1/admin/recruitment","/api/v1/admin/recruitment/applications/{id}/hire","/api/v1/admin/recruitment/applications/{id}/review","/api/v1/admin/recruitment/direct-hires","/api/v1/admin/recruitment/invitations","/api/v1/admin/recruitment/invitations/{id}/actions","/api/v1/admin/recruitment/vacancies","/api/v1/admin/recruitment/vacancies/{id}","/api/v1/admin/recruitment/vacancies/{id}/applications","/api/v1/careers","/api/v1/careers/{id}/apply"]);
  for(const path of keys){
   const operation=Object.values(paths[path])[0] as {security:unknown;responses:Record<string,unknown>};
   assert.deepEqual(operation.security,path.startsWith("/api/v1/admin/")?[{cookieAuth:[]},{bearerAuth:[]}]:[]);

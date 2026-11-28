@@ -3,7 +3,7 @@ import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {hashPassword,randomToken,tokenHash} from "../identity/crypto";
-import {normalizeGhanaPhone,recruitmentTransitions,recruitmentInterviewApprovalReady,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring,type DirectStaffHireInput} from "@variety/contracts";
+import {normalizeGhanaPhone,recruitmentTransitions,recruitmentInterviewApprovalReady,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring,type DirectStaffHireInput,type RecruitmentInvitationAction} from "@variety/contracts";
 const conflict=(message:string)=>new ApiProblem(409,"RECRUITMENT_CONFLICT",message);
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Vacancy or application not found.");
 const publicSelect={id:true,title:true,role:true,locationName:true,description:true,requirements:true,employmentType:true,closingAt:true} as const;
@@ -111,6 +111,57 @@ export class RecruitmentService {
    const updated=await tx.recruitmentApplication.update({where:{id},data:{status:body.status,reviewNote:body.note,interviewAt:body.status==="interview"?new Date(body.interviewAt!):row.interviewAt,version:{increment:1}}});
    await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status,previousInterviewAt:row.interviewAt?.toISOString()??null,interviewAt:updated.interviewAt?.toISOString()??null,interviewCompleted:body.status==="approved"&&body.interviewCompleted===true}}});
    return updated;
+  });
+ }
+
+ async invitations(){
+  if(!this.config.staffManagementEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Secure staff activation is not enabled.");
+  const rows=await this.db.$queryRaw<Array<{userId:string;name:string;role:string;locationId:string;expiresAt:Date;revision:Date;revokedAt:Date|null}>>`
+   SELECT u.id AS "userId",u.name,u.role::text AS role,COALESCE(d."locationId",v."locationId") AS "locationId",
+    i."expiresAt",GREATEST(i."createdAt",i."revokedAt") AS revision,i."revokedAt"
+   FROM "StaffInvitation" i JOIN "User" u ON u.id=i."userId"
+   LEFT JOIN "DirectStaffHire" d ON d."userId"=u.id
+   LEFT JOIN "RecruitmentApplication" a ON a."hiredUserId"=u.id
+   LEFT JOIN "RecruitmentVacancy" v ON v.id=a."vacancyId"
+   WHERE NOT u.active AND i."acceptedAt" IS NULL AND
+    ((d."userId" IS NOT NULL AND a.id IS NULL AND d.role=u.role) OR
+     (d."userId" IS NULL AND a.status='converted' AND v.role=u.role))
+   ORDER BY i."createdAt" DESC,u.id ASC LIMIT 101
+  `;
+  const now=Date.now();
+  return {invitations:rows.slice(0,100).map(({revokedAt,...row})=>({...row,status:revokedAt?"revoked":row.expiresAt.getTime()<=now?"expired":"pending"})),capped:rows.length>100};
+ }
+ async invitationAction(userId:string,body:RecruitmentInvitationAction,actorId:string,requestId:string){
+  if(!this.config.staffManagementEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Secure staff activation is not enabled.");
+  const code=body.action==="reissue"?randomToken():null;
+  return this.db.$transaction(async tx=>{
+   // Same lock order as activation: invitation before identity.
+   await tx.$queryRaw`SELECT id FROM "StaffInvitation" WHERE "userId"=${userId} FOR UPDATE`;
+   const invitation=await tx.staffInvitation.findUnique({where:{userId}});
+   if(!invitation||invitation.acceptedAt)throw conflict("No unaccepted recruitment invitation is available.");
+   const revision=Math.max(invitation.createdAt.getTime(),invitation.revokedAt?.getTime()??0);
+   if(new Date(body.revision).getTime()!==revision)throw conflict("Invitation changed. Refresh before continuing.");
+   await tx.$queryRaw`SELECT id FROM "User" WHERE id=${userId} FOR UPDATE`;
+   const user=await tx.user.findUnique({where:{id:userId},select:{role:true,active:true}});
+   const direct=await tx.directStaffHire.findUnique({where:{userId}});
+   const candidate=await tx.recruitmentApplication.findUnique({where:{hiredUserId:userId},include:{vacancy:true}});
+   const provenance=direct??(candidate?.status==="converted"?candidate.vacancy:null);
+   if(!user||user.active||!provenance||(direct&&candidate)||user.role!==provenance.role||
+    !["cashier","inventory_manager","rider"].includes(user.role))throw conflict("Account is not eligible for recruitment invitation management.");
+   const now=new Date(Math.max(Date.now(),revision+1));
+   if(body.action==="revoke"){
+    if(invitation.revokedAt)throw conflict("Invitation is already revoked.");
+    await tx.staffInvitation.update({where:{userId},data:{revokedAt:now}});
+    await tx.auditEvent.create({data:{actorId,requestId,entityId:userId,action:"recruitment.invitation_revoked",details:{role:user.role,locationId:provenance.locationId}}});
+    return {action:"revoke",userId,status:"revoked",revision:now.toISOString()};
+   }
+   const grants=await tx.userLocation.findMany({where:{userId},select:{locationId:true,location:{select:{active:true}}}});
+   if(grants.length!==1||grants[0].locationId!==provenance.locationId||!grants[0].location.active)throw conflict("Original approved branch is unavailable or changed.");
+   if(user.role==="rider"&&(provenance.locationId!==this.config.commerce?.locationId||!await tx.riderProfile.findUnique({where:{userId},select:{userId:true}})))throw conflict("Rider profile or approved commerce branch is unavailable.");
+   const expiresAt=new Date(now.getTime()+48*3600_000);
+   await tx.staffInvitation.update({where:{userId},data:{tokenHash:tokenHash(code!),createdAt:now,createdByUserId:actorId,expiresAt,revokedAt:null}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:userId,action:"recruitment.invitation_reissued",details:{role:user.role,locationId:provenance.locationId,expiresAt:expiresAt.toISOString()}}});
+   return {action:"reissue",userId,status:"pending",revision:now.toISOString(),code,expiresAt:expiresAt.toISOString()};
   });
  }
  async directHire(body:DirectStaffHireInput,actorId:string,requestId:string){
