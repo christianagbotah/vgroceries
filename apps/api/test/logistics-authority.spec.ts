@@ -49,7 +49,7 @@ function assertMutation(op: any) {
 }
 
 test("production OpenAPI exposes the 13-path Logistics L1 authority alongside L2 on a 177-path surface", () => {
-  assert.equal(Object.keys(document.paths).length, 182);
+  assert.equal(Object.keys(document.paths).length, 184);
   for (const path of Object.values(paths)) assert.ok(document.paths[path], `missing ${path}`);
 
   for (const absent of [

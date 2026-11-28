@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { resolveClientAdapter } from "@/services/adapters/browser";
+import { VerifiedSupplierDirectory } from "@/features/staff/verified-supplier-directory";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -20,6 +22,10 @@ import { Landmark, Phone, Mail, Pencil, Search } from "lucide-react";
 type SupplierRow = Awaited<ReturnType<typeof apiOps.suppliers>>[number];
 
 export default function AdminSuppliersPage() {
+  if(resolveClientAdapter().kind==="http:api")return <VerifiedSupplierDirectory/>;
+  return <DemoSuppliersPage/>;
+}
+function DemoSuppliersPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApiData(() => apiOps.suppliers(), []);

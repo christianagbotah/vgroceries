@@ -65,3 +65,5 @@ export * from "./branch-merchant-draft";
 export * from "./market-money";
 
 export * from "./recruitment";
+
+export * from "./procurement";

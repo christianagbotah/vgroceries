@@ -29,6 +29,7 @@ import { AdminDashboardModule } from "./admin-dashboard/admin-dashboard.module";
 import { AdminCustomersModule } from "./admin-customers/admin-customers.module";
 import { AdminAuditModule } from "./admin-audit/admin-audit.module";
 import { AdminReportsModule } from "./admin-reports/admin-reports.module";
+import { AdminSuppliersModule } from "./admin-suppliers/admin-suppliers.module";
 import { productionOpenApi } from "./http/production-openapi";
 import { ApiExceptionFilter, ApiRequest } from "./http/errors";
 import { PaymentsModule } from "./payments/payments.module";
@@ -87,6 +88,7 @@ export async function createApplication(
       AdminCustomersModule,
       AdminAuditModule,
       AdminReportsModule,
+      AdminSuppliersModule,
       ProductMediaModule,
       InventoryModule,
       TransferRequisitionModule,

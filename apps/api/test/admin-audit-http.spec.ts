@@ -57,3 +57,33 @@ test("operational reports require admin authority, bounded UTC dates and a real 
  assert.equal(result.body.data.reportScope.country,"GH");
  assert.equal(JSON.stringify(result.body).includes("Synthetic report customer"),false);
 });
+
+test("supplier master persists, normalizes codes, rejects other roles and stale writes, and protects contact metadata",async()=>{
+ const route="/admin/suppliers",input={code:" synthetic-supplier ",name:"Synthetic supplier",phone:"0000000000",email:"supplier@example.test",notes:"Synthetic private note",isActive:true};
+ async function save(path:string,body:unknown,key:string,headers:Record<string,string>){
+   const r=await fetch(base+"/api/v1"+path,{method:"POST",headers:{...headers,"content-type":"application/json","idempotency-key":key},body:JSON.stringify(body)});
+   return {status:r.status,body:await r.json() as any};
+ }
+ assert.equal((await request(route)).status,401);
+ assert.equal((await request(route,customer)).status,403);
+ assert.equal((await save(route,input,"supplier-unauthorized",customer)).status,403);
+ assert.equal((await save(route,{...input,actorId:"spoof"},"supplier-extra-fields",admin)).status,400);
+ const created=await save(route,input,"supplier-create-001",admin);assert.equal(created.status,201,JSON.stringify(created.body));
+ const {id,version}=created.body.data;assert.equal(version,1);
+ const replay=await save(route,input,"supplier-create-001",admin);assert.deepEqual(replay.body.data,created.body.data);
+ assert.equal((await save(route,{...input,name:"Different supplier"},"supplier-create-001",admin)).status,409);
+ assert.equal((await save(route,input,"supplier-create-002",admin)).status,409);
+ const list=await request(route+"?q=SYNTHETIC-SUPPLIER&status=active",admin);
+ assert.equal(list.status,200,JSON.stringify(list.body));assert.equal(list.body.data.rows.length,1);assert.equal(list.body.data.rows[0].code,"SYNTHETIC-SUPPLIER");
+ const {code:unused,...fields}=input;assert.ok(unused);
+ const update={...fields,version:1,isActive:false};
+ const responses=await Promise.all([save(route+"/"+id+"/update",update,"supplier-update-001",admin),save(route+"/"+id+"/update",update,"supplier-update-002",admin)]);
+ assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]);
+ const archived=await request(route+"?q=SYNTHETIC-SUPPLIER&status=inactive",admin);
+ assert.equal(archived.body.data.rows[0].version,2);assert.equal(archived.body.data.rows[0].isActive,false);
+ assert.equal((await request(route+"?q=SYNTHETIC-SUPPLIER&status=active",admin)).body.data.rows.length,0);
+ const audit=await db.auditEvent.findMany({where:{entityId:id}});assert.equal(audit.length,2);
+ assert.ok(!JSON.stringify(audit).includes(input.email)&&!JSON.stringify(audit).includes(input.notes));
+ assert.equal((await request(route+"?page=1001",admin)).status,400);
+ assert.equal((await request(route+"?unexpected=1",admin)).status,400);
+});
