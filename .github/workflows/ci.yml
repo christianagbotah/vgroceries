@@ -128,7 +128,7 @@ jobs:
         env:
           PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
         run: |
-          bun build scripts/fixtures/recruitment-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --outfile /tmp/vg-recruitment-harness.js
+          bun build scripts/fixtures/recruitment-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-recruitment-harness.js
           node scripts/recruitment-browser.mjs http://127.0.0.1:3000 /tmp/vg-recruitment-harness.js
 
       # Candidate only: this does not deploy or authorize a production cutover.

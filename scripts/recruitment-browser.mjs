@@ -12,6 +12,11 @@ const browser=await chromium.launch({headless:true,...(process.env.CHROMIUM_BIN?
 try {
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:"reduce"});
  page.setDefaultTimeout(15000);
+ // The isolated Bun bundle does not run under Next.js runtime bootstrapping.
+ // Supply only synthetic browser environment values, not runner process.env.
+ await page.addInitScript(()=>{globalThis.process={env:{NODE_ENV:"production",NEXT_PUBLIC_API_BASE_URL:"/api/v1",NEXT_PUBLIC_CACHE_TTL_MS:"0"}};});
+ const browserErrors=[];
+ page.on("pageerror",error=>{browserErrors.push(error.message);console.error("RECRUITMENT_BROWSER_JS_ERROR",error.message)});
  const closingAt=new Date(Date.now()+86400000).toISOString();
  const vacancy={id:"synthetic-vacancy",title:"Synthetic cashier vacancy",role:"cashier",locationName:"Synthetic branch",description:"Synthetic retail job acceptance fixture.",requirements:"Synthetic previous experience.",employmentType:"full_time",closingAt};
  let invitation={userId:"synthetic-staff",name:"Synthetic staff",role:"rider",locationId:"synthetic-branch",status:"expired",expiresAt:new Date(Date.now()-86400000).toISOString(),revision:"2026-01-01T00:00:00.000Z"};
@@ -48,7 +53,7 @@ try {
   await page.addScriptTag({path:resolve(process.argv[3])});
  };
  await mount("careers");
- await page.getByRole("heading",{name:vacancy.title}).waitFor();
+ try{await page.getByRole("heading",{name:vacancy.title}).waitFor();}catch(error){console.error("RECRUITMENT_BROWSER_DIAGNOSTIC",{body:(await page.locator("body").innerText()).slice(0,800),browserErrors,unexpected});throw error;}
  await page.getByRole("button",{name:"Apply now"}).click();
  await page.locator('[name=name]').fill("Synthetic Applicant");
  await page.locator('[name=email]').fill("synthetic@example.test");
@@ -81,7 +86,7 @@ try {
  await page.getByText("rider · revoked",{exact:true}).waitFor();
  assert.deepEqual(actions,["reissue","revoke"]);
  assert.ok(await page.getByRole("button",{name:"Revoke",exact:true}).isDisabled());
- assert.equal(nativeDialogs,0);assert.deepEqual(unexpected,[]);
+ assert.equal(nativeDialogs,0);assert.deepEqual(unexpected,[]);assert.deepEqual(browserErrors,[]);
  assert.equal(await page.evaluate(code=>Object.values(localStorage).concat(Object.values(sessionStorage)).some(v=>v.includes(code)),code),false);
  console.log("RECRUITMENT_BROWSER_PASS consent, one submission, cancel, replacement, hide code, revoke, no native dialogs or token persistence");
 }finally{await browser.close()}
