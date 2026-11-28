@@ -280,6 +280,8 @@ export const operationMeta: Record<string, OperationMeta> = {
   "admin.directory.dispatch.queue": {},
   "admin.directory.dispatch.assign": {invalidates: [...ORD,...DEL]},
   "admin.directory.dispatch.reassign": {invalidates: [...ORD,...DEL]},
+  "admin.branch-merchant.list": {},
+  "admin.branch-merchant.save": { invalidates: CONF },
   "admin.branch-market.list": {},
   "admin.branch-market.create": { invalidates: CONF },
   "admin.branch-market.update": { invalidates: CONF },
