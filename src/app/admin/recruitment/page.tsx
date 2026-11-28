@@ -42,7 +42,7 @@ export default function RecruitmentPage(){
   if(!selected||!hireForm||!hireForm.checked||pending.current)return;
   const {row,kind,vehicle}=hireForm;
   if(!await askConfirmation({title:"Convert approved applicant?",description:"Create an inactive "+label(selected.role)+" account at "+selected.locationName+" using "+row.name+"'s submitted details. Share the one-time activation code privately after identity verification.",confirmLabel:"Create staff invitation"}))return;
-  await run(async()=>{setCode(null);const data=await api<{code:string;expiresAt:string}>("admin.recruitment.hire",{query:{id:row.id},body:{version:row.version,...(selected.role==="rider"?{riderKind:kind,vehicle}:{})}});setCode(data);setHireForm(null);await loadApplications(selected);});
+  await run(async()=>{setCode(null);const data=await api<{code:string;expiresAt:string}>("admin.recruitment.hire",{query:{id:row.id},body:{version:row.version,identityVerified:true,...(selected.role==="rider"?{riderKind:kind,vehicle}:{})}});setCode(data);setHireForm(null);await loadApplications(selected);});
  }
  return <section className="space-y-5">{dialog}
  <header className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="font-serif text-2xl font-bold">Recruitment</h1><p className="text-sm text-muted-foreground">Publish vacancies, review applicants and provision approved hires.</p></div><div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href="/careers">Public careers</Link></Button><Button asChild variant="outline"><Link href="/admin/recruitment/direct">Add staff</Link></Button><Button disabled={busy||!directory} onClick={()=>start(null)}>Create vacancy</Button></div></header>

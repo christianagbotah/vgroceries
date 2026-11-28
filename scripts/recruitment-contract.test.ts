@@ -68,3 +68,9 @@ test("applicant history is scoped to the selected vacancy and returns only expli
  expect(view).toContain("event.applicationId===r.id");
  expect(view).toContain("setHistory([])");
 });
+
+test("conversion requires explicit server-validated identity attestation",()=>{
+ expect(recruitmentHiringSchema.safeParse({version:1}).success).toBe(false);
+ expect(recruitmentHiringSchema.safeParse({version:1,identityVerified:false}).success).toBe(false);
+ expect(recruitmentHiringSchema.safeParse({version:1,identityVerified:true}).success).toBe(true);
+});

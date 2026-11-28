@@ -25,7 +25,7 @@ export const recruitmentTransitions:Record<string,readonly string[]>={
  interview:["interview","approved","rejected"],approved:[],rejected:[],converted:[],
 };
 export const recruitmentHiringSchema=z.strictObject({
- version:z.number().int().positive(),riderKind:z.enum(["in_house","contracted"]).optional(),
+ version:z.number().int().positive(),identityVerified:z.literal(true),riderKind:z.enum(["in_house","contracted"]).optional(),
  vehicle:z.enum(["motorcycle","bicycle","car"]).optional(),
 });
 export type RecruitmentHiring=z.infer<typeof recruitmentHiringSchema>;

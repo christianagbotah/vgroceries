@@ -12,7 +12,8 @@ const publicSelect={id:true,title:true,role:true,locationName:true,description:t
 export class RecruitmentService {
  constructor(private readonly db:Database,@Inject(API_CONFIG) private readonly config:ApiConfig){}
  async publicVacancies(){
-  return this.db.recruitmentVacancy.findMany({where:{status:"open",closingAt:{gt:new Date()}},select:publicSelect,orderBy:[{closingAt:"asc"},{id:"asc"}],take:100});
+  const locations=await this.db.location.findMany({where:{active:true},select:{id:true}});
+  return this.db.recruitmentVacancy.findMany({where:{status:"open",closingAt:{gt:new Date()},locationId:{in:locations.map(location=>location.id)}},select:publicSelect,orderBy:[{closingAt:"asc"},{id:"asc"}],take:100});
  }
  async throttle(ip:string,email:string){
   const buckets=[{key:tokenHash("recruitment:ip:"+ip),limit:15},{key:tokenHash("recruitment:email:"+email),limit:5},{key:tokenHash("recruitment:global"),limit:500}].sort((a,b)=>a.key.localeCompare(b.key));
@@ -39,7 +40,7 @@ export class RecruitmentService {
   return this.db.$transaction(async tx=>{
    await tx.$queryRaw`SELECT id FROM "RecruitmentVacancy" WHERE id=${vacancyId} FOR UPDATE`;
    const v=await tx.recruitmentVacancy.findUnique({where:{id:vacancyId}});
-   if(!v||v.status!=="open"||v.closingAt<=new Date())throw missing();
+   if(!v||v.status!=="open"||v.closingAt<=new Date()||!await tx.location.findFirst({where:{id:v.locationId,active:true},select:{id:true}}))throw missing();
    // Duplicate contact for a vacancy is deliberately not disclosed to public applicants.
    await tx.recruitmentApplication.createMany({data:[{vacancyId,name:body.name,email,phone,locality:body.locality,experience:body.experience,consentAt:new Date()}],skipDuplicates:true});
    return {received:true};
@@ -115,7 +116,7 @@ export class RecruitmentService {
   const code=randomToken(),passwordHash=await hashPassword(randomToken());
   try{return await this.db.$transaction(async tx=>{
    // Serialize direct registrations of the same normalized mobile number.
-   await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(hashtextextended(${"direct-staff-phone:"+phone},0))`;
+   await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(hashtextextended(${"staff-hire-phone:"+phone},0))`;
    if(!await tx.location.findFirst({where:{id:body.locationId,active:true},select:{id:true}}))throw conflict("Select an active branch.");
    if(await tx.user.findFirst({where:{OR:[{email},{phone}]},select:{id:true}}))throw conflict("An account already exists for this email or mobile number. Resolve the identity separately.");
    const expiresAt=new Date(Date.now()+48*3600_000);
@@ -145,7 +146,9 @@ export class RecruitmentService {
    if(!["cashier","rider","inventory_manager"].includes(v.role))throw conflict("Role cannot be provisioned through recruitment.");
    if(!await tx.location.findFirst({where:{id:v.locationId,active:true}}))throw conflict("The vacancy branch is no longer active.");
    // Never overwrite an existing customer or employee identity.
-   if(await tx.user.findUnique({where:{email:row.email}}))throw conflict("An account already exists. An administrator must resolve the identity separately.");
+   await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(hashtextextended(${"staff-hire-phone:"+row.phone},0))`;
+   if(await tx.user.findFirst({where:{OR:[{email:row.email},{phone:row.phone}]},select:{id:true}}))throw conflict("An account already exists for this email or mobile number. Resolve the identity separately.");
+   if(v.role!=="rider"&&(body.riderKind!==undefined||body.vehicle!==undefined))throw new ApiProblem(400,"VALIDATION_FAILED","Rider details are only valid for a rider.");
    const expiresAt=new Date(Date.now()+48*3600_000);
    const user=await tx.user.create({data:{
     name:row.name,email:row.email,phone:row.phone,role:v.role,active:false,passwordHash,
@@ -154,7 +157,7 @@ export class RecruitmentService {
    },select:{id:true}});
    if(v.role==="rider")await tx.riderProfile.create({data:{userId:user.id,phone:row.phone,kind:body.riderKind!,vehicle:body.vehicle!,availabilityState:"offline",lastAvailabilityChangedAt:new Date()}});
    await tx.recruitmentApplication.update({where:{id},data:{status:"converted",hiredUserId:user.id,version:{increment:1}}});
-   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment.converted",details:{userId:user.id,role:v.role,locationId:v.locationId}}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment.converted",details:{userId:user.id,role:v.role,locationId:v.locationId,identityVerified:body.identityVerified}}});
    return {userId:user.id,role:v.role,active:false,code,expiresAt:expiresAt.toISOString()};
   });}catch(e){if((e as {code?:string})?.code==="P2002")throw conflict("An account or conversion already exists. Refresh before proceeding.");throw e;}
  }
