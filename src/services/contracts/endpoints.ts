@@ -13,6 +13,9 @@ import {
  */
 export const restEndpoints: Record<string, RestEndpoint> = {
   ...sharedRestEndpoints,
+  "admin.procurement.suppliers.list":{method:"GET",path:"/admin/suppliers"},
+  "admin.procurement.suppliers.create":{method:"POST",path:"/admin/suppliers",replayTransport:"headerOnly"},
+  "admin.procurement.suppliers.update":{method:"POST",path:"/admin/suppliers/{id}/update",replayTransport:"headerOnly"},
   "admin.inventory.expiry.verified":{method:"GET",path:"/inventory/expiry"},
   "admin.reports.verified":{method:"GET",path:"/admin/reports"},
   "admin.audit.verified":{method:"GET",path:"/admin/audit"},

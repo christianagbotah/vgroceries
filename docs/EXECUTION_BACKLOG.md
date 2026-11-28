@@ -453,3 +453,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Reports PR #267: initial suite passed frontend and all backend tests except missing required synthetic order owner; corrected fixture fc8746e. Align report cost to UTC expiry exclusion in 659a5cf. Verify final exact head.
 - [ ] Stacked expiry candidate: protected real stock-lot directory, UTC expiry-today exclusion, scoped active location, bounded search and pagination, no production simulation or mutation. Clearly label demo and separate inspection, disposal and release commands. Verify location/role isolation, same-day and +7/+8 boundaries, positive physical stock and unchanged lots.
 - [ ] Supplier persistence and procurement approval, stock receipt matching, physical stocktake, governed disposal/quarantine-release and verified user acceptance remain open.
+
+### Supplier master foundation
+- [x] Reports #267 and expiry #268 exact candidate suites passed (991 API + 2 timezone checks on combined candidate); both merged. Combined main release checks pending.
+- [ ] Implement admin-only persistent supplier master, permanent normalized supplier code, strict validation, idempotent registration/update, optimistic version checks, audited activation/deactivation without deletion, bounded listing/search, real production screen and disposable DB tests. Additive migration only. No actual supplier/customer contact data in GitHub; no false PO count.
+- [ ] Purchase-order lines, branch/market scope, maker/checker approval, receipt matching and partial quantities, supplier returns, cost reconciliation and payable records remain separate tasks. Rehearse additive migration on restored DB and verify new empty supplier table before installation.
