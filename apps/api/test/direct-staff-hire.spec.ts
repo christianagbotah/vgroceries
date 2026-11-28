@@ -86,8 +86,12 @@ test("public recruitment remains separate until authorized post-interview conver
  assert.equal((await req(path+"/review","POST",{version:3,status:"approved",note:"Synthetic early approval",interviewAt:null},admin)).status,409);
  // Simulate elapsed time only on the disposable CI candidate fixture.
  await db.recruitmentApplication.update({where:{id:row.id},data:{interviewAt:new Date(Date.now()-3600_000)}});
- const approved=await req(path+"/review","POST",{version:3,status:"approved",note:"Synthetic completed interview",interviewAt:null},admin);
+ assert.equal((await req(path+"/review","POST",{version:3,status:"approved",note:"Synthetic elapsed interview without confirmation",interviewAt:null},admin)).status,400);
+ assert.equal((await req(path+"/review","POST",{version:3,status:"approved",note:"Synthetic interview not completed",interviewAt:null,interviewCompleted:false},admin)).status,400);
+ const approved=await req(path+"/review","POST",{version:3,status:"approved",note:"Synthetic completed interview",interviewAt:null,interviewCompleted:true},admin);
  assert.equal(approved.status,201,JSON.stringify(approved.payload));
+ const approvalAudit=await db.auditEvent.findFirstOrThrow({where:{entityId:row.id,action:"recruitment.approved"}});
+ assert.equal((approvalAudit.details as {interviewCompleted?:boolean}).interviewCompleted,true);
  assert.equal((await req(path+"/hire","POST",{version:4},admin)).status,400);
  assert.equal((await req(path+"/hire","POST",{version:4,identityVerified:true},staff)).status,403);
  const results=await Promise.all([req(path+"/hire","POST",{version:4,identityVerified:true},admin),req(path+"/hire","POST",{version:4,identityVerified:true},admin)]);
@@ -121,4 +125,5 @@ test("production recruitment OpenAPI describes only the intended public and admi
  }
  assert.equal(JSON.stringify(result.payload.components.schemas.RecruitmentApplicationsEnvelope).includes("tokenHash"),false);
  assert.ok(result.payload.components.schemas.RecruitmentHireInput.required.includes("identityVerified"));
+ assert.deepEqual(result.payload.components.schemas.RecruitmentReviewInput.properties.interviewCompleted.enum,[true]);
 });

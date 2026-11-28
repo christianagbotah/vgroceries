@@ -103,8 +103,10 @@ export class RecruitmentService {
    const now=new Date();
    if(body.status==="interview"&&(!body.interviewAt||new Date(body.interviewAt)<=now))throw new ApiProblem(400,"VALIDATION_FAILED","Schedule a future interview.");
    if(body.status==="approved"&&!recruitmentInterviewApprovalReady(row.interviewAt,now))throw conflict("The scheduled interview has not taken place yet. Complete the interview before approving.");
+   if(body.status==="approved"&&body.interviewCompleted!==true)throw new ApiProblem(400,"VALIDATION_FAILED","Confirm that the interview actually took place before approving.");
+   if(body.status!=="approved"&&body.interviewCompleted!==undefined)throw new ApiProblem(400,"VALIDATION_FAILED","Interview completion is only valid for approval.");
    const updated=await tx.recruitmentApplication.update({where:{id},data:{status:body.status,reviewNote:body.note,interviewAt:body.status==="interview"?new Date(body.interviewAt!):row.interviewAt,version:{increment:1}}});
-   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status,previousInterviewAt:row.interviewAt?.toISOString()??null,interviewAt:updated.interviewAt?.toISOString()??null}}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status,previousInterviewAt:row.interviewAt?.toISOString()??null,interviewAt:updated.interviewAt?.toISOString()??null,interviewCompleted:body.status==="approved"&&body.interviewCompleted===true}}});
    return updated;
   });
  }

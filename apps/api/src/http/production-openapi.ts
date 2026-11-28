@@ -1795,6 +1795,13 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
         "type": "string",
         "format": "date-time",
         "nullable": true
+      },
+      "interviewCompleted": {
+        "type": "boolean",
+        "enum": [
+          true
+        ],
+        "description": "Required when approving; confirms the interview actually took place. Omit for other review actions."
       }
     },
     "required": [

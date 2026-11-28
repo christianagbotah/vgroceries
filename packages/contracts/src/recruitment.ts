@@ -16,6 +16,7 @@ export const recruitmentApplicationSchema=z.strictObject({
 export const recruitmentReviewSchema=z.strictObject({
  version:z.number().int().positive(),status:z.enum(["shortlisted","interview","approved","rejected"]),
  note:z.string().trim().min(3).max(1000),interviewAt:z.iso.datetime().nullable(),
+ interviewCompleted:z.literal(true).optional(),
 });
 export type VacancyInput=z.infer<typeof vacancyInputSchema>;
 export type RecruitmentApplication=z.infer<typeof recruitmentApplicationSchema>;

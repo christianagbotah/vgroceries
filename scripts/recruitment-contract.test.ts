@@ -53,6 +53,8 @@ test("interview scheduling does not authorize early approval",()=>{
  const service=readFileSync("apps/api/src/staff-management/recruitment.service.ts","utf8");
  expect(service).toContain('body.status==="approved"&&!recruitmentInterviewApprovalReady(row.interviewAt,now)');
  expect(service).toContain("previousInterviewAt");
+ expect(service).toContain('body.status==="approved"&&body.interviewCompleted!==true');
+ expect(readFileSync("src/app/admin/recruitment/page.tsx","utf8")).toContain("reviewForm.completed");
 });
 
 test("applicant history is scoped to the selected vacancy and returns only explicit safe fields",()=>{
