@@ -1,7 +1,7 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
@@ -48,6 +48,24 @@ export class AdminPurchasesService{
    const grouped=await tx.procurementMatchedReceiptLine.groupBy({by:["purchaseLineId"],where:{purchaseLine:{orderId:{in:rows.map(r=>r.id)}}},_sum:{quantity:true}});
    const totals=new Map(grouped.map(g=>[g.purchaseLineId,g._sum.quantity??new Prisma.Decimal(0)]));
    return {locationId:location.id,locationName:location.name,status,q,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:rows.map(r=>this.row(req,r,totals))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+ async receipts(req:AuthRequest,filters:{q:string;orderId?:string;page?:number}):Promise<MatchedReceiptHistoryPage>{
+  return this.db.$transaction(async tx=>{
+   const location=await this.scope(req,tx),{q,orderId}=filters,page=filters.page??1,pageSize=25;
+   if(orderId&&!await tx.procurementPurchaseOrder.findFirst({where:{id:orderId,locationId:location.id},select:{id:true}}))throw new ApiProblem(404,"NOT_FOUND","Purchase order not found at this location.");
+   const where:Prisma.ProcurementMatchedReceiptWhereInput={order:{locationId:location.id},...(orderId?{orderId}:{}),...(q?{OR:[
+    {deliveryReference:{contains:q,mode:"insensitive"}},
+    {order:{reference:{contains:q,mode:"insensitive"}}},
+    {order:{supplierName:{contains:q,mode:"insensitive"}}},
+    {order:{supplierCode:{contains:q,mode:"insensitive"}}},
+    {lines:{some:{lotNumber:{contains:q,mode:"insensitive"}}}},
+   ]}:{})};
+   const found=await tx.procurementMatchedReceipt.findMany({where,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{order:{select:{reference:true,supplierName:true,supplierCode:true}},lines:{orderBy:{id:"asc"},include:{purchaseLine:{select:{variantId:true,sku:true,productName:true,variantName:true,unit:true}}}}}});
+   return {locationId:location.id,locationName:location.name,q,orderId:orderId??null,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:found.slice(0,pageSize).map(r=>({
+    id:r.id,stockReceiptId:r.stockReceiptId,orderId:r.orderId,orderReference:r.order.reference,supplierName:r.order.supplierName,supplierCode:r.order.supplierCode,deliveryReference:r.deliveryReference,orderVersion:r.orderVersion,receivedAt:r.receivedAt.toISOString(),note:r.note,
+    lines:r.lines.map(l=>({id:l.id,stockLotId:l.stockLotId,variantId:l.purchaseLine.variantId,sku:l.purchaseLine.sku,productName:l.purchaseLine.productName,variantName:l.purchaseLine.variantName,unit:l.purchaseLine.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,quarantinedAtReceipt:l.quarantined}))
+   }))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{

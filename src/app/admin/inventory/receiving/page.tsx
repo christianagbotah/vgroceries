@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { resolveClientAdapter } from "@/services/adapters/browser";
+import { VerifiedReceiptHistory } from "@/features/staff/verified-receipt-history";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -22,6 +24,10 @@ type Purchase = Awaited<ReturnType<typeof apiOps.purchases>>[number];
 type VariantSearch = Awaited<ReturnType<typeof apiOps.posSearch>>[number];
 
 export default function AdminReceivingPage() {
+  if(resolveClientAdapter().kind==="http:api")return <VerifiedReceiptHistory/>;
+  return <DemoReceivingPage/>;
+}
+function DemoReceivingPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
 

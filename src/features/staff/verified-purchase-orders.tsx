@@ -1,5 +1,6 @@
 "use client";
 import {useRef,useState} from "react";
+import Link from "next/link";
 import {api,ApiError} from "@/services/client";
 import {procurementPoCreateSchema,procurementPoActionSchema,procurementPoStatuses,procurementTransmissionChannels,type ProcurementPoStatus,type ProcurementPoRow,type ProcurementPoPage,type ProcurementPoOptions,type ProcurementPoOutcome} from "@/services/contracts";
 import {useApiData} from "@/features/staff/admin-data";
@@ -68,7 +69,7 @@ export function VerifiedPurchaseOrders(){
   void send("admin.procurement.purchases.action",parsed.data,action.row.id,action.row.version+1,next[action.kind]);
  }
  return <section className="space-y-4">
- <header className="flex flex-wrap justify-between gap-3"><div><h1 className="font-serif text-2xl font-bold">Purchase orders</h1><p className="text-sm text-muted-foreground">Production drafts and independent approval · {data?.locationName??"Configured Ghana branch"}</p></div><div className="flex gap-2"><Button variant="outline" onClick={reload} disabled={loading}>Refresh</Button><Button disabled={loading||!!error||!data} onClick={()=>begin()}><Plus className="size-4"/> New draft</Button></div></header>
+ <header className="flex flex-wrap justify-between gap-3"><div><h1 className="font-serif text-2xl font-bold">Purchase orders</h1><p className="text-sm text-muted-foreground">Production drafts and independent approval · {data?.locationName??"Configured Ghana branch"}</p></div><div className="flex gap-2"><Button asChild variant="outline"><Link href="/admin/inventory/receiving">Receipt history</Link></Button><Button variant="outline" onClick={reload} disabled={loading}>Refresh</Button><Button disabled={loading||!!error||!data} onClick={()=>begin()}><Plus className="size-4"/> New draft</Button></div></header>
  <p className="rounded-xl border bg-card p-3 text-sm">Approval authorizes the recorded internal order only. It does not send an order to the supplier, pay an invoice, receive goods or change stock. Receiving and supplier transmission require a separate verified workflow.</p>
  <div role="group" aria-label="Purchase order status" className="flex flex-wrap gap-2">{(["all",...procurementPoStatuses] as const).map(s=><Button key={s} variant={status===s?"default":"outline"} aria-pressed={status===s} onClick={()=>{setStatus(s);setPage(1)}} className="capitalize">{s}</Button>)}</div>
  <form className="flex gap-2 flex-wrap" onSubmit={e=>{e.preventDefault();setQ(search.trim());setPage(1)}}><Input type="search" aria-label="Search purchase orders" className="min-w-0 flex-1" maxLength={100} placeholder="Reference or supplier" value={search} onChange={e=>setSearch(e.target.value)}/><Button type="submit">Search</Button><Button variant="outline" type="button" onClick={()=>{setSearch("");setQ("");setPage(1)}}>Clear</Button></form>
