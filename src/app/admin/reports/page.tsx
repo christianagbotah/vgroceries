@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { formatMoney } from "@/lib/money";
+import { serializeReportCsv } from "@/lib/report-csv";
 import { Download, BarChart3, TrendingUp, Boxes, Truck, RotateCcw, Banknote, CreditCard, FileText, Filter, CalendarRange } from "lucide-react";
 
 type Row = { label: string; value: string }[];
@@ -33,7 +34,7 @@ export default function AdminReportsPage() {
   };
   const quickRange = (days: number) => { const nextFrom = day(days - 1); setFromInput(nextFrom); setToInput(today); setFrom(nextFrom); setTo(today); };
 
-  if (loading && !data) return <LoadingState rows={6} label="Building reports" />;
+  if (loading) return <LoadingState rows={6} label="Building reports" />;
   if (error) return <ErrorState message={error} onRetry={reload} />;
   if (!data) return null;
 
@@ -42,7 +43,7 @@ export default function AdminReportsPage() {
   const periodLabel = from === to ? from : `${from} → ${to}`;
 
   const exportCsv = (rows: Row, name: string) => {
-    const csv = ["Label,Value", ...rows.map((r) => `"${r.label.replace(/"/g, '""')}","${r.value.replace(/"/g, '""')}"`)].join("\n");
+    const csv = serializeReportCsv(rows);
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" })); const anchor = document.createElement("a"); anchor.href = url; anchor.download = `${name}-${from}-to-${to}.csv`; anchor.click(); URL.revokeObjectURL(url);
   };
 
