@@ -86,7 +86,7 @@ export class RecruitmentService {
   }):[];
   const history=events.slice(0,2000).map(event=>{
    const detail=event.details;
-   const fields=detail&&typeof detail==="object"&&!Array.isArray(detail)?detail:{};
+   const fields:Record<string,unknown>=detail&&typeof detail==="object"&&!Array.isArray(detail)?detail:{};
    const timestamp=(key:string)=>typeof fields[key]==="string"&&Number.isFinite(Date.parse(fields[key] as string))?fields[key] as string:null;
    return {id:event.id,applicationId:event.entityId,status:event.action.slice("recruitment.".length),createdAt:event.createdAt,
     previousInterviewAt:timestamp("previousInterviewAt"),interviewAt:timestamp("interviewAt")};
