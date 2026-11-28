@@ -27,10 +27,10 @@ before(async()=>{
 });
 after(async()=>{await app?.close()});
 test("public recruitment is independently default-off and rejects intake before database access",async()=>{
- const config=readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,STAFF_MANAGEMENT_ENABLED:"true"});
+ const config=readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",STAFF_MANAGEMENT_ENABLED:"true"});
  assert.equal(config.staffManagementEnabled,true);
  assert.equal(config.recruitmentPublicIntakeEnabled,false);
- assert.throws(()=>readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,RECRUITMENT_PUBLIC_INTAKE_ENABLED:"yes"}),/RECRUITMENT_PUBLIC_INTAKE_ENABLED/);
+ assert.throws(()=>readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_direct_hire",RECRUITMENT_PUBLIC_INTAKE_ENABLED:"yes"}),/RECRUITMENT_PUBLIC_INTAKE_ENABLED/);
  const denied=new RecruitmentService({} as Database,config);
  assert.deepEqual(await denied.publicVacancies(),[]);
  await assert.rejects(()=>denied.apply("synthetic-disabled",{name:"Synthetic Applicant",email:"disabled@example.test",phone:"0248765432",locality:"Accra",experience:"Synthetic candidate experience",consent:true},"127.0.0.1"),/Applications are not open/);
