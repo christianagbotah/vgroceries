@@ -76,7 +76,7 @@ export class AdminReportsService{
      count(*) FILTER(WHERE l."unitCostMinor" IS NULL) AS unknown
     FROM "StockLot" l JOIN "StockPosition" p ON p.id=l."positionId" JOIN "Variant" v ON v.id=p."variantId"
     WHERE p."locationId"=${location} AND v.active AND l.kind='regular' AND NOT l.quarantined AND l.quantity>0
-     AND (l."expiryDate" IS NULL OR l."expiryDate">=(${now}::timestamptz AT TIME ZONE 'UTC')::date)`;
+     AND (l."expiryDate" IS NULL OR l."expiryDate">(${now}::timestamptz AT TIME ZONE 'UTC')::date)`;
    const tills=await tx.$queryRaw<Array<{expected:bigint;unknown:bigint}>>`
     SELECT (t."openingFloatMinor"+COALESCE((SELECT sum(CASE WHEN m.kind='cash_in' THEN m."amountMinor" WHEN m.kind IN ('cash_out','drop') THEN -m."amountMinor" ELSE 0 END) FROM "CashierTillMovement" m WHERE m."sessionId"=t.id),0)
       +COALESCE((SELECT sum(s."subtotalMinor") FROM "PosCashSale" s WHERE s."tillSessionId"=t.id),0))::bigint AS expected,
