@@ -17,7 +17,7 @@ export class PhysicalStocktakeService{
  private async scope(req:AuthRequest,tx:Tx,lock=false){
   const id=this.config.stockLocationId;
   if(!["admin","inventory_manager"].includes(req.actor.role)||req.actor.role!=="admin"&&!req.actor.locationIds.includes(id))throw new ApiProblem(403,"FORBIDDEN","Physical count branch access denied.");
-  if(lock)await tx.$queryRaw\`SELECT id FROM "Location" WHERE id=\${id} FOR SHARE\`;
+  if(lock)await tx.$queryRaw`SELECT id FROM "Location" WHERE id=${id} FOR SHARE`;
   const loc=await tx.location.findUnique({where:{id},select:{id:true,name:true,active:true}});
   if(!loc?.active)throw new ApiProblem(404,"NOT_FOUND","Active count branch not found.");
   return loc;
@@ -33,8 +33,8 @@ export class PhysicalStocktakeService{
   const positions=await tx.stockLot.findMany({where:{id:{in:ids},position:{locationId}},select:{positionId:true}});
   if(positions.length!==ids.length)throw new ApiProblem(404,"NOT_FOUND","One or more lots are not in this branch.");
   const posIds=[...new Set(positions.map(l=>l.positionId))].sort();
-  await tx.$queryRaw\`SELECT id FROM "StockPosition" WHERE id IN (\${Prisma.join(posIds)}) ORDER BY "variantId","locationId",id FOR UPDATE\`;
-  await tx.$queryRaw\`SELECT id FROM "StockLot" WHERE id IN (\${Prisma.join(ids)}) ORDER BY id FOR UPDATE\`;
+  await tx.$queryRaw`SELECT id FROM "StockPosition" WHERE id IN (${Prisma.join(posIds)}) ORDER BY "variantId","locationId",id FOR UPDATE`;
+  await tx.$queryRaw`SELECT id FROM "StockLot" WHERE id IN (${Prisma.join(ids)}) ORDER BY id FOR UPDATE`;
   const found=await tx.stockLot.findMany({where:{id:{in:ids},position:{locationId}},include:lotInclude,orderBy:{id:"asc"}});
   if(found.length!==ids.length)throw new ApiProblem(409,"CONFLICT","Selected lots changed. Refresh and select again.");
   return found;
@@ -64,7 +64,7 @@ export class PhysicalStocktakeService{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx,true),actorId=req.actor.id;
    const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));
-   await tx.$executeRaw\`SELECT pg_advisory_xact_lock(hashtextextended(\${lock},0))\`;
+   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
    const where={actorId_operation_key:{actorId,operation,key}};
    const prior=await tx.idempotency.findUnique({where});
    if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key belongs to a different physical count.");return prior.outcome as unknown as PhysicalStocktakeOutcome;}
@@ -90,7 +90,7 @@ export class PhysicalStocktakeService{
  }
  async action(req:AuthRequest,id:string,input:PhysicalStocktakeAction,key:string){
   return this.mutate(req,"inventory.physical_count_"+input.action,key,{id,input},async(tx,loc)=>{
-   await tx.$queryRaw\`SELECT id FROM "PhysicalStocktake" WHERE id=\${id} AND "locationId"=\${loc.id} FOR UPDATE\`;
+   await tx.$queryRaw`SELECT id FROM "PhysicalStocktake" WHERE id=${id} AND "locationId"=${loc.id} FOR UPDATE`;
    const r=await tx.physicalStocktake.findFirst({where:{id,locationId:loc.id},include:{lines:true}});
    if(!r)throw new ApiProblem(404,"NOT_FOUND","Physical count not found at this branch.");
    if(r.version!==input.version)throw new ApiProblem(409,"CONFLICT","Physical count revision changed.");
