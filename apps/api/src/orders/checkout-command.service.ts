@@ -124,7 +124,23 @@ export class CheckoutCommandService {
       if(this.config.shipmentExecutionEnabled && input.fulfilment==="delivery") await this.shipmentPlanning.planInTransaction(
         tx,orderId,{destinationKind, ...(destinationKind==="pickup_point"?{finalPickupNodeId:input.finalPickupNodeId}:{})},
         {actorId:principal.actorId,requestId:req.requestId});
+      try {
       await this.allocation.create(tx,{claimType:"order",claimId:orderId,locationId:commerce.locationId,expiresAt,actorId:principal.actorId,requestId:req.requestId,lines:lines.map(l=>({claimLineId:l.id,variantId:l.variantId,quantity:l.quantity}))});
+      } catch (error) {
+        if (error instanceof ApiProblem) {
+          const problem=error.getResponse() as {code?:string;details?:{conflicts?:{variantId:string;requested:string;available:string}[]}};
+          if (problem.code==="OUT_OF_STOCK" && Array.isArray(problem.details?.conflicts)) {
+            const conflicts=problem.details.conflicts.map(conflict=>{
+              const variant=byId.get(conflict.variantId);
+              return {...conflict,productName:variant?.product.name??"Unavailable item",variantName:variant?.name??""};
+            });
+            // The allocation and order creation share one transaction. Throwing
+            // preserves rollback; never create or charge a reduced basket.
+            throw new ApiProblem(409,"OUT_OF_STOCK","Stock changed while you were shopping. Review the available quantities and adjust your cart.",{conflicts});
+          }
+        }
+        throw error;
+      }
       if(input.slotId)await this.delivery.lockAndBookSlot(tx,{orderId,zoneId:zone!.id,slotId:input.slotId,now:new Date()},{actorId:principal.actorId,requestId:req.requestId});
       if (pickupSnapshot) {
         const slot=input.slotId?await tx.deliverySlot.findUnique({where:{id:input.slotId},select:{startsAt:true,endsAt:true}}):null;

@@ -313,11 +313,19 @@ export default function CheckoutPage() {
             setOrderError("The centre rate changed and could not be refreshed. Please choose a centre again.");
           }
         }
-        if (e.code === "OUT_OF_STOCK" && Array.isArray(e.details)) {
-          const conflicts = e.details as { productName: string; variantName: string; requested: string; available: string }[];
-          setConflicts(conflicts.map((x) => ({
-            productName: x.productName, variantName: x.variantName, requested: x.requested, available: x.available,
-          })));
+        if (e.code === "OUT_OF_STOCK") {
+          const details=e.details as {conflicts?:unknown}|null;
+          const entries=Array.isArray(e.details)?e.details:details?.conflicts;
+          if(Array.isArray(entries)) {
+            setConflicts(entries.flatMap((x:unknown)=>{
+              if(!x||typeof x!=="object")return [];
+              const row=x as Record<string,unknown>;
+              if(typeof row.requested!=="string"||typeof row.available!=="string")return [];
+              const line=lines.find(l=>l.variantId===row.variantId);
+              return [{productName:typeof row.productName==="string"?row.productName:line?.name??"Unavailable item",variantName:typeof row.variantName==="string"?row.variantName:"",requested:row.requested,available:row.available}];
+            }));
+          }
+          setOrderError("Stock changed while you were shopping. No new order or payment was created. Adjust your cart and try again.");
         }
       } else {
         // A lost HTTP response is not proof that the server did not create

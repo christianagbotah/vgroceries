@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { useCart } from "@/features/checkout/cart-store";
+import { checkedCartAdd } from "@/features/checkout/checked-cart-stock";
 import { flyProductToCart } from "@/features/checkout/cart-motion";
 import { WishlistButton } from "@/features/catalog/wishlist-button";
 import { selectedPurchasableVariant } from "@/features/catalog/selected-purchasable-variant";
@@ -14,7 +14,8 @@ import { formatMoney } from "@/lib/money";
 import { Check, ShoppingCart } from "lucide-react";
 
 export function ProductTile({ product, priority }: { product: CatalogProduct; priority?: boolean }) {
-  const { add } = useCart();
+  const [checking,setChecking]=useState(false);
+  const [stockError,setStockError]=useState("");
   const photoRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const available = product.variants.filter((v) => v.isAvailable);
@@ -23,10 +24,11 @@ export function ProductTile({ product, priority }: { product: CatalogProduct; pr
   const purchasable = selectedPurchasableVariant(product.variants, variantId);
   const productImage = product.featuredImage?.url ?? product.image;
 
-  const quickAdd = () => {
+  const quickAdd = async () => {
     // Do not add a different pack size when the selected SKU becomes unavailable.
     if (!purchasable) return;
-    add({
+    if(checking)return;setChecking(true);setStockError("");
+    try {await checkedCartAdd({
       variantId: purchasable.id,
       productId: product.id,
       quantity: "1",
@@ -35,6 +37,7 @@ export function ProductTile({ product, priority }: { product: CatalogProduct; pr
       priceMinor: purchasable.priceMinor,
     });
     flyProductToCart(addRef.current, photoRef.current?.querySelector("img"));
+    }catch(e){setStockError(e instanceof Error?e.message:"Unable to verify stock. Try again.");}finally{setChecking(false);}
   };
 
   return (
@@ -71,8 +74,9 @@ export function ProductTile({ product, priority }: { product: CatalogProduct; pr
           {available.length > 0 && !purchasable ? (
             <p role="status" className="mb-2 text-xs font-medium text-amber-800">Selected size unavailable. Choose another available size.</p>
           ) : null}
+          {stockError&&<p role="alert" className="mb-2 text-xs text-destructive">{stockError}</p>}
           {purchasable ? (
-            <Button ref={addRef} className="h-11 w-full rounded-xl text-xs font-extrabold sm:text-sm" onClick={quickAdd} aria-label={`Add ${product.name} (${purchasable.name}) to cart`}>
+            <Button ref={addRef} className="h-11 w-full rounded-xl text-xs font-extrabold sm:text-sm" onClick={quickAdd} disabled={checking} aria-label={`Add ${product.name} (${purchasable.name}) to cart`}>
               <ShoppingCart className="size-3.5" /> Add to cart
             </Button>
           ) : (

@@ -4,6 +4,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useMemo, useState } from "react";
 import { useCart } from "@/features/checkout/cart-store";
+import { checkedCartQuantity } from "@/features/checkout/checked-cart-stock";
 import { apiOps, ApiError, type CatalogProduct } from "@/services/client";
 import { QuantityInput } from "@/components/shared/quantity-input";
 import { LoadingState, EmptyState, ErrorState } from "@/components/shared/states";
@@ -21,11 +22,19 @@ interface CartRow {
 
 export default function CartPage() {
   const lines = useCart((s) => s.lines);
-  const setQty = useCart((s) => s.setQty);
   const remove = useCart((s) => s.remove);
   const [rows, setRows] = useState<CartRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [checking,setChecking]=useState<string|null>(null);
+  const [stockRefresh,setStockRefresh]=useState(0);
+  const [quantityError,setQuantityError]=useState<{id:string;message:string}|null>(null);
+  async function changeQty(id:string,q:string){
+    setChecking(id);setQuantityError(null);
+    try{await checkedCartQuantity(id,q);}
+    catch(e){setQuantityError({id,message:e instanceof Error?e.message:"Unable to verify available stock."});setStockRefresh(v=>v+1);}
+    finally{setChecking(null);}
+  }
 
   useEffect(() => {
     let cancelled = false;
@@ -54,14 +63,14 @@ export default function CartPage() {
     return () => {
       cancelled = true;
     };
-  }, [lines]);
+  }, [lines,stockRefresh]);
 
   const estimated = useMemo(() => {
     let subtotal = 0;
     let hasIssue = false;
     for (const line of lines) {
       const row = rows.find((r) => r.variantId === line.variantId);
-      if (row?.variant?.isAvailable) subtotal += row.variant.priceMinor * Number(line.quantity);
+      if (row?.variant?.isAvailable) {subtotal += row.variant.priceMinor * Number(line.quantity);if(Number(line.quantity)>Number(row.variant.availableToSell))hasIssue=true;}
       else hasIssue = true;
     }
     return { subtotal, hasIssue };
@@ -133,7 +142,7 @@ export default function CartPage() {
                   {row?.error || !variant?.isAvailable ? (
                     <p role="alert" className="flex items-start gap-1.5 rounded-lg bg-warning/10 border border-warning/40 p-2 text-sm">
                       <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
-                      <span>Currently unavailable — remove it or continue with the rest of your order.</span>
+                      <span>Currently unavailable — remove it before checkout.</span>
                     </p>
                   ) : oversold ? (
                     <p role="alert" className="flex items-start gap-1.5 rounded-lg bg-warning/10 border border-warning/40 p-2 text-sm">
@@ -142,13 +151,17 @@ export default function CartPage() {
                     </p>
                   ) : null}
 
+                  {variant?.isAvailable&&!oversold&&<p className="text-xs text-muted-foreground">Last checked: {variant.availableToSell} {variant.unit} available</p>}
+                  {quantityError?.id===line.variantId&&<p role="alert" className="text-sm text-destructive">{quantityError.message}</p>}
                   <div data-cart-line-actions className="flex w-full min-w-0 items-center gap-1.5 sm:gap-2">
                     {variant?.isAvailable ? (
                       <QuantityInput
                         size="sm"
                         compact
                         value={line.quantity}
-                        onChange={(q) => setQty(line.variantId, q)}
+                        onChange={(q) => void changeQty(line.variantId,q)}
+                        onLimit={(q) => void changeQty(line.variantId,q)}
+                        disabled={checking!==null}
                         max={variant.availableToSell}
                         ariaLabel={`Quantity of ${product?.name}`}
                       />
@@ -189,11 +202,11 @@ export default function CartPage() {
             Final prices, fees and totals are calculated by the service at checkout. Ghana tax
             treatment is configured by the owner before launch.
           </p>
-          <Button asChild size="lg" className="h-12 w-full">
+          {estimated.hasIssue||!!error||checking!==null?<Button size="lg" className="h-12 w-full" disabled>{checking?"Checking stock…":"Resolve unavailable quantities"}</Button>:<Button asChild size="lg" className="h-12 w-full">
             <Link href="/checkout">
               Checkout <ArrowRight className="size-4" aria-hidden />
             </Link>
-          </Button>
+          </Button>}
           <Button asChild variant="ghost" size="sm" className="h-10 w-full">
             <Link href="/shop">Continue shopping</Link>
           </Button>

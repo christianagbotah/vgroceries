@@ -57,6 +57,46 @@ try {
     assert.equal(g.color,g.danger,"Removal must use danger foreground");
     console.log("CART_ROW_PASS",width);
   }
+  // Override only the isolated mock catalogue lookup, never checkout or payment.
+  let sellable="3",stockReads=0;
+  await page.route("**/api/mock/v1/**/by-variants",async route=>{
+    const request=route.request();
+    assert.equal(new URL(request.url()).origin,root.origin);
+    assert.equal(request.method(),"POST");
+    const response=await route.fetch({maxRedirects:0});
+    assert.ok(response.ok());
+    const json=await response.json();
+    assert.ok(Array.isArray(json.data),"Expected demo catalogue response");
+    for(const product of json.data)for(const variant of product.variants){
+      variant.availableToSell=sellable;
+      variant.isAvailable=Number(sellable)>0;
+    }
+    stockReads++;
+    await route.fulfill({response,json});
+  });
+  await page.reload();
+  await page.getByText("Last checked: 3",{exact:false}).first().waitFor();
+  const readQty=()=>page.evaluate(()=>JSON.parse(localStorage.getItem("vg-cart-v1")).state.lines[0].quantity);
+  const input=quantity.getByRole("textbox");
+  const oldQty=await readQty();
+  let priorReads=stockReads;
+  await input.fill("5");
+  await input.press("Tab");
+  await page.getByText(/You requested 5, but only 3/).waitFor();
+  assert.equal(await readQty(),oldQty,"Overstock input must not silently change the cart");
+  assert.ok(stockReads>priorReads);
+  await input.fill("2");
+  await input.press("Tab");
+  await page.waitForFunction(()=>JSON.parse(localStorage.getItem("vg-cart-v1")).state.lines[0].quantity==="2");
+  await page.getByText("Last checked: 3",{exact:false}).first().waitFor();
+  sellable="1";priorReads=stockReads;
+  await quantity.getByRole("button",{name:"Increase quantity"}).click();
+  await page.getByText(/You requested 3, but only 1/).waitFor();
+  assert.equal(await readQty(),"2","A newer stock withdrawal must reject the increment");
+  await page.getByRole("button",{name:"Resolve unavailable quantities"}).waitFor();
+  assert.equal(await page.getByRole("button",{name:"Resolve unavailable quantities"}).isDisabled(),true);
+  assert.ok(stockReads>priorReads);
+  console.log("CART_LIVE_STOCK_CAP_PASS");
   await remove.click();
   await page.getByText("Your cart is empty",{exact:true}).waitFor();
   console.log("CART_REMOVE_PASS");

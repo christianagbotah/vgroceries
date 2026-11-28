@@ -88,3 +88,16 @@ test("order SMS opt-in is atomic, replay-safe and never inferred from a phone nu
   }
   assert.equal(await db.orderSmsConsent.count(),1);
 });
+
+test("stock withdrawal after a successful quote reports exact named quantities and rolls back the order",async()=>{
+ const g=await guest();const h={cookie:g.cookie,"x-csrf-token":g.csrf};
+ const body={...collectionBody(),lines:[{variantId:"var-salt",quantity:"5"}]};
+ const quote=await post("/checkout/quote",{lines:body.lines},h);assert.equal(quote.body.data.ok,true);
+ await db.stockLot.update({where:{id:"lot-salt"},data:{quantity:"3"}});
+ const rejected=await complete(body,"stale-stock-five",h);assert.equal(rejected.r.status,409);
+ assert.equal(rejected.body.error.code,"OUT_OF_STOCK");
+ assert.deepEqual(rejected.body.error.details.conflicts,[{variantId:"var-salt",requested:"5",available:"3",productName:"Fixture Salt",variantName:"Salt pack"}]);
+ assert.deepEqual(await Promise.all([db.order.count(),db.reservation.count(),db.idempotency.count()]),[0,0,0]);
+ const corrected=await complete({...body,lines:[{variantId:"var-salt",quantity:"3"}]},"corrected-stock-three",h);
+ assert.equal(corrected.r.status,201);assert.equal(await db.order.count(),1);
+});

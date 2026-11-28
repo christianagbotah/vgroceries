@@ -10,7 +10,8 @@
 import Link from "next/link";
 import { useState } from "react";
 import { apiOps, ApiError, type AssistantResponse, type BudgetBasketResponse } from "@/services/client";
-import { useCart } from "@/features/checkout/cart-store";
+import { checkedCartAdd,checkedCartAddBatch } from "@/features/checkout/checked-cart-stock";
+import { planBudgetAdditions,savedCartAddition } from "@/features/catalog/saved-list-purchase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -28,7 +29,6 @@ const EXAMPLES = [
 ];
 
 export default function AssistantPage() {
-  const { add } = useCart();
   const { toast } = useToast();
 
   const [question, setQuestion] = useState("");
@@ -39,6 +39,8 @@ export default function AssistantPage() {
   const [budget, setBudget] = useState("100");
   const [basket, setBasket] = useState<BudgetBasketResponse | null>(null);
   const [basketBusy, setBasketBusy] = useState(false);
+  const [basketBudgetMinor,setBasketBudgetMinor]=useState<number|null>(null);
+  const [basketAdding,setBasketAdding]=useState(false);
   const [basketError, setBasketError] = useState<string | null>(null);
 
   const ask = async (q: string) => {
@@ -67,6 +69,7 @@ export default function AssistantPage() {
     setBasketBusy(true);
     try {
       setBasket(await apiOps.budgetBasket(minor));
+      setBasketBudgetMinor(minor);
     } catch (e) {
       setBasketError(e instanceof ApiError ? e.message : "Could not build a basket.");
     } finally {
@@ -75,44 +78,26 @@ export default function AssistantPage() {
   };
 
   const addBasketToCart = async () => {
-    if (!basket) return;
-    const products = await apiOps.byVariants(basket.items.map((i) => i.variantId));
-    let added = 0;
-    for (const item of basket.items) {
-      const product = products.find((p) => p.variants.some((v) => v.id === item.variantId));
-      const variant = product?.variants.find((v) => v.id === item.variantId && v.isAvailable);
-      if (variant && product) {
-        add({
-          variantId: variant.id,
-          productId: product.id,
-          quantity: "1",
-          name: `${product.name} — ${variant.name}`,
-          image: product.image,
-          priceMinor: variant.priceMinor,
-        });
-        added += 1;
-      }
-    }
-    toast({ title: `Added ${added} basket item${added === 1 ? "" : "s"} to your cart` });
+    if (!basket || basketBudgetMinor===null || basketAdding) return;
+    setBasketAdding(true);setBasketError(null);
+    try{
+      const products=await apiOps.byVariants(basket.items.map(i=>i.variantId));
+      const plan=planBudgetAdditions(basket.items,products,basketBudgetMinor);
+      if(plan.skipped.length||!plan.lines.length)throw new Error("Suggested basket has changed. Generate a new basket: "+plan.skipped.join("; "));
+      const result=await checkedCartAddBatch(plan.lines,basketBudgetMinor);
+      toast({title:`Added ${result.count} basket items to your cart`});
+    }catch(e){setBasketError(e instanceof Error?e.message+" Nothing was added.":"Could not verify stock. Nothing was added.");}
+    finally{setBasketAdding(false);}
   };
 
   const addItem = async (s: { productId: string; variantId: string; label: string }) => {
-    const products = await apiOps.byVariants([s.variantId]);
-    const product = products.find((p) => p.variants.some((v) => v.id === s.variantId));
-    const variant = product?.variants.find((v) => v.id === s.variantId && v.isAvailable);
-    if (!product || !variant) {
-      toast({ title: "That item just went out of stock", variant: "destructive" });
-      return;
-    }
-    add({
-      variantId: variant.id,
-      productId: product.id,
-      quantity: "1",
-      name: `${product.name} — ${variant.name}`,
-      image: product.image,
-      priceMinor: variant.priceMinor,
-    });
-    toast({ title: "Added to cart", description: s.label });
+    try{
+      const products=await apiOps.byVariants([s.variantId]);
+      const line=savedCartAddition(products,s.variantId);
+      if(!line)throw new Error("This item is no longer available.");
+      await checkedCartAdd(line);
+      toast({ title:"Added to cart",description:s.label });
+    }catch(e){toast({title:"Item could not be added",description:e instanceof Error?e.message:"Could not check stock.",variant:"destructive"});}
   };
 
   return (
@@ -237,7 +222,7 @@ export default function AssistantPage() {
                 Basket for {formatMoney(basket.totalMinor)}
                 <span className="ml-2 text-sm font-normal text-muted-foreground">{basket.items.length} items</span>
               </p>
-              <Button size="sm" className="h-10" onClick={() => void addBasketToCart()}>
+              <Button size="sm" className="h-10" onClick={() => void addBasketToCart()} disabled={basketAdding}>
                 <Plus className="size-4" aria-hidden /> Add all to cart
               </Button>
             </div>

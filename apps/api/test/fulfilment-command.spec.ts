@@ -202,6 +202,11 @@ test("shortage is durable and correctable before packing without stock mutation"
   await command.startPicking(fixture.order.id, ctx("ful-short-start"));
   const lotBefore = (await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity.toString();
 
+  await assert.rejects(
+    () => command.recordPick(fixture.order.id,fixture.reservation.id,{pickedQuantity:"1.5"},ctx("ful-short-no-reason")),
+    (error: unknown) => error instanceof ApiProblem && error.getStatus()===422
+  );
+  assert.equal(await db.fulfilmentPick.count({where:{reservationId:fixture.reservation.id}}),0);
   await command.recordPick(
     fixture.order.id,
     fixture.reservation.id,
