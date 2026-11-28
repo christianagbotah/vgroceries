@@ -37,6 +37,9 @@ describe("rich storefront visual system", () => {
     expect(hero.match(/key=\{current\.id\}\s+initial=\{false\}/g)).toHaveLength(2);
     expect(hero).toContain("alt={current.alt}");
     expect(hero).toContain('id="home-hero-title"');
+    expect(hero).toContain('data-hero-interactive={hydrated ? "true" : "false"}');
+    expect(hero).toContain("disabled={!hydrated}");
+    expect(hero).toContain('mode={reduceMotion ? "sync" : "wait"}');
   });
 
   test("legacy Z logo is fully retired from public branding and metadata", () => {

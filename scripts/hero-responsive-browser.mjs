@@ -26,6 +26,8 @@ try {
       const row = hero.locator("[data-hero-actions]");
       const controls = hero.getByRole("button", { name: /^Show featured slide / });
       await row.waitFor();
+      // SSR content is visible before React handlers attach. Never click an inert SSR control.
+      await hero.and(page.locator('[data-hero-interactive="true"]')).waitFor();
       const count = await controls.count();
       assert.ok(count >= 3, "At least three editorial slides must exist");
       for (let i = 0; i < count; i++) {
@@ -33,18 +35,13 @@ try {
         const label = await button.getAttribute("aria-label");
         const headline = label.replace(/^Show featured slide \d+: /, "");
         await button.click();
-        await page.waitForFunction(({ headline, index }) => {
-          const hero = document.querySelector('[data-storefront-template="freshmarket-001"]');
-          return hero?.querySelectorAll('button[aria-label^="Show featured slide "]')[index]?.getAttribute("aria-current") === "true"
-            && hero.querySelector("#home-hero-title")?.textContent?.startsWith(headline);
-        }, { headline, index: i });
         // Sample the selected slide and its geometry in one DOM operation.
         // AnimatePresence may replace the prior row between locator resolution
         // and evaluation. Never measure a detached or outgoing slide.
         const snapshot = await page.waitForFunction(({headline,index}) => {
           const hero=document.querySelector('[data-storefront-template="freshmarket-001"]');
           if(!hero || hero.querySelectorAll('button[aria-label^="Show featured slide "]')[index]?.getAttribute("aria-current")!=="true" ||
-             !hero.querySelector("#home-hero-title")?.textContent?.startsWith(headline))return false;
+             hero.querySelectorAll("#home-hero-title").length!==1 || !hero.querySelector("#home-hero-title")?.textContent?.startsWith(headline))return false;
           const el=hero.querySelector("[data-hero-actions]");
           if(!el?.isConnected || el.querySelectorAll("a").length!==2)return false;
           const [a,b] = Array.from(el.querySelectorAll("a"));
