@@ -3,7 +3,7 @@ import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {hashPassword,randomToken,tokenHash} from "../identity/crypto";
-import {normalizeGhanaPhone,recruitmentTransitions,recruitmentInterviewApprovalReady,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring} from "@variety/contracts";
+import {normalizeGhanaPhone,recruitmentTransitions,recruitmentInterviewApprovalReady,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring,type DirectStaffHireInput} from "@variety/contracts";
 const conflict=(message:string)=>new ApiProblem(409,"RECRUITMENT_CONFLICT",message);
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Vacancy or application not found.");
 const publicSelect={id:true,title:true,role:true,locationName:true,description:true,requirements:true,employmentType:true,closingAt:true} as const;
@@ -106,6 +106,29 @@ export class RecruitmentService {
    await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status,previousInterviewAt:row.interviewAt?.toISOString()??null,interviewAt:updated.interviewAt?.toISOString()??null}}});
    return updated;
   });
+ }
+ async directHire(body:DirectStaffHireInput,actorId:string,requestId:string){
+  if(!this.config.staffManagementEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Secure staff activation is not enabled.");
+  const email=body.email.trim().toLowerCase(),phone=normalizeGhanaPhone(body.phone);
+  if(!phone)throw new ApiProblem(400,"VALIDATION_FAILED","Enter a valid Ghana mobile number.");
+  if(body.role==="rider"&&body.locationId!==this.config.commerce?.locationId)throw conflict("Rider onboarding currently supports the active commerce branch only.");
+  const code=randomToken(),passwordHash=await hashPassword(randomToken());
+  try{return await this.db.$transaction(async tx=>{
+   // Serialize direct registrations of the same normalized mobile number.
+   await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(hashtextextended(${"direct-staff-phone:"+phone},0))`;
+   if(!await tx.location.findFirst({where:{id:body.locationId,active:true},select:{id:true}}))throw conflict("Select an active branch.");
+   if(await tx.user.findFirst({where:{OR:[{email},{phone}]},select:{id:true}}))throw conflict("An account already exists for this email or mobile number. Resolve the identity separately.");
+   const expiresAt=new Date(Date.now()+48*3600_000);
+   const user=await tx.user.create({data:{
+    name:body.name,email,phone,role:body.role,active:false,passwordHash,
+    locations:{create:{locationId:body.locationId}},
+    staffInvitation:{create:{tokenHash:tokenHash(code),expiresAt,createdByUserId:actorId}},
+    directStaffHire:{create:{role:body.role,locationId:body.locationId,approvedByUserId:actorId,reviewNote:body.reviewNote}},
+   },select:{id:true}});
+   if(body.role==="rider")await tx.riderProfile.create({data:{userId:user.id,phone,kind:body.riderKind!,vehicle:body.vehicle!,availabilityState:"offline",lastAvailabilityChangedAt:new Date()}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:user.id,action:"recruitment.direct_hire",details:{role:body.role,locationId:body.locationId,identityVerified:true}}});
+   return {userId:user.id,role:body.role,active:false,code,expiresAt:expiresAt.toISOString()};
+  });}catch(e){if((e as {code?:string})?.code==="P2002")throw conflict("An account already exists. Refresh before proceeding.");throw e;}
  }
  async hire(id:string,body:RecruitmentHiring,actorId:string,requestId:string){
   if(!this.config.staffManagementEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Secure staff activation is not enabled.");

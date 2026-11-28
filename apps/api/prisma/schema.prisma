@@ -28,6 +28,7 @@ model User {
   sessions Session[]
   passwordResets PasswordResetToken[]
   staffInvitation StaffInvitation?
+  directStaffHire DirectStaffHire?
   locations UserLocation[]
   customerAddresses CustomerAddress[]
   orders Order[]
@@ -1924,4 +1925,15 @@ model RecruitmentApplication {
  updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
  @@unique([vacancyId,email])
  @@index([vacancyId,status,createdAt])
+}
+
+// Direct hiring has separate provenance; it never fabricates an application.
+model DirectStaffHire {
+ userId String @id
+ user User @relation(fields:[userId],references:[id],onDelete:Restrict)
+ role Role
+ locationId String
+ approvedByUserId String
+ reviewNote String
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

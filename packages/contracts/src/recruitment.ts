@@ -36,3 +36,18 @@ export function recruitmentInterviewApprovalReady(interviewAt:Date|string|null, 
  const scheduled=new Date(interviewAt).getTime(), current=now.getTime();
  return Number.isFinite(scheduled)&&Number.isFinite(current)&&scheduled<=current;
 }
+
+export const directStaffHireSchema=z.strictObject({
+ name:z.string().trim().min(2).max(120),email:z.email().max(254),
+ phone:z.string().trim().min(9).max(20),role:recruitmentRoleSchema,
+ locationId:z.string().min(1).max(128),identityVerified:z.literal(true),
+ reviewNote:z.string().trim().min(10).max(1000),
+ riderKind:z.enum(["in_house","contracted"]).optional(),
+ vehicle:z.enum(["motorcycle","bicycle","car"]).optional(),
+}).superRefine((value,ctx)=>{
+ if(value.role==="rider"&&(!value.riderKind||!value.vehicle))
+  ctx.addIssue({code:"custom",message:"Choose rider category and vehicle",path:["vehicle"]});
+ if(value.role!=="rider"&&(value.riderKind!==undefined||value.vehicle!==undefined))
+  ctx.addIssue({code:"custom",message:"Rider details are only valid for a rider",path:["vehicle"]});
+});
+export type DirectStaffHireInput=z.infer<typeof directStaffHireSchema>;

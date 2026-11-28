@@ -21,6 +21,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.recruitment.applications":{method:"GET",path:"/admin/recruitment/vacancies/{id}/applications"},
   "admin.recruitment.review":{method:"POST",path:"/admin/recruitment/applications/{id}/review"},
   "admin.recruitment.hire":{method:"POST",path:"/admin/recruitment/applications/{id}/hire"},
+  "admin.recruitment.direct-hire":{method:"POST",path:"/admin/recruitment/direct-hires"},
   "admin.verified.order.note": {method:"POST",path:"/admin/orders/{orderId}/notes",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.queue": {method:"GET",path:"/admin/fulfilment"},
   "admin.verified.fulfilment.detail": {method:"GET",path:"/admin/fulfilment/orders/{orderId}"},
