@@ -1007,7 +1007,7 @@ test("foundation OpenAPI describes only implemented routes with cookie/native se
     "/api/v1/inventory/adjustments/create",
     "/api/v1/inventory/adjustments/decide",
     "/api/v1/cashier/pos/workspace",
-    "/api/v1/admin/dashboard",
+    "/api/v1/admin/dashboard", "/api/v1/admin/audit",
     "/api/v1/admin/orders",
     "/api/v1/admin/orders/{orderId}",
     "/api/v1/account/return-claims",

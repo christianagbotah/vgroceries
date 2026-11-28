@@ -13,6 +13,7 @@ import {
  */
 export const restEndpoints: Record<string, RestEndpoint> = {
   ...sharedRestEndpoints,
+  "admin.audit.verified":{method:"GET",path:"/admin/audit"},
   "careers.list":{method:"GET",path:"/careers"},
   "careers.apply":{method:"POST",path:"/careers/{id}/apply"},
   "admin.recruitment.invitations":{method:"GET",path:"/admin/recruitment/invitations"},

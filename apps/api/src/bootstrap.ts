@@ -27,6 +27,7 @@ import { AdminConfigurationModule } from "./admin-configuration/admin-configurat
 import { CmsModule } from "./cms/cms.module";
 import { AdminDashboardModule } from "./admin-dashboard/admin-dashboard.module";
 import { AdminCustomersModule } from "./admin-customers/admin-customers.module";
+import { AdminAuditModule } from "./admin-audit/admin-audit.module";
 import { productionOpenApi } from "./http/production-openapi";
 import { ApiExceptionFilter, ApiRequest } from "./http/errors";
 import { PaymentsModule } from "./payments/payments.module";
@@ -83,6 +84,7 @@ export async function createApplication(
       AdminConfigurationModule,
       AdminDashboardModule,
       AdminCustomersModule,
+      AdminAuditModule,
       ProductMediaModule,
       InventoryModule,
       TransferRequisitionModule,
