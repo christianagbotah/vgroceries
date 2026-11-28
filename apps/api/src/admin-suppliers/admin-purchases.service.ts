@@ -9,7 +9,7 @@ import type {AuthRequest} from "../identity/identity.service";
 import {tokenHash} from "../identity/crypto";
 
 type Tx=Prisma.TransactionClient;
-type Order=Prisma.ProcurementPurchaseOrderGetPayload<{include:{lines:true}}>;
+type Order=Prisma.ProcurementPurchaseOrderGetPayload<{include:{lines:true;transmission:true}}>;
 const terminalLimit=2147483647;
 @Injectable()
 export class AdminPurchasesService{
@@ -30,14 +30,16 @@ export class AdminPurchasesService{
    expectedOn:row.expectedOn?.toISOString().slice(0,10)??null,note:row.note,totalMinor:row.totalMinor,createdAt:row.createdAt.toISOString(),
    submittedAt:row.submittedAt?.toISOString()??null,submissionNote:row.submissionNote,decidedAt:row.decidedAt?.toISOString()??null,decisionNote:row.decisionNote,
    lines:row.lines.map(l=>({variantId:l.variantId,sku:l.sku,productName:l.productName,variantName:l.variantName,unit:l.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lineTotalMinor:l.lineTotalMinor})),
-   canEdit:maker&&draft,canSubmit:maker&&draft,canCancel:maker&&(draft||submitted),canDecide:req.actor.role==="admin"&&!maker&&submitted};
+   transmission:row.transmission?{channel:row.transmission.channel as NonNullable<ProcurementPoRow["transmission"]>["channel"],reference:row.transmission.reference,sentAt:row.transmission.sentAt.toISOString(),recordedAt:row.transmission.recordedAt.toISOString()}:null,
+   canEdit:maker&&draft,canSubmit:maker&&draft,canCancel:maker&&(draft||submitted),canDecide:req.actor.role==="admin"&&!maker&&submitted,
+   canRecordSent:req.actor.role==="admin"&&row.status==="approved"&&!row.transmission};
  }
  async list(req:AuthRequest,filters:{status:"all"|ProcurementPoStatus;q:string;page?:number}):Promise<ProcurementPoPage>{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx);const {status,q}=filters,page=filters.page??1,pageSize=25;
    const where:Prisma.ProcurementPurchaseOrderWhereInput={locationId:location.id,...(status==="all"?{}:{status}),
     ...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{supplierCode:{contains:q,mode:"insensitive"}},{supplierName:{contains:q,mode:"insensitive"}}]}:{})};
-   const found=await tx.procurementPurchaseOrder.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{lines:{orderBy:{variantId:"asc"}}}});
+   const found=await tx.procurementPurchaseOrder.findMany({where,orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{lines:{orderBy:{variantId:"asc"}},transmission:true}});
    return {locationId:location.id,locationName:location.name,status,q,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:found.slice(0,pageSize).map(r=>this.row(req,r))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
@@ -89,7 +91,7 @@ export class AdminPurchasesService{
  }
  private async locked(tx:Tx,id:string,locationId:string,version:number){
   await tx.$queryRaw`SELECT id FROM "ProcurementPurchaseOrder" WHERE id=${id} AND "locationId"=${locationId} FOR UPDATE`;
-  const row=await tx.procurementPurchaseOrder.findFirst({where:{id,locationId},include:{lines:true}});
+  const row=await tx.procurementPurchaseOrder.findFirst({where:{id,locationId},include:{lines:true,transmission:true}});
   if(!row)throw new ApiProblem(404,"NOT_FOUND","Purchase order not found.");
   if(row.version!==version)throw new ApiProblem(409,"CONFLICT","Purchase order changed. Refresh and review again.");
   return row;
@@ -118,7 +120,15 @@ export class AdminPurchasesService{
    const row=await this.locked(tx,id,location.id,input.version),maker=row.createdBy===req.actor.id;
    const now=new Date();let status:ProcurementPoStatus;
    const data:Prisma.ProcurementPurchaseOrderUpdateInput={version:{increment:1}};
-   if(input.action==="submit"){
+   if(input.action==="record_sent"){
+    if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required to record supplier transmission.");
+    if(row.status!=="approved"||!row.decidedAt||row.transmission)throw new ApiProblem(409,"CONFLICT","Only an approved order without transmission evidence may be recorded.");
+    const sentAt=new Date(input.sentAt);
+    if(!Number.isFinite(sentAt.getTime())||sentAt<row.decidedAt||sentAt>now)
+      throw new ApiProblem(400,"VALIDATION_FAILED","Transmission time must be between approval and now.");
+    await tx.procurementPurchaseTransmission.create({data:{id:randomUUID(),orderId:id,channel:input.channel,reference:input.reference,note:input.note,sentAt,recordedAt:now,recordedBy:req.actor.id}});
+    status="approved";
+   }else if(input.action==="submit"){
     if(!maker)throw new ApiProblem(403,"FORBIDDEN","Only the creator can submit this draft.");
     if(row.status!=="draft")throw new ApiProblem(409,"CONFLICT","Only a draft can be submitted.");
     if(row.expectedOn&&row.expectedOn.toISOString().slice(0,10)<now.toISOString().slice(0,10))throw new ApiProblem(409,"CONFLICT","Review the expected delivery date.");

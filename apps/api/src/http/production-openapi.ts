@@ -6082,33 +6082,92 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     "additionalProperties": false
   },
   "ProcurementPoAction": {
-    "type": "object",
-    "properties": {
-      "version": {
-        "type": "integer",
-        "minimum": 1
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "submit",
+              "approve",
+              "reject",
+              "cancel"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "version",
+          "action",
+          "note"
+        ],
+        "additionalProperties": false
       },
-      "action": {
-        "type": "string",
-        "enum": [
-          "submit",
-          "approve",
-          "reject",
-          "cancel"
-        ]
-      },
-      "note": {
-        "type": "string",
-        "minLength": 3,
-        "maxLength": 500
+      {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "record_sent"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          },
+          "channel": {
+            "type": "string",
+            "enum": [
+              "email",
+              "whatsapp",
+              "paper",
+              "supplier_portal",
+              "other"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "sentAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "confirmedSent": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "version",
+          "action",
+          "note",
+          "channel",
+          "reference",
+          "sentAt",
+          "confirmedSent"
+        ],
+        "additionalProperties": false
       }
-    },
-    "required": [
-      "version",
-      "action",
-      "note"
-    ],
-    "additionalProperties": false
+    ]
   },
   "ProcurementPoOutcomeEnvelope": {
     "type": "object",
@@ -6310,6 +6369,43 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "submissionNote": {
                   "type": "string",
                   "nullable": true
+                },
+                "transmission": {
+                  "type": "object",
+                  "properties": {
+                    "channel": {
+                      "type": "string",
+                      "enum": [
+                        "email",
+                        "whatsapp",
+                        "paper",
+                        "supplier_portal",
+                        "other"
+                      ]
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "sentAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "recordedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "channel",
+                    "reference",
+                    "sentAt",
+                    "recordedAt"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "canRecordSent": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -6335,7 +6431,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "canSubmit",
                 "canCancel",
                 "canDecide",
-                "submissionNote"
+                "submissionNote",
+                "transmission",
+                "canRecordSent"
               ],
               "additionalProperties": false
             }
