@@ -32,6 +32,7 @@ const fulfilmentSchemas = {
   "pos.verified.till.close":cashierTillCloseSchema,
   "admin.verified.fulfilment.pick": fulfilmentPickRequestSchema,
   "admin.verified.fulfilment.confirm": fulfilmentConfirmRequestSchema,
+  "admin.verified.fulfilment.recover-reservation": fulfilmentStartPickingRequestSchema,
   "admin.verified.fulfilment.start-picking": fulfilmentStartPickingRequestSchema,
   "admin.verified.fulfilment.pack": fulfilmentPackRequestSchema,
   "admin.verified.fulfilment.handover": fulfilmentHandoverRequestSchema,

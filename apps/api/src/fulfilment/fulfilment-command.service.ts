@@ -1,6 +1,7 @@
 import { Inject, Injectable, Optional } from "@nestjs/common";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { AllocationService } from "../inventory/allocation.service";
+import { paidStockCommitmentDeadline } from "../inventory/paid-stock-commitment";
 import {
   fulfilmentActionResponseSchema,
   type FulfilmentActionResponse,
@@ -325,18 +326,18 @@ export class FulfilmentCommandService {
 
   /** Reacquire a fully expired hold only for independently verified paid orders.
    * Never replace partial live coverage or change the original stock location. */
-  private async confirmationCoverage(tx: Prisma.TransactionClient, order: LockedOrder, context: FulfilmentCommandContext): Promise<string> {
+  private async confirmationCoverage(tx: Prisma.TransactionClient, order: LockedOrder, context: FulfilmentCommandContext, expectedLocation?: string): Promise<string> {
     const rows = await tx.reservation.findMany({
       where: { claimType: "order", claimId: order.id },
       select: { state: true, expiresAt: true, position: { select: { locationId: true } } },
     });
     const now = new Date();
     if (rows.some(r => r.state === "active" && r.expiresAt > now) || !rows.length || !this.allocation || !this.config?.payments || !this.config.commerce)
-      return (await this.lockCoverage(tx, order)).locationId;
+      return (await this.lockCoverage(tx, order, expectedLocation)).locationId;
     if (rows.some(r => !["active","expired"].includes(r.state)) || order.paymentStatus !== "succeeded")
       reservationLost("Order stock hold expired. Verified payment and stock recovery are required.");
     const locations = [...new Set(rows.map(r => r.position.locationId))];
-    if (locations.length !== 1 || locations[0] !== this.config.commerce.locationId)
+    if (locations.length !== 1 || locations[0] !== this.config.commerce.locationId || (expectedLocation && locations[0] !== expectedLocation))
       reservationLost("Expired reservation location could not be safely verified.");
     const money = await this.paymentCapture.lockForOrder(tx, order.id);
     const capture = money.successfulCaptures[0];
@@ -350,7 +351,7 @@ export class FulfilmentCommandService {
     const locationId = locations[0]!;
     await this.allocation.ensureClaimCoverage(tx, {
       claimType: "order", claimId: order.id, locationId,
-      expiresAt: new Date(now.getTime() + this.config.payments.confirmedHoldMinutes * 60_000),
+      expiresAt: paidStockCommitmentDeadline(),
       actorId: context.actorId, requestId: context.requestId, lines: this.expectedLines(order),
     });
     return (await this.lockCoverage(tx, order, locationId)).locationId;
@@ -395,6 +396,30 @@ export class FulfilmentCommandService {
     });
   }
 
+  /** Restore a wholly expired, verified paid reservation without advancing
+   * fulfilment, charging again, or trusting stale physical picks. */
+  async recoverReservation(orderId:string,context:FulfilmentCommandContext):Promise<FulfilmentActionResponse> {
+    return this.execute("recover_reservation",orderId,context,{},async(tx,order)=>{
+      if (!["confirmed","picking"].includes(order.fulfilmentStatus) || order.paymentStatus!=="succeeded")
+        conflict("Only a confirmed or picking order with verified payment can recover stock here.");
+      const run=await this.lockRun(tx,orderId);
+      if(!run?.confirmedAt || run.packedAt || run.handedOverAt || (order.fulfilmentStatus==="picking"&&!run.pickingStartedAt))
+        conflict("Fulfilment provenance requires review before recovering stock.");
+      const rows=await tx.reservation.findMany({where:{claimType:"order",claimId:orderId},select:{state:true,expiresAt:true}});
+      const now=new Date();
+      if(rows.some(r=>r.state==="active"&&r.expiresAt>now)){
+        await this.lockCoverage(tx,order,run.locationId);
+        return this.response(orderId,order.fulfilmentStatus);
+      }
+      if(await tx.fulfilmentPick.count({where:{orderId,pickedQuantity:{gt:0}}}))
+        reservationLost("Previously picked goods must be reconciled by a supervisor before stock can be reserved again.");
+      const locationId=await this.confirmationCoverage(tx,order,context,run.locationId);
+      await tx.order.update({where:{id:orderId},data:{version:{increment:1}}});
+      await this.recordTransition(tx,context,order,"fulfilment.reservation_recovered",order.fulfilmentStatus,null,{locationId},false);
+      return this.response(orderId,order.fulfilmentStatus);
+    });
+  }
+
   async startPicking(
     orderId: string,
     context: FulfilmentCommandContext,
@@ -408,6 +433,13 @@ export class FulfilmentCommandService {
 
       await this.lockCoverage(tx, order, run.locationId);
       const now = new Date();
+      if(order.paymentStatus==="succeeded" && this.config?.payments && this.allocation){
+        await this.allocation.ensureClaimCoverage(tx,{
+          claimType:"order",claimId:order.id,locationId:run.locationId,
+          expiresAt:new Date(now.getTime()+this.config.payments.confirmedHoldMinutes*60_000),
+          actorId:context.actorId,requestId:context.requestId,lines:this.expectedLines(order),
+        });
+      }
       await tx.fulfilmentRun.update({
         where: { orderId },
         data: {

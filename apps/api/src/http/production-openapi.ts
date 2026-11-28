@@ -1134,6 +1134,12 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
       "FulfilmentStartPickingRequest",
     ),
   };
+  doc.paths["/api/v1/admin/fulfilment/orders/{orderId}/recover-reservation"] = {
+    post: mutation(
+      "Administrator-only idempotent recovery of a wholly expired verified paid reservation before packing. Rechecks original payment and stock location; never creates a new charge or overrides recorded physical picks.",
+      "FulfilmentStartPickingRequest",
+    ),
+  };
   doc.paths["/api/v1/admin/fulfilment/orders/{orderId}/picks/{reservationId}"] = {
     put: mutation(
       "Administrator-only idempotent pick recording/correction against one Inventory-owned reservation and its immutable lot provenance. Picking never depletes stock.",

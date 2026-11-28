@@ -18,6 +18,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.verified.fulfilment.detail": {method:"GET",path:"/admin/fulfilment/orders/{orderId}"},
   "admin.verified.fulfilment.pick": {method:"PUT",path:"/admin/fulfilment/orders/{orderId}/picks/{reservationId}",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.confirm": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/confirm",replayTransport:"headerOnly"},
+  "admin.verified.fulfilment.recover-reservation": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/recover-reservation",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.start-picking": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/start-picking",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.pack": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/pack",replayTransport:"headerOnly"},
   "admin.verified.fulfilment.handover": {method:"POST",path:"/admin/fulfilment/orders/{orderId}/handover",replayTransport:"headerOnly"},

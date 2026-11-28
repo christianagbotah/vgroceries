@@ -379,3 +379,15 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Normal lot pick becomes a fixed required-quantity confirmation; separate shortage action requires reason, records actual quantity below reservation and blocks packing. API enforces shortage note, retains overpick rejection and exact packing/handover authority. No real order mutation.
 - [ ] Stock-aware catalog tile/add, product quantity changes and cart quantity changes re-read uncached variant availability, account for combined basket quantity and show requested/current stock. Block checkout on unavailable cart rows; no silent reduction. Tests submitted. Audit remaining add paths and real browser concurrency/stock updates before closing.
 - [ ] Verify CI/API, merge and package compatible runtime, deploy and verify actual checkout and authenticated picking browser. Maintain existing Ghana payment configuration and no unverified partial fulfilment.
+
+
+### P0 — Paid order stuck in picking after reservation expiry
+- [x] PR #259 merged 6288d82d9aa7577dffb21e2836d540d84b9e16b0, exact main CI/API passed. Production RC22 still active.
+- [ ] Add explicit recovery for confirmed/picking, same branch, independently verified existing capture, fully expired hold only, no refund or uncertain attempt, no previously picked positive quantity, exact new allocation and idempotent audit; UI exposes recovery rather than a dead end. Renew valid configured hold at picking start. No actual order modified. Test recovery, denied unverified capture and normal exact pick/pack.
+- [ ] Replace time-limited paid-order reservations with a durable verified paid commitment across allocation, availability, expiry worker, payment, cancellation/refunds, POS and handover. Separate unpaid checkout timeout from paid operations; do not release paid stock automatically. Reconcile legacy paid holds safely without inventing inventory or overriding existing picks.
+- [ ] Verify and deploy combined runtime with migrations after backup rehearsal and exact main checks; staff uses recovery then fixed pick action. Actual paid-order acceptance remains outstanding.
+
+### Paid commitment compatibility slice
+- [ ] Verified payment success and financially verified expired-hold recovery issue durable commitments using a reserved year-9999 UTC deadline in the existing non-null timestamp model. No schema rewrite, no stock quantity change. Existing active reservation readers count them, expiry sweeps do not release them during normal operations; existing cancellation releases and handover consumes. Lot expiry/quarantine checks remain authoritative.
+- [ ] Regression confirms paid commitments survive future expiry sweeps and recovered picking has durable coverage. Verify exact head before activation.
+- [ ] Explicit commitment lifecycle schema and audited legacy conversion remain follow-up; existing paid finite reservations are not bulk extended, and partial coverage or previously picked physical stock remains a supervised exception.
