@@ -18,7 +18,7 @@ export default function StaffActivatePage() {
 
   if (!enabled) return <main className="mx-auto max-w-xl space-y-4 p-6 py-12">
     <h1 className="font-serif text-3xl font-bold">Staff activation is currently closed</h1>
-    <p className="text-sm">Cashier invitations will be available only after private staff onboarding has been approved.</p>
+    <p className="text-sm">Staff invitations will be available only after private staff onboarding has been approved.</p>
     <Link href="/staff/login" className="text-primary underline">Staff sign-in</Link>
   </main>;
 
@@ -29,20 +29,20 @@ export default function StaffActivatePage() {
       setActivated(true);
       setCode(""); setPassword(""); setConfirmation("");
     } catch (cause) {
-      setError(cause instanceof ApiError ? cause.message : "Could not activate cashier invitation.");
+      setError(cause instanceof ApiError ? cause.message : "Could not activate staff invitation.");
     } finally {setBusy(false);}
   }
 
   return <main className="mx-auto max-w-xl space-y-6 p-4 py-10 sm:p-8">
     <div>
       <p className="text-sm font-semibold text-primary">Variety Groceries · Private staff onboarding</p>
-      <h1 className="mt-2 font-serif text-3xl font-bold">Activate cashier account</h1>
+      <h1 className="mt-2 font-serif text-3xl font-bold">Activate staff account</h1>
       <p className="mt-2 text-sm leading-6 text-muted-foreground">Enter the private, one-time code given to you by a Variety Groceries administrator. Choose your own password, which your administrator should not know. Codes expire 48 hours after issue.</p>
     </div>
     <p className="rounded-lg border p-4 text-sm">UAT only. An invitation is not payment or identity verification. Do not share your password with anyone.</p>
     {activated ? <section role="status" className="space-y-3 rounded-xl border p-5">
       <h2 className="text-xl font-semibold">Account activated</h2>
-      <p className="text-sm">Your code has been used. Sign in with your cashier email and new password to reach the restricted cashier workspace.</p>
+      <p className="text-sm">Your code has been used. Sign in with your email and new password to reach your assigned staff workspace.</p>
       <Link className="inline-flex min-h-11 items-center rounded-md bg-primary px-4 text-sm font-semibold text-primary-foreground" href="/staff/login">Continue to sign-in</Link>
     </section> : <form className="space-y-4 rounded-xl border bg-card p-5" onSubmit={e => {e.preventDefault(); void activate();}}>
       <label className="block space-y-2 text-sm font-medium">One-time activation code

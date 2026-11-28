@@ -1,0 +1,119 @@
+import {Inject,Injectable} from "@nestjs/common";
+import {Database} from "../database/database";
+import {ApiProblem} from "../http/errors";
+import {API_CONFIG,type ApiConfig} from "../config";
+import {hashPassword,randomToken,tokenHash} from "../identity/crypto";
+import {normalizeGhanaPhone,recruitmentTransitions,type VacancyInput,type RecruitmentApplication,type RecruitmentReview,type RecruitmentHiring} from "@variety/contracts";
+const conflict=(message:string)=>new ApiProblem(409,"RECRUITMENT_CONFLICT",message);
+const missing=()=>new ApiProblem(404,"NOT_FOUND","Vacancy or application not found.");
+const publicSelect={id:true,title:true,role:true,locationName:true,description:true,requirements:true,employmentType:true,closingAt:true} as const;
+
+@Injectable()
+export class RecruitmentService {
+ constructor(private readonly db:Database,@Inject(API_CONFIG) private readonly config:ApiConfig){}
+ async publicVacancies(){
+  return this.db.recruitmentVacancy.findMany({where:{status:"open",closingAt:{gt:new Date()}},select:publicSelect,orderBy:[{closingAt:"asc"},{id:"asc"}],take:100});
+ }
+ async throttle(ip:string,email:string){
+  const buckets=[{key:tokenHash("recruitment:ip:"+ip),limit:15},{key:tokenHash("recruitment:email:"+email),limit:5},{key:tokenHash("recruitment:global"),limit:500}].sort((a,b)=>a.key.localeCompare(b.key));
+  const counts=await this.db.$transaction(async tx=>{
+   const results:number[]=[];
+   for(const b of buckets){
+    const rows=await tx.$queryRaw<{attempts:number}[]>`
+     INSERT INTO "LoginThrottle"(key,"windowStart",attempts) VALUES(${b.key},now(),1)
+     ON CONFLICT(key) DO UPDATE SET
+      attempts=CASE WHEN "LoginThrottle"."windowStart"<=now()-interval '1 hour' THEN 1 ELSE "LoginThrottle".attempts+1 END,
+      "windowStart"=CASE WHEN "LoginThrottle"."windowStart"<=now()-interval '1 hour' THEN now() ELSE "LoginThrottle"."windowStart" END
+     RETURNING attempts
+    `;
+    results.push(rows[0].attempts);
+   }return results;
+  });
+  if(counts.some((n,i)=>n>buckets[i].limit))throw new ApiProblem(429,"RATE_LIMITED","Too many application attempts. Try again later.");
+ }
+ async apply(vacancyId:string,body:RecruitmentApplication,ip:string){
+  const email=body.email.toLowerCase();
+  await this.throttle(ip,email);
+  const phone=normalizeGhanaPhone(body.phone);
+  if(!phone)throw new ApiProblem(400,"VALIDATION_FAILED","Enter a valid Ghana mobile number.");
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "RecruitmentVacancy" WHERE id=${vacancyId} FOR UPDATE`;
+   const v=await tx.recruitmentVacancy.findUnique({where:{id:vacancyId}});
+   if(!v||v.status!=="open"||v.closingAt<=new Date())throw missing();
+   // Duplicate contact for a vacancy is deliberately not disclosed to public applicants.
+   await tx.recruitmentApplication.createMany({data:[{vacancyId,name:body.name,email,phone,locality:body.locality,experience:body.experience,consentAt:new Date()}],skipDuplicates:true});
+   return {received:true};
+  });
+ }
+ async list(){
+  const [vacancies,locations]=await Promise.all([
+   this.db.recruitmentVacancy.findMany({orderBy:[{createdAt:"desc"},{id:"asc"}],take:100,include:{_count:{select:{applications:true}}}}),
+   this.db.location.findMany({where:{active:true},select:{id:true,name:true},orderBy:{name:"asc"},take:100}),
+  ]);
+  return {vacancies,locations};
+ }
+ async save(id:string|null,body:VacancyInput,version:number|null,actorId:string,requestId:string){
+  return this.db.$transaction(async tx=>{
+   const branch=await tx.location.findFirst({where:{id:body.locationId,active:true},select:{id:true,name:true}});
+   if(!branch)throw new ApiProblem(400,"INVALID_LOCATION","Select an active branch.");
+   if(body.status==="open"&&new Date(body.closingAt)<=new Date())throw new ApiProblem(400,"VALIDATION_FAILED","Closing date must be in the future.");
+   const fields={...body,locationName:branch.name,closingAt:new Date(body.closingAt)};
+   let vacancy;
+   if(id){
+    await tx.$queryRaw`SELECT id FROM "RecruitmentVacancy" WHERE id=${id} FOR UPDATE`;
+    const prior=await tx.recruitmentVacancy.findUnique({where:{id}});
+    if(!prior)throw missing();
+    if(prior.version!==version)throw conflict("Vacancy changed. Refresh before editing.");
+    if(await tx.recruitmentApplication.count({where:{vacancyId:id}}) && (prior.role!==body.role||prior.locationId!==body.locationId))throw conflict("Create a new vacancy to change the role or branch after applications arrive.");
+    vacancy=await tx.recruitmentVacancy.update({where:{id},data:{...fields,version:{increment:1}}});
+   }else vacancy=await tx.recruitmentVacancy.create({data:fields});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:vacancy.id,action:"recruitment.vacancy_saved",details:{status:vacancy.status,role:vacancy.role,locationId:vacancy.locationId}}});
+   return vacancy;
+  });
+ }
+ async applications(vacancyId:string){
+  if(!await this.db.recruitmentVacancy.findUnique({where:{id:vacancyId},select:{id:true}}))throw missing();
+  const rows=await this.db.recruitmentApplication.findMany({where:{vacancyId},orderBy:[{createdAt:"desc"},{id:"asc"}],take:501});
+  return {applications:rows.slice(0,500),capped:rows.length>500};
+ }
+ async review(id:string,body:RecruitmentReview,actorId:string,requestId:string){
+  return this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "RecruitmentApplication" WHERE id=${id} FOR UPDATE`;
+   const row=await tx.recruitmentApplication.findUnique({where:{id}});
+   if(!row)throw missing();
+   if(row.version!==body.version||!recruitmentTransitions[row.status]?.includes(body.status))throw conflict("Application changed or this review transition is not allowed.");
+   if(body.status==="interview"&&(!body.interviewAt||new Date(body.interviewAt)<=new Date()))throw new ApiProblem(400,"VALIDATION_FAILED","Schedule a future interview.");
+   const updated=await tx.recruitmentApplication.update({where:{id},data:{status:body.status,reviewNote:body.note,interviewAt:body.status==="interview"?new Date(body.interviewAt!):row.interviewAt,version:{increment:1}}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment."+body.status,details:{from:row.status,to:body.status}}});
+   return updated;
+  });
+ }
+ async hire(id:string,body:RecruitmentHiring,actorId:string,requestId:string){
+  if(!this.config.staffManagementEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Secure staff activation is not enabled.");
+  const code=randomToken(),passwordHash=await hashPassword(randomToken());
+  try{return await this.db.$transaction(async tx=>{
+   await tx.$queryRaw`SELECT id FROM "RecruitmentApplication" WHERE id=${id} FOR UPDATE`;
+   const row=await tx.recruitmentApplication.findUnique({where:{id},include:{vacancy:true}});
+   if(!row)throw missing();
+   if(row.status!=="approved"||row.version!==body.version||row.hiredUserId)throw conflict("Only an approved, unconverted application may be hired.");
+   const v=row.vacancy;
+   // Do not activate branch-specific riders until dispatch branch routing is ready.
+   if(v.role==="rider"&&v.locationId!==this.config.commerce?.locationId)throw conflict("Rider onboarding currently supports the active commerce branch only.");
+   if(v.role==="rider"&&(!body.riderKind||!body.vehicle))throw new ApiProblem(400,"VALIDATION_FAILED","Select rider category and vehicle.");
+   if(!["cashier","rider","inventory_manager"].includes(v.role))throw conflict("Role cannot be provisioned through recruitment.");
+   if(!await tx.location.findFirst({where:{id:v.locationId,active:true}}))throw conflict("The vacancy branch is no longer active.");
+   // Never overwrite an existing customer or employee identity.
+   if(await tx.user.findUnique({where:{email:row.email}}))throw conflict("An account already exists. An administrator must resolve the identity separately.");
+   const expiresAt=new Date(Date.now()+48*3600_000);
+   const user=await tx.user.create({data:{
+    name:row.name,email:row.email,phone:row.phone,role:v.role,active:false,passwordHash,
+    locations:{create:{locationId:v.locationId}},
+    staffInvitation:{create:{tokenHash:tokenHash(code),expiresAt,createdByUserId:actorId}},
+   },select:{id:true}});
+   if(v.role==="rider")await tx.riderProfile.create({data:{userId:user.id,phone:row.phone,kind:body.riderKind!,vehicle:body.vehicle!,availabilityState:"offline",lastAvailabilityChangedAt:new Date()}});
+   await tx.recruitmentApplication.update({where:{id},data:{status:"converted",hiredUserId:user.id,version:{increment:1}}});
+   await tx.auditEvent.create({data:{actorId,requestId,entityId:id,action:"recruitment.converted",details:{userId:user.id,role:v.role,locationId:v.locationId}}});
+   return {userId:user.id,role:v.role,active:false,code,expiresAt:expiresAt.toISOString()};
+  });}catch(e){if((e as {code?:string})?.code==="P2002")throw conflict("An account or conversion already exists. Refresh before proceeding.");throw e;}
+ }
+}

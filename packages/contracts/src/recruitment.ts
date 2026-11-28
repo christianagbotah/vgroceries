@@ -1,0 +1,31 @@
+import {z} from "zod";
+export const recruitmentRoleSchema=z.enum(["rider","cashier","inventory_manager"]);
+export const vacancyInputSchema=z.strictObject({
+ title:z.string().trim().min(3).max(120),role:recruitmentRoleSchema,
+ locationId:z.string().min(1).max(128),description:z.string().trim().min(20).max(6000),
+ requirements:z.string().trim().min(10).max(4000),
+ employmentType:z.enum(["full_time","part_time","contract"]),
+ closingAt:z.iso.datetime(),status:z.enum(["draft","open","closed"]),
+});
+export const vacancyUpdateSchema=vacancyInputSchema.extend({version:z.number().int().positive()});
+export const recruitmentApplicationSchema=z.strictObject({
+ name:z.string().trim().min(2).max(120),email:z.email().max(254),
+ phone:z.string().trim().min(9).max(20),locality:z.string().trim().min(2).max(160),
+ experience:z.string().trim().min(10).max(3000),consent:z.literal(true),
+});
+export const recruitmentReviewSchema=z.strictObject({
+ version:z.number().int().positive(),status:z.enum(["shortlisted","interview","approved","rejected"]),
+ note:z.string().trim().min(3).max(1000),interviewAt:z.iso.datetime().nullable(),
+});
+export type VacancyInput=z.infer<typeof vacancyInputSchema>;
+export type RecruitmentApplication=z.infer<typeof recruitmentApplicationSchema>;
+export type RecruitmentReview=z.infer<typeof recruitmentReviewSchema>;
+export const recruitmentTransitions:Record<string,readonly string[]>={
+ submitted:["shortlisted","rejected"],shortlisted:["interview","rejected"],
+ interview:["approved","rejected"],approved:[],rejected:[],converted:[],
+};
+export const recruitmentHiringSchema=z.strictObject({
+ version:z.number().int().positive(),riderKind:z.enum(["in_house","contracted"]).optional(),
+ vehicle:z.enum(["motorcycle","bicycle","car"]).optional(),
+});
+export type RecruitmentHiring=z.infer<typeof recruitmentHiringSchema>;

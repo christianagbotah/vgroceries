@@ -157,8 +157,12 @@ export class CashierInvitationsService {
         data: { acceptedAt: now },
       });
       if (used.count !== 1) throw invalidInvitation();
+      const candidate=await tx.recruitmentApplication.findUnique({where:{hiredUserId:invitation.userId},include:{vacancy:true}});
+      const role=candidate?.status==="converted"?candidate.vacancy.role:"cashier";
+      if(!["cashier","rider","inventory_manager"].includes(role))throw invalidInvitation();
+      if(role==="rider"&&!await tx.riderProfile.findUnique({where:{userId:invitation.userId}}))throw invalidInvitation();
       const user = await tx.user.updateMany({
-        where: { id: invitation.userId, role: "cashier", active: false },
+        where: { id: invitation.userId, role, active: false },
         data: { passwordHash, active: true },
       });
       if (user.count !== 1) throw invalidInvitation();
@@ -174,7 +178,7 @@ export class CashierInvitationsService {
       await tx.auditEvent.create({
         data: {
           actorId: invitation.userId,
-          action: "staff.cashier_invitation_accepted",
+          action: "staff."+role+"_invitation_accepted",
           entityId: invitation.userId, requestId,
           details: { via: "one_time_code" },
         },

@@ -1885,3 +1885,43 @@ model BranchMerchantDraft {
   updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
   @@id([branchId, provider])
 }
+
+// Recruitment records are separate from operational identities. No public
+// application creates a User or grants permissions.
+model RecruitmentVacancy {
+ id String @id @default(uuid())
+ title String
+ role Role
+ locationId String
+ locationName String
+ description String
+ requirements String
+ employmentType String
+ closingAt DateTime @db.Timestamptz(3)
+ status String @default("draft")
+ version Int @default(1)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+ applications RecruitmentApplication[]
+ @@index([status,closingAt])
+}
+model RecruitmentApplication {
+ id String @id @default(uuid())
+ vacancyId String
+ vacancy RecruitmentVacancy @relation(fields:[vacancyId],references:[id],onDelete:Restrict)
+ name String
+ email String
+ phone String
+ locality String
+ experience String
+ consentAt DateTime @db.Timestamptz(3)
+ status String @default("submitted")
+ reviewNote String @default("")
+ interviewAt DateTime? @db.Timestamptz(3)
+ hiredUserId String? @unique
+ version Int @default(1)
+ createdAt DateTime @default(now()) @db.Timestamptz(3)
+ updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+ @@unique([vacancyId,email])
+ @@index([vacancyId,status,createdAt])
+}

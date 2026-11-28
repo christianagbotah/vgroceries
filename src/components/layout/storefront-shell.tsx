@@ -287,7 +287,7 @@ export function StorefrontFooter() {
         </div>
         <div>
           <p className="mb-3 text-sm font-bold">About</p>
-          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/returns-policy">Returns policy</Link></li><li><Link href="/assistant">Shopping assistant</Link></li></ul>
+          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/careers">Careers</Link></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/returns-policy">Returns policy</Link></li><li><Link href="/assistant">Shopping assistant</Link></li></ul>
         </div>
         <div>
           <p className="text-sm font-bold">Stay connected</p>
