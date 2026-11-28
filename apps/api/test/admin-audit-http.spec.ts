@@ -183,5 +183,26 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal(await db.procurementMatchedReceipt.count({where:{orderId:id}}),2);
  assert.equal(await db.procurementMatchedReceiptLine.count({where:{purchaseLine:{orderId:id}}}),3);
  const after=await snapshot();assert.equal(after.stock,before.stock+3);assert.equal(after.receipts,before.receipts+2);assert.equal(after.movements,before.movements+3);assert.equal(after.orders,before.orders);
+ const history=route+"/receipts";
+ assert.equal((await request(history)).status,401);
+ assert.equal((await request(history,customer)).status,403);
+ assert.equal((await request(history,unassigned)).status,403);
+ assert.equal((await request(history+"?page=0",maker)).status,400);
+ assert.equal((await request(history+"?locationId=loc_inactive",maker)).status,400);
+ assert.equal((await request(history+"?orderId=00000000-0000-4000-8000-000000000000",maker)).status,404);
+ const records=await request(history+"?orderId="+id,maker);assert.equal(records.status,200,JSON.stringify(records.body));
+ assert.equal(records.body.data.rows.length,2);
+ assert.equal(records.body.data.orderId,id);
+ const original=records.body.data.rows.find((r:{deliveryReference:string})=>r.deliveryReference==="TEST-DELIVERY-ONE");
+ assert.equal(original.stockReceiptId,receipt.body.data.receiptId);
+ assert.equal(original.lines[0].stockLotId,lot.id);
+ assert.equal(original.lines[0].quantity,"0.505");
+ assert.equal(original.lines[0].quarantinedAtReceipt,true);
+ assert.equal(original.lines[0].unitCostMinor,100);
+ assert.equal(original.orderReference,created.body.data.reference);
+ assert.equal((await request(history+"?q=TEST-LOT-A",maker)).body.data.rows.length,1);
+ assert.equal((await request(history+"?orderId="+id+"&page=2",maker)).body.data.rows.length,0);
+ assert.deepEqual(await snapshot(),after,"Reading immutable receipt history must not change stock");
+
 
 });

@@ -7,6 +7,7 @@ import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {AdminPurchasesService} from "./admin-purchases.service";
 const filters=z.strictObject({status:z.enum(["all",...procurementPoStatuses]).default("all"),q:z.string().trim().max(100).default(""),page:z.string().regex(/^[1-9][0-9]{0,3}$/).transform(Number).pipe(z.number().int().max(1000)).optional()});
+const receiptFilters=z.strictObject({q:z.string().trim().max(100).default(""),orderId:z.string().uuid().optional(),page:z.string().regex(/^[1-9][0-9]{0,3}$/).transform(Number).pipe(z.number().int().max(1000)).optional()});
 const optionFilters=z.strictObject({supplierQ:z.string().trim().max(100).default(""),variantQ:z.string().trim().max(100).default("")});
 function parse<T>(schema:z.ZodType<T>,raw:unknown):T{const result=schema.safeParse(raw);if(!result.success)throw new ApiProblem(400,"VALIDATION_FAILED","Check the purchase-order information or filters.");return result.data;}
 function keyOf(key:string|undefined){if(!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","A valid Idempotency-Key is required.");return key;}
@@ -17,6 +18,7 @@ function keyOf(key:string|undefined){if(!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(ke
 export class AdminPurchasesController{
  constructor(private readonly service:AdminPurchasesService){}
  @Get() async list(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.list(req,parse(filters,raw))};}
+ @Get("receipts") async receipts(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.receipts(req,parse(receiptFilters,raw))};}
  @Get("options") async options(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.options(req,parse(optionFilters,raw))};}
  @Post() async create(@Req()req:AuthRequest,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.create(req,parse(procurementPoCreateSchema,raw),keyOf(key))};}
  @Post(":id/update") async update(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.update(req,parse(z.string().uuid(),id),parse(procurementPoUpdateSchema,raw),keyOf(key))};}
