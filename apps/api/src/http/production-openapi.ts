@@ -7741,6 +7741,36 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       },
                       "quarantinedAtReceipt": {
                         "type": "boolean"
+                      },
+                      "currentLot": {
+                        "type": "object",
+                        "properties": {
+                          "quantity": {
+                            "type": "string"
+                          },
+                          "activeReservedQuantity": {
+                            "type": "string"
+                          },
+                          "kind": {
+                            "type": "string"
+                          },
+                          "quarantined": {
+                            "type": "boolean"
+                          },
+                          "expiryDate": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "quantity",
+                          "activeReservedQuantity",
+                          "kind",
+                          "quarantined",
+                          "expiryDate"
+                        ],
+                        "additionalProperties": false
                       }
                     },
                     "required": [
@@ -7755,7 +7785,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       "unitCostMinor",
                       "lotNumber",
                       "expiryDate",
-                      "quarantinedAtReceipt"
+                      "quarantinedAtReceipt",
+                      "currentLot"
                     ],
                     "additionalProperties": false
                   }
@@ -7776,6 +7807,10 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
               ],
               "additionalProperties": false
             }
+          },
+          "observedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         },
         "required": [
@@ -7787,7 +7822,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "pageSize",
           "hasNext",
           "limitReached",
-          "rows"
+          "rows",
+          "observedAt"
         ],
         "additionalProperties": false
       }
