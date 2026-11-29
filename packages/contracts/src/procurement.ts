@@ -103,3 +103,31 @@ export interface MatchedReceiptHistoryRow{
 export interface MatchedReceiptHistoryPage{
  locationId:string;locationName:string;q:string;orderId:string|null;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:MatchedReceiptHistoryRow[];
 }
+
+export const physicalStocktakeStatuses=["open","submitted","reviewed","rejected","cancelled"] as const;
+export type PhysicalStocktakeStatus=typeof physicalStocktakeStatuses[number];
+const lotIdSchema=z.string().min(1).max(128);
+const countQtySchema=z.string().regex(/^\d{1,12}(\.\d{1,3})?$/);
+export const physicalStocktakeOpenSchema=z.strictObject({
+ lotIds:z.array(lotIdSchema).min(1).max(50).refine(v=>new Set(v).size===v.length,"Duplicate lot"),
+ note:z.string().trim().min(3).max(500),
+});
+export const physicalStocktakeActionSchema=z.union([
+ z.strictObject({version:z.number().int().positive().max(2147483646),action:z.literal("submit"),note:z.string().trim().min(3).max(500),confirmedCount:z.literal(true),
+ counts:z.array(z.strictObject({lotId:lotIdSchema,quantity:countQtySchema})).min(1).max(50).refine(v=>new Set(v.map(l=>l.lotId)).size===v.length,"Duplicate lot")}),
+ z.strictObject({version:z.number().int().positive().max(2147483646),action:z.enum(["review","reject","cancel"]),note:z.string().trim().min(3).max(500)}),
+]);
+export type PhysicalStocktakeOpen=z.infer<typeof physicalStocktakeOpenSchema>;
+export type PhysicalStocktakeAction=z.infer<typeof physicalStocktakeActionSchema>;
+export interface PhysicalCountLot {
+ lotId:string;sku:string;productName:string;variantName:string;unit:string;lotNumber:string;kind:string;quarantined:boolean;expiryDate:string|null;quantity:string;
+}
+export interface PhysicalCountOptions{locationId:string;locationName:string;q:string;rows:PhysicalCountLot[];capped:boolean}
+export interface PhysicalStocktakeRow{
+ id:string;reference:string;locationId:string;locationName:string;status:PhysicalStocktakeStatus;version:number;createdAt:string;note:string;
+ submittedAt:string|null;submissionNote:string|null;reviewedAt:string|null;reviewNote:string|null;
+ lines:(Omit<PhysicalCountLot,"quantity">&{expectedQty:string;countedQty:string|null;variance:string|null})[];
+ canSubmit:boolean;canReview:boolean;canCancel:boolean;
+}
+export interface PhysicalStocktakePage{locationId:string;locationName:string;q:string;status:"all"|PhysicalStocktakeStatus;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:PhysicalStocktakeRow[]}
+export interface PhysicalStocktakeOutcome{id:string;reference:string;version:number;status:PhysicalStocktakeStatus}

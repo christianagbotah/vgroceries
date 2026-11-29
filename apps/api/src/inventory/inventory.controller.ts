@@ -23,6 +23,8 @@ import { AllocationService } from "./allocation.service";
 import { InventoryAdjustmentService } from "./inventory-adjustment.service";
 import { ClaimCoverageService } from "./claim-coverage.service";
 import { InventoryService } from "./inventory.service";
+import { PhysicalStocktakeController } from "./physical-stocktake.controller";
+import { PhysicalStocktakeService } from "./physical-stocktake.service";
 import { StockDepletionService } from "./stock-depletion.service";
 
 @ApiTags("inventory")
@@ -188,10 +190,11 @@ export class InventoryController {
   }
 }
 @Module({
-  controllers: [InventoryController],
+  controllers: [InventoryController, PhysicalStocktakeController],
   providers: [
     InventoryService,
     InventoryAdjustmentService,
+    PhysicalStocktakeService,
     AllocationService,
     ClaimCoverageService,
     StockDepletionService,

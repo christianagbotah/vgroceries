@@ -120,6 +120,7 @@ model Location {
   posStockHolds          PosStockHold[]
   posCashSales           PosCashSale[]
   procurementOrders ProcurementPurchaseOrder[]
+  physicalStocktakes PhysicalStocktake[]
 }
 
 model UserLocation {
@@ -277,6 +278,7 @@ model StockLot {
   quarantinedPhysicalReturnCustody PhysicalReturnCustody? @relation("PhysicalReturnQuarantineLot")
   physicalReturnResaleReview PhysicalReturnResaleReview?
   procurementMatchLine ProcurementMatchedReceiptLine?
+  physicalCountLines PhysicalStocktakeLine[]
   @@unique([id, positionId])
   @@index([positionId, kind, quarantined, expiryDate])
 }
@@ -2045,4 +2047,45 @@ model ProcurementMatchedReceiptLine {
   expiryDate DateTime? @db.Date
   quarantined Boolean
   @@index([purchaseLineId])
+}
+
+model PhysicalStocktake {
+  id String @id @default(uuid())
+  reference String @unique
+  locationId String
+  location Location @relation(fields:[locationId],references:[id],onDelete:Restrict)
+  locationName String
+  status String @default("open")
+  version Int @default(1)
+  openedBy String
+  note String
+  submittedAt DateTime? @db.Timestamptz(3)
+  submissionNote String?
+  reviewedBy String?
+  reviewedAt DateTime? @db.Timestamptz(3)
+  reviewNote String?
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+  lines PhysicalStocktakeLine[]
+  @@index([locationId,status,createdAt,id])
+}
+model PhysicalStocktakeLine {
+  id String @id @default(uuid())
+  stocktakeId String
+  stocktake PhysicalStocktake @relation(fields:[stocktakeId],references:[id],onDelete:Restrict)
+  lotId String
+  lot StockLot @relation(fields:[lotId],references:[id],onDelete:Restrict)
+  sku String
+  productName String
+  variantName String
+  unit String
+  lotNumber String
+  kind String
+  quarantined Boolean
+  expiryDate DateTime? @db.Date
+  expectedQty Decimal @db.Decimal(15,3)
+  countedQty Decimal? @db.Decimal(15,3)
+  snapshotHash String
+  @@unique([stocktakeId,lotId])
+  @@index([lotId])
 }

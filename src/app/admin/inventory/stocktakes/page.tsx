@@ -1,6 +1,8 @@
 "use client";
 
 import { useState } from "react";
+import { resolveClientAdapter } from "@/services/adapters/browser";
+import { VerifiedPhysicalStocktakes } from "@/features/staff/verified-physical-stocktakes";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
 import { useStaff } from "@/features/staff/role-context";
@@ -18,6 +20,10 @@ type Stocktake = Awaited<ReturnType<typeof apiOps.stocktakes>>[number];
 type InventoryRow = Awaited<ReturnType<typeof apiOps.inventory>>["rows"][number];
 
 export default function AdminStocktakesPage() {
+  if(resolveClientAdapter().kind==="http:api")return <VerifiedPhysicalStocktakes/>;
+  return <DemoStocktakesPage/>;
+}
+function DemoStocktakesPage() {
   const { user, can } = useStaff();
   const { toast } = useToast();
   const { data, loading, error, reload } = useApiData(() => apiOps.stocktakes(), []);
