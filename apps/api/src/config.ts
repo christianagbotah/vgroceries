@@ -113,6 +113,7 @@ export interface ApiConfig {
   recruitmentPublicIntakeEnabled: boolean;
   passwordRecoveryEnabled: boolean;
   stockAdjustmentsEnabled: boolean;
+  supplierHandoverEnabled: boolean;
   posTillFoundationEnabled: boolean;
   posCustomerLookupEnabled: boolean;
   posQuoteEnabled: boolean;
@@ -210,6 +211,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   if(rawAdjustments!==undefined&&!["true","false"].includes(rawAdjustments))
     throw new Error("STOCK_ADJUSTMENTS_ENABLED must be true or false");
   const stockAdjustmentsEnabled=rawAdjustments==="true";
+  const rawSupplierHandover=env.SUPPLIER_HANDOVER_ENABLED;
+  if(rawSupplierHandover!==undefined&&!["true","false"].includes(rawSupplierHandover))throw new Error("SUPPLIER_HANDOVER_ENABLED must be true or false");
+  const supplierHandoverEnabled=rawSupplierHandover==="true";
   const rawPosTill=env.POS_TILL_FOUNDATION_ENABLED;
   if(rawPosTill!==undefined&&!["true","false"].includes(rawPosTill))
     throw new Error("POS_TILL_FOUNDATION_ENABLED must be true or false");
@@ -804,6 +808,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     recruitmentPublicIntakeEnabled,
     passwordRecoveryEnabled,
     stockAdjustmentsEnabled,
+    supplierHandoverEnabled,
     posTillFoundationEnabled,
     posCustomerLookupEnabled,
     posQuoteEnabled,

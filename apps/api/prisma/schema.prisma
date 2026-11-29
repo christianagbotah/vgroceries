@@ -338,6 +338,7 @@ model StockReceipt {
   physicalReturnCustodies PhysicalReturnCustody[]
   physicalReturnResaleReviews PhysicalReturnResaleReview[]
   procurementMatch ProcurementMatchedReceipt?
+  supplierHandover ProcurementSupplierHandover?
 }
 
 model StockMovement {
@@ -2120,6 +2121,23 @@ model ProcurementSupplierReturn {
   decidedBy String?
   decidedAt DateTime? @db.Timestamptz(3)
   decisionNote String?
+  handover ProcurementSupplierHandover?
   @@index([receiptLineId,status,createdAt])
   @@index([status,createdAt,id])
+}
+
+model ProcurementSupplierHandover {
+  id String @id @default(uuid())
+  returnId String @unique
+  supplierReturn ProcurementSupplierReturn @relation(fields:[returnId],references:[id],onDelete:Restrict)
+  stockReceiptId String @unique
+  stockReceipt StockReceipt @relation(fields:[stockReceiptId],references:[id],onDelete:Restrict)
+  custodyReference String
+  handedOverAt DateTime @db.Timestamptz(3)
+  recordedBy String
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  note String
+  beforeQuantity Decimal @db.Decimal(15,3)
+  afterQuantity Decimal @db.Decimal(15,3)
+  @@index([recordedAt])
 }

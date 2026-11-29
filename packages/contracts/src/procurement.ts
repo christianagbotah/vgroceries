@@ -141,6 +141,9 @@ export const supplierReturnRequestSchema=z.strictObject({receiptLineId:z.string(
 export const supplierReturnActionSchema=z.strictObject({version:z.number().int().positive().max(2147483646),action:z.enum(["approve","reject","cancel"]),note:z.string().trim().min(3).max(500)});
 export type SupplierReturnInput=z.infer<typeof supplierReturnRequestSchema>;
 export type SupplierReturnAction=z.infer<typeof supplierReturnActionSchema>;
-export type SupplierReturnStatus="submitted"|"approved"|"rejected"|"cancelled";
-export interface SupplierReturnRow{id:string;reference:string;receiptLineId:string;orderReference:string;supplierName:string;deliveryReference:string;sku:string;productName:string;variantName:string;unit:string;lotNumber:string;quantity:string;unitCostMinor:number;estimatedMinor:number;status:SupplierReturnStatus;version:number;reason:typeof supplierReturnReasons[number];note:string;createdAt:string;decidedAt:string|null;decisionNote:string|null;canDecide:boolean;canCancel:boolean;}
+export type SupplierReturnStatus="submitted"|"approved"|"rejected"|"cancelled"|"handed_over";
+export interface SupplierReturnOutcome{id:string;reference:string;version:number;status:SupplierReturnStatus}
+export const supplierHandoverSchema=z.strictObject({version:z.number().int().positive().max(2147483646),custodyReference:z.string().trim().min(3).max(120),handedOverAt:z.iso.datetime(),note:z.string().trim().min(8).max(500),confirmedHandover:z.literal(true)});
+export type SupplierHandoverInput=z.infer<typeof supplierHandoverSchema>;
+export interface SupplierReturnRow{id:string;reference:string;receiptLineId:string;orderReference:string;supplierName:string;deliveryReference:string;sku:string;productName:string;variantName:string;unit:string;lotNumber:string;quantity:string;unitCostMinor:number;estimatedMinor:number;status:SupplierReturnStatus;version:number;reason:typeof supplierReturnReasons[number];note:string;createdAt:string;decidedAt:string|null;decisionNote:string|null;canDecide:boolean;canCancel:boolean;canHandover:boolean;handover:{custodyReference:string;handedOverAt:string;recordedAt:string;beforeQuantity:string;afterQuantity:string;note:string}|null;}
 export interface SupplierReturnPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:SupplierReturnRow[]}
