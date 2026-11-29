@@ -61,10 +61,14 @@ export class AdminPurchasesService{
     {order:{supplierCode:{contains:q,mode:"insensitive"}}},
     {lines:{some:{lotNumber:{contains:q,mode:"insensitive"}}}},
    ]}:{})};
-   const found=await tx.procurementMatchedReceipt.findMany({where,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{order:{select:{reference:true,supplierName:true,supplierCode:true}},lines:{orderBy:{id:"asc"},include:{purchaseLine:{select:{variantId:true,sku:true,productName:true,variantName:true,unit:true}}}}}});
-   return {locationId:location.id,locationName:location.name,q,orderId:orderId??null,page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:found.slice(0,pageSize).map(r=>({
+   const found=await tx.procurementMatchedReceipt.findMany({where,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{order:{select:{reference:true,supplierName:true,supplierCode:true}},lines:{orderBy:{id:"asc"},include:{purchaseLine:{select:{variantId:true,sku:true,productName:true,variantName:true,unit:true}},stockLot:{select:{id:true,quantity:true,kind:true,quarantined:true,expiryDate:true,position:{select:{locationId:true,variantId:true}}}}}}}});
+   const observedAt=new Date(),receiptRows=found.slice(0,pageSize),lines=receiptRows.flatMap(r=>r.lines);
+   if(lines.some(l=>l.stockLot.position.locationId!==location.id||l.stockLot.position.variantId!==l.purchaseLine.variantId))throw new ApiProblem(409,"CONFLICT","Receipt lot identity or branch could not be verified.");
+   const reserved=lines.length?await tx.reservation.groupBy({by:["lotId"],where:{lotId:{in:lines.map(l=>l.stockLotId)},state:"active",expiresAt:{gt:observedAt}},_sum:{quantity:true}}):[];
+   const reservedByLot=new Map(reserved.map(r=>[r.lotId,r._sum.quantity??new Prisma.Decimal(0)]));
+   return {locationId:location.id,locationName:location.name,q,orderId:orderId??null,observedAt:observedAt.toISOString(),page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:receiptRows.map(r=>({
     id:r.id,stockReceiptId:r.stockReceiptId,orderId:r.orderId,orderReference:r.order.reference,supplierName:r.order.supplierName,supplierCode:r.order.supplierCode,deliveryReference:r.deliveryReference,orderVersion:r.orderVersion,receivedAt:r.receivedAt.toISOString(),note:r.note,
-    lines:r.lines.map(l=>({id:l.id,stockLotId:l.stockLotId,variantId:l.purchaseLine.variantId,sku:l.purchaseLine.sku,productName:l.purchaseLine.productName,variantName:l.purchaseLine.variantName,unit:l.purchaseLine.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,quarantinedAtReceipt:l.quarantined}))
+    lines:r.lines.map(l=>({id:l.id,stockLotId:l.stockLotId,variantId:l.purchaseLine.variantId,sku:l.purchaseLine.sku,productName:l.purchaseLine.productName,variantName:l.purchaseLine.variantName,unit:l.purchaseLine.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,quarantinedAtReceipt:l.quarantined,currentLot:{quantity:l.stockLot.quantity.toString(),activeReservedQuantity:(reservedByLot.get(l.stockLotId)??new Prisma.Decimal(0)).toString(),kind:l.stockLot.kind,quarantined:l.stockLot.quarantined,expiryDate:l.stockLot.expiryDate?.toISOString().slice(0,10)??null}}))
    }))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }

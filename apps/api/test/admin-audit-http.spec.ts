@@ -199,6 +199,19 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal(original.lines[0].quantity,"0.505");
  assert.equal(original.lines[0].quarantinedAtReceipt,true);
  assert.equal(original.lines[0].unitCostMinor,100);
+ assert.equal(original.lines[0].currentLot.quantity,"0.505");
+ assert.equal(original.lines[0].currentLot.activeReservedQuantity,"0");
+ assert.equal(original.lines[0].currentLot.quarantined,true);
+ assert.ok(Number.isFinite(Date.parse(records.body.data.observedAt)));
+ const liveClaim=await db.reservation.create({data:{positionId:lot.positionId,lotId:lot.id,claimType:"order",claimId:"receipt-review-synthetic",claimLineId:"receipt-review-line",quantity:"0.1",expiresAt:new Date(Date.now()+600000)}});
+ const claimed=await request(history+"?q=TEST-LOT-A",maker);
+ assert.equal(claimed.body.data.rows[0].lines[0].currentLot.activeReservedQuantity,"0.1");
+ await db.reservation.update({where:{id:liveClaim.id},data:{expiresAt:new Date(Date.now()-1000)}});
+ const expiredClaim=await request(history+"?q=TEST-LOT-A",maker);
+ assert.equal(expiredClaim.body.data.rows[0].lines[0].currentLot.activeReservedQuantity,"0");
+ // Remove only this disposable fixture so the existing exact stock snapshot stays comparable.
+ await db.reservation.delete({where:{id:liveClaim.id}});
+
  assert.equal(original.orderReference,created.body.data.reference);
  assert.equal((await request(history+"?q=TEST-LOT-A",maker)).body.data.rows.length,1);
  assert.equal((await request(history+"?orderId="+id+"&page=2",maker)).body.data.rows.length,0);

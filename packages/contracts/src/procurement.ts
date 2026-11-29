@@ -98,10 +98,10 @@ export interface MatchedPurchaseReceiptOutcome{
 
 export interface MatchedReceiptHistoryRow{
  id:string;stockReceiptId:string;orderId:string;orderReference:string;supplierName:string;supplierCode:string;deliveryReference:string;orderVersion:number;receivedAt:string;note:string;
- lines:{id:string;stockLotId:string;variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lotNumber:string;expiryDate:string|null;quarantinedAtReceipt:boolean}[];
+ lines:{id:string;stockLotId:string;variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lotNumber:string;expiryDate:string|null;quarantinedAtReceipt:boolean;currentLot:{quantity:string;activeReservedQuantity:string;kind:string;quarantined:boolean;expiryDate:string|null}}[];
 }
 export interface MatchedReceiptHistoryPage{
- locationId:string;locationName:string;q:string;orderId:string|null;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:MatchedReceiptHistoryRow[];
+ locationId:string;locationName:string;q:string;orderId:string|null;observedAt:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:MatchedReceiptHistoryRow[];
 }
 
 export const physicalStocktakeStatuses=["open","submitted","reviewed","rejected","cancelled"] as const;

@@ -507,3 +507,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Exact CI, isolated API tests and authenticated operating acceptance. No invented real item master or stock.
 
 - [x] RC33 interface release deployed and verified. RC34 catalogue integrity main tests passed; runtime package pending verification. Combine count correction and genuine product setup candidates before next release. Production stock adjustments remain disabled.
+
+### Supplier returns — physical evidence foundation
+- [x] RC34 catalogue integrity deployed from 37d66cb530a58140e697a6b12d5ae24c032ad26e; package 46211812669 verified, protected endpoint returned 401, page and readiness 200, backup successful and notifications active. RC33 rollback retained.
+- [ ] Extend matched receipt history with separate current lot balance, current condition, live reservation quantity and snapshot time; repeatable-read branch and variant validation, no claim release or stock mutation. Test original receipt facts and active/expired reservation distinction. Stacked on combined RC35 candidate; verify exact CI/API.
+- [ ] Persistent supplier return request and reason, matched receipt/lot identity, maker/checker approval, current lot eligibility at execution, active claim protection, dispatch/custody evidence and atomic stock movement with immutable approved-cost basis. Quarantined/expired stock requires separate disposition rules. Supplier credit notes and payable settlement remain distinct; do not imply that an operational return authorizes financial credit.
