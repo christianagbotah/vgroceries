@@ -169,3 +169,13 @@ export interface AdminCategoryRow {
 export interface DoneResponse {
   done: boolean;
 }
+
+/** Naming pattern flags a candidate, not proof of disposable test data. */
+export interface CatalogueIntegrityRow {
+ variantId:string;productId:string;sku:string;productName:string;variantName:string;
+ active:boolean;published:boolean;positiveLots:number;activeClaims:number;unexpiredClaims:number;
+ orderLines:number;posReceiptLines:number;purchaseLines:number;transferLines:number;posHoldLines:number;
+}
+export interface CatalogueIntegrityPage {
+ q:string;page:number;pageSize:number;total:number;hasNext:boolean;limitReached:boolean;rows:CatalogueIntegrityRow[];
+}

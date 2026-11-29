@@ -490,3 +490,7 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Verify exact frontend/API checks, release, browser layout at desktop/mobile widths and real authenticated owner acceptance. Do not expose demo data or delete seeded records automatically.
 
 - Production form candidate initial browser run verified remote independent searches, line alignment, estimated total and full-field date selection. It failed on immediate DOM removal assertion during popover closing; use observable hidden-state wait rather than synchronous node count. Added remaining checkout delivery dates, expiry register/transfer dates, report labels, pickup closure dates and printed POS receipt timestamp formatting. ISO values remain unchanged for API and operational comparisons.
+
+### Catalogue integrity
+- [ ] Admin-only, bounded read-only SKU-prefix candidate review with physical lot and order/claim/receipt/purchase/transfer/hold dependency counts; search products by SKU and barcode; no automatic deletion, deactivation or publication changes. Naming patterns require human classification, and positive stock and active claims require reconciliation. Tests and exact CI before merge.
+- [ ] Controlled disposition: confirm actual item master and stock evidence, resolve active claims through normal workflows, define reversible sale eligibility change with concurrency checks, preserve transaction and inventory history, import verified item master and physically reconciled opening stock.
