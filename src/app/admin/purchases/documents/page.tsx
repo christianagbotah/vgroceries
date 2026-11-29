@@ -10,7 +10,7 @@ import {LoadingState,ErrorState,EmptyState} from "@/components/shared/states";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
 import {FileCheck} from "lucide-react";
-function creditMoney(value:string){const n=BigInt(value);return "₵"+(n/100n).toLocaleString("en-GB")+"."+(n%100n).toString().padStart(2,"0");}
+function creditMoney(value:string){const n=BigInt(value);return "₵"+(n/BigInt(100)).toLocaleString("en-GB")+"."+(n%BigInt(100)).toString().padStart(2,"0");}
 export default function SupplierDocumentsPage(){
  const [search,setSearch]=useState(""),[q,setQ]=useState(""),[page,setPage]=useState(1);
  const {data,loading,error,reload}=useApiData(async()=>{const r=await api<SupplierDocumentReconciliationPage>("admin.procurement.purchases.documents",{query:{q,page}});if(r.q!==q||r.page!==page||!Array.isArray(r.rows)||r.rows.some(x=>!/^\d+$/.test(x.creditEvidenceMinor)))throw new ApiError("BAD_RESPONSE","Supplier document register could not be verified.");return r;},[q,page]);
