@@ -66,7 +66,7 @@ export class PhysicalStocktakeService{
    const prior=await tx.idempotency.findUnique({where});
    if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key belongs to a different physical count.");return prior.outcome as unknown as T;}
    const outcome=await fn(tx,location);
-   await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{...outcome}}});
+   await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{id:outcome.id,reference:outcome.reference,version:outcome.version,status:outcome.status,...("adjustmentId" in outcome&&typeof outcome.adjustmentId==="string"?{adjustmentId:outcome.adjustmentId}:{})}}});
    await tx.auditEvent.create({data:{actorId,action:operation,entityId:outcome.id,requestId:req.requestId,details:{locationId:location.id,version:outcome.version,status:outcome.status}}});
    return outcome;
   },{maxWait:5000,timeout:15000});

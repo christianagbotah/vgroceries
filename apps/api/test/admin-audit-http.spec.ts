@@ -272,6 +272,7 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  const stale=await reviewedCount(weightLot.id,"0.6","weight");
  const staleProposal=await save(stale.path+"/corrections",{version:3,lotId:weightLot.id,note:"Reviewed physical weight discrepancy"},"correction-proposal-weight",maker);assert.equal(staleProposal.status,201,JSON.stringify(staleProposal.body));
  // Even a net-zero intervening movement invalidates the reviewed evidence.
+ assert.ok(weightLot.receiptId);
  await db.stockMovement.createMany({data:[{lotId:weightLot.id,receiptId:weightLot.receiptId,delta:"0.1",resultingQty:"0.6",actorId:"audit-test-admin",reason:"adjustment"},{lotId:weightLot.id,receiptId:weightLot.receiptId,delta:"-0.1",resultingQty:"0.5",actorId:"audit-test-admin",reason:"adjustment"}]});
  const staleId=staleProposal.body.data.adjustmentId;
  assert.equal((await save(decide,{adjustmentId:staleId,decision:"approve"},"correction-stale-approve",admin)).status,409);
