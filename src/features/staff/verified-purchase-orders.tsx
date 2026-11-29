@@ -23,7 +23,7 @@ type Status="all"|ProcurementPoStatus;
 type Action="submit"|"approve"|"reject"|"cancel"|"record_sent";
 const blankLine=():Line=>({key:crypto.randomUUID(),variantId:"",label:"",quantity:"",cost:""});
 const blank=():Draft=>({supplierId:"",supplierLabel:"",expectedOn:"",note:"",lines:[blankLine()]});
-function lineTotal(line:Line):number|null{if(!/^\d{1,7}(\.\d{1,3})?$/.test(line.quantity))return null;const cost=minor(line.cost);if(!Number.isSafeInteger(cost)||cost<0)return null;const [whole,fraction=""]=line.quantity.split(".");const q=BigInt(whole)*1000n+BigInt(fraction.padEnd(3,"0"));const total=(q*BigInt(cost)+500n)/1000n;return total<=2147483647n?Number(total):null;}
+function lineTotal(line:Line):number|null{if(!/^\d{1,7}(\.\d{1,3})?$/.test(line.quantity))return null;const cost=minor(line.cost);if(!Number.isSafeInteger(cost)||cost<0)return null;const [whole,fraction=""]=line.quantity.split(".");const q=BigInt(whole)*BigInt(1000)+BigInt(fraction.padEnd(3,"0"));const total=(q*BigInt(cost)+BigInt(500))/BigInt(1000);return total<=BigInt(2147483647)?Number(total):null;}
 function minor(text:string){if(!/^\d{1,7}(\.\d{1,2})?$/.test(text))return NaN;const [whole,fraction=""]=text.split(".");return Number(whole)*100+Number(fraction.padEnd(2,"0"));}
 export function VerifiedPurchaseOrders(){
  const {toast}=useToast(),[status,setStatus]=useState<Status>("all"),[q,setQ]=useState(""),[search,setSearch]=useState(""),[page,setPage]=useState(1);

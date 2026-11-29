@@ -16,6 +16,7 @@ export function displayCalendarDay(value:string):string {
 export function formatGhanaDate(value:string):string{
  const day=displayCalendarDay(value);
  if(day)return day;
+ if(/^\d{4}-\d{2}-\d{2}$/.test(value))return "—";
  const date=new Date(value);
  if(!Number.isFinite(date.getTime()))return "—";
  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Accra",day:"2-digit",month:"2-digit",year:"numeric"}).formatToParts(date);
