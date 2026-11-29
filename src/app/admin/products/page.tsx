@@ -1,6 +1,7 @@
 "use client";
 
 import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
+import {resolveClientAdapter} from "@/services/adapters/browser";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -121,6 +122,7 @@ export default function AdminProductsPage() {
           {can("catalog.view") ? (
             <Button variant="outline" className="h-10" onClick={() => setCategoriesOpen(true)}><Tags className="size-4" aria-hidden /> Manage categories</Button>
           ) : null}
+          {resolveClientAdapter().kind==="http:api"&&<Button asChild variant="outline"><Link href="/admin/products/integrity">Catalogue integrity</Link></Button>}
           {can("catalog.edit") ? (
             <Button className="h-10" onClick={() => setAddOpen(true)}>
               <Plus className="size-4" aria-hidden /> Add product
@@ -131,7 +133,7 @@ export default function AdminProductsPage() {
 
       <div className="relative max-w-sm">
         <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-        <Input type="search" className="h-11 pl-9" placeholder="Search products…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search products" />
+        <Input type="search" className="h-11 pl-9" placeholder="Search name, SKU or barcode…" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} aria-label="Search products" />
       </div>
 
       {!rows.length ? (

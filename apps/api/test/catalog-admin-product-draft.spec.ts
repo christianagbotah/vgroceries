@@ -139,3 +139,22 @@ test("draft creation is admin-only and validates strict input plus an active cat
   );
   assert.equal(inactive.response.status, 404);
 });
+
+test("catalogue integrity is admin-only, bounded and non-mutating",async()=>{
+ const admin=await login("admin-media@example.test"),manager=await login("inventory-media@example.test"),customer=await login("customer-media@example.test");
+ const product=await db.product.create({data:{slug:"synthetic-integrity-review",name:"Synthetic integrity review",categoryId:"cat-media",published:true,tags:[],variants:{create:[{sku:"UAT-INTEGRITY-001",name:"Review candidate",unit:"piece",priceMinor:100},{sku:"REAL-INTEGRITY-001",name:"Normal SKU",unit:"piece",priceMinor:100}]}}});
+ const path="/admin/catalog/integrity/test-labelled";
+ assert.equal((await request(path)).response.status,401);
+ assert.equal((await request(path,undefined,customer)).response.status,403);
+ assert.equal((await request(path,undefined,manager)).response.status,403);
+ assert.equal((await request(path+"?page=1001",undefined,admin)).response.status,400);
+ assert.equal((await request(path+"?unexpected=1",undefined,admin)).response.status,400);
+ const result=await request(path+"?q=INTEGRITY",undefined,admin);assert.equal(result.response.status,200,JSON.stringify(result.body));
+ assert.equal(result.body.data.total,1);const row=result.body.data.rows[0];
+ assert.equal(row.sku,"UAT-INTEGRITY-001");assert.equal(row.productId,product.id);assert.equal(row.positiveLots,0);assert.equal(row.activeClaims,0);assert.equal(row.orderLines,0);
+ assert.equal(row.active,true);assert.equal(row.published,true);
+ const skuSearch=await request("/admin/products?q=UAT-INTEGRITY-001",undefined,admin);
+ assert.equal(skuSearch.response.status,200);assert.ok(skuSearch.body.data.some((p:{id:string})=>p.id===product.id));
+ assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,true);
+ assert.equal(await db.variant.count({where:{productId:product.id,active:true}}),2);
+});
