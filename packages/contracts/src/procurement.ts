@@ -96,8 +96,12 @@ export interface MatchedPurchaseReceiptOutcome{
  receiptId:string;orderId:string;version:number;receivingStatus:"partial"|"complete";quarantinedLots:number;
 }
 
+export const supplierInvoiceEvidenceSchema=z.strictObject({reference:z.string().trim().min(3).max(120).regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/),issuedOn:z.iso.date(),dueOn:z.iso.date().optional(),amountMinor:z.number().int().positive().max(2147483647),note:z.string().trim().min(8).max(500),confirmedSupplierInvoice:z.literal(true)});
+export type SupplierInvoiceEvidenceInput=z.infer<typeof supplierInvoiceEvidenceSchema>;
+export interface SupplierInvoiceEvidence{id:string;reference:string;issuedOn:string;dueOn:string|null;amountMinor:number;note:string;recordedAt:string}
+export interface SupplierInvoiceEvidenceOutcome{id:string;reference:string;version:1;status:"recorded"}
 export interface MatchedReceiptHistoryRow{
- id:string;stockReceiptId:string;orderId:string;orderReference:string;supplierName:string;supplierCode:string;deliveryReference:string;orderVersion:number;receivedAt:string;note:string;
+ id:string;stockReceiptId:string;orderId:string;orderReference:string;supplierName:string;supplierCode:string;deliveryReference:string;orderVersion:number;receivedAt:string;note:string;matchedInvoiceMinor:number;canRecordInvoice:boolean;invoiceEvidence:SupplierInvoiceEvidence|null;
  lines:{id:string;stockLotId:string;variantId:string;sku:string;productName:string;variantName:string;unit:string;quantity:string;unitCostMinor:number;lotNumber:string;expiryDate:string|null;quarantinedAtReceipt:boolean;currentLot:{quantity:string;activeReservedQuantity:string;kind:string;quarantined:boolean;expiryDate:string|null}}[];
 }
 export interface MatchedReceiptHistoryPage{

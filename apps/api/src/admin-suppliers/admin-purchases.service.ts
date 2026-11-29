@@ -1,7 +1,7 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
@@ -10,6 +10,12 @@ import {tokenHash} from "../identity/crypto";
 import {stocktakeLotInclude,stocktakeFingerprint} from "../inventory/physical-stocktake-baseline";
 
 type Tx=Prisma.TransactionClient;
+// Sum the received quantity at each original PO line cost, then round once per line.
+function matchedInvoiceValue(lines:{purchaseLineId:string;quantity:Prisma.Decimal;unitCostMinor:number}[]){
+ const totals=new Map<string,Prisma.Decimal>();
+ for(const l of lines)totals.set(l.purchaseLineId,(totals.get(l.purchaseLineId)??new Prisma.Decimal(0)).plus(l.quantity.mul(l.unitCostMinor)));
+ return [...totals.values()].reduce((s,v)=>s.plus(v.toDecimalPlaces(0,Prisma.Decimal.ROUND_HALF_UP)),new Prisma.Decimal(0));
+}
 type Order=Prisma.ProcurementPurchaseOrderGetPayload<{include:{lines:true;transmission:true}}>;
 const terminalLimit=2147483647;
 @Injectable()
@@ -62,15 +68,19 @@ export class AdminPurchasesService{
     {order:{supplierCode:{contains:q,mode:"insensitive"}}},
     {lines:{some:{lotNumber:{contains:q,mode:"insensitive"}}}},
    ]}:{})};
-   const found=await tx.procurementMatchedReceipt.findMany({where,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{order:{select:{reference:true,supplierName:true,supplierCode:true}},lines:{orderBy:{id:"asc"},include:{purchaseLine:{select:{variantId:true,sku:true,productName:true,variantName:true,unit:true}},stockLot:{select:{id:true,quantity:true,kind:true,quarantined:true,expiryDate:true,position:{select:{locationId:true,variantId:true}}}}}}}});
+   const found=await tx.procurementMatchedReceipt.findMany({where,orderBy:[{receivedAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1,include:{invoiceEvidence:true,order:{select:{reference:true,supplierName:true,supplierCode:true}},lines:{orderBy:{id:"asc"},include:{purchaseLine:{select:{variantId:true,sku:true,productName:true,variantName:true,unit:true}},stockLot:{select:{id:true,quantity:true,kind:true,quarantined:true,expiryDate:true,position:{select:{locationId:true,variantId:true}}}}}}}});
    const observedAt=new Date(),receiptRows=found.slice(0,pageSize),lines=receiptRows.flatMap(r=>r.lines);
    if(lines.some(l=>l.stockLot.position.locationId!==location.id||l.stockLot.position.variantId!==l.purchaseLine.variantId))throw new ApiProblem(409,"CONFLICT","Receipt lot identity or branch could not be verified.");
    const reserved=lines.length?await tx.reservation.groupBy({by:["lotId"],where:{lotId:{in:lines.map(l=>l.stockLotId)},state:"active",expiresAt:{gt:observedAt}},_sum:{quantity:true}}):[];
    const reservedByLot=new Map(reserved.map(r=>[r.lotId,r._sum.quantity??new Prisma.Decimal(0)]));
-   return {locationId:location.id,locationName:location.name,q,orderId:orderId??null,observedAt:observedAt.toISOString(),page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:receiptRows.map(r=>({
+   return {locationId:location.id,locationName:location.name,q,orderId:orderId??null,observedAt:observedAt.toISOString(),page,pageSize,hasNext:found.length>pageSize&&page<1000,limitReached:found.length>pageSize&&page===1000,rows:receiptRows.map(r=>{
+    const value=matchedInvoiceValue(r.lines);if(value.gt(terminalLimit))throw new ApiProblem(409,"CONFLICT","Receipt invoice value exceeds supported limit.");
+    return {
     id:r.id,stockReceiptId:r.stockReceiptId,orderId:r.orderId,orderReference:r.order.reference,supplierName:r.order.supplierName,supplierCode:r.order.supplierCode,deliveryReference:r.deliveryReference,orderVersion:r.orderVersion,receivedAt:r.receivedAt.toISOString(),note:r.note,
+    matchedInvoiceMinor:value.toNumber(),canRecordInvoice:req.actor.role==="admin"&&!r.invoiceEvidence&&value.gt(0),
+    invoiceEvidence:r.invoiceEvidence?{id:r.invoiceEvidence.id,reference:r.invoiceEvidence.reference,issuedOn:r.invoiceEvidence.issuedOn.toISOString().slice(0,10),dueOn:r.invoiceEvidence.dueOn?.toISOString().slice(0,10)??null,amountMinor:r.invoiceEvidence.amountMinor,note:r.invoiceEvidence.note,recordedAt:r.invoiceEvidence.recordedAt.toISOString()}:null,
     lines:r.lines.map(l=>({id:l.id,stockLotId:l.stockLotId,variantId:l.purchaseLine.variantId,sku:l.purchaseLine.sku,productName:l.purchaseLine.productName,variantName:l.purchaseLine.variantName,unit:l.purchaseLine.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,quarantinedAtReceipt:l.quarantined,currentLot:{quantity:l.stockLot.quantity.toString(),activeReservedQuantity:(reservedByLot.get(l.stockLotId)??new Prisma.Decimal(0)).toString(),kind:l.stockLot.kind,quarantined:l.stockLot.quarantined,expiryDate:l.stockLot.expiryDate?.toISOString().slice(0,10)??null}}))
-   }))};
+   };})};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{
@@ -105,7 +115,7 @@ export class AdminPurchasesService{
   });
   return {supplierId:supplier.id,supplierName:supplier.name,supplierCode:supplier.code,expectedOn:input.expectedOn?new Date(input.expectedOn+"T00:00:00.000Z"):null,note:input.note,totalMinor,lines};
  }
- private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
+ private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome|SupplierInvoiceEvidenceOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx,true),actorId=req.actor.id;
    const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));
@@ -215,6 +225,25 @@ export class AdminPurchasesService{
    await tx.procurementSupplierCreditNote.create({data:{returnId:r.id,supplierId,reference:input.reference,normalizedReference,issuedOn,amountMinor:input.amountMinor,recordedBy:req.actor.id,note:input.note}});
    await tx.procurementSupplierReturn.update({where:{id:r.id},data:{version:{increment:1}}});
    return {id:r.id,reference:r.reference,status:"handed_over",version:r.version+1};
+  });
+ }
+ async recordSupplierInvoice(req:AuthRequest,id:string,input:SupplierInvoiceEvidenceInput,key:string){
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Only an administrator may verify supplier invoices.");
+  return this.mutate<SupplierInvoiceEvidenceOutcome>(req,"procurement.supplier_invoice_evidence_recorded",key,{id,input},async(tx,loc)=>{
+   await tx.$queryRaw`SELECT m.id FROM "ProcurementMatchedReceipt" m JOIN "ProcurementPurchaseOrder" p ON p.id=m."orderId" WHERE m.id=${id} AND p."locationId"=${loc.id} FOR UPDATE OF m`;
+   const receipt=await tx.procurementMatchedReceipt.findFirst({where:{id,order:{locationId:loc.id}},include:{order:true,lines:{include:{purchaseLine:true}},invoiceEvidence:true}});
+   if(!receipt)throw new ApiProblem(404,"NOT_FOUND","Matched receipt not found in this branch.");
+   if(receipt.invoiceEvidence)throw new ApiProblem(409,"CONFLICT","An invoice is already recorded for this receipt.");
+   if(!receipt.lines.length||receipt.lines.some(l=>l.purchaseLine.orderId!==receipt.orderId||l.unitCostMinor!==l.purchaseLine.unitCostMinor))throw new ApiProblem(409,"CONFLICT","Original purchasing evidence is inconsistent.");
+   const total=matchedInvoiceValue(receipt.lines);
+   if(total.lte(0)||total.gt(terminalLimit)||!total.eq(input.amountMinor))throw new ApiProblem(409,"CONFLICT","Invoice does not match received quantities at approved costs. Tax, discounts, delivery charges and multi-receipt invoices require reconciliation.");
+   const today=new Date().toISOString().slice(0,10),issuedOn=new Date(input.issuedOn+"T00:00:00Z"),dueOn=input.dueOn?new Date(input.dueOn+"T00:00:00Z"):null;
+   if(input.issuedOn>today||input.issuedOn<receipt.order.createdAt.toISOString().slice(0,10)||(input.dueOn&&input.dueOn<input.issuedOn))throw new ApiProblem(400,"VALIDATION_FAILED","Issue date must be within the order period and due date cannot precede issue date.");
+   const supplierId=receipt.order.supplierId,normalizedReference=input.reference.replace(/\s+/g," ").toUpperCase();
+   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["supplier-invoice",supplierId,normalizedReference])},0))`;
+   if(await tx.procurementSupplierInvoice.findUnique({where:{supplierId_normalizedReference:{supplierId,normalizedReference}}}))throw new ApiProblem(409,"CONFLICT","This supplier invoice reference is already recorded.");
+   const invoice=await tx.procurementSupplierInvoice.create({data:{receiptId:id,supplierId,reference:input.reference,normalizedReference,issuedOn,dueOn,amountMinor:input.amountMinor,note:input.note,recordedBy:req.actor.id}});
+   return {id:invoice.id,reference:invoice.reference,status:"recorded",version:1};
   });
  }
  private async locked(tx:Tx,id:string,locationId:string,version:number){

@@ -2032,6 +2032,7 @@ model ProcurementMatchedReceipt {
   receivedAt DateTime @default(now()) @db.Timestamptz(3)
   note String
   lines ProcurementMatchedReceiptLine[]
+  invoiceEvidence ProcurementSupplierInvoice?
   @@unique([orderId,deliveryReference])
   @@index([orderId,receivedAt])
 }
@@ -2157,4 +2158,21 @@ model ProcurementSupplierCreditNote {
   note String
   @@unique([supplierId,normalizedReference])
   @@index([returnId,recordedAt])
+}
+
+model ProcurementSupplierInvoice {
+  id String @id @default(uuid())
+  receiptId String @unique
+  receipt ProcurementMatchedReceipt @relation(fields:[receiptId],references:[id],onDelete:Restrict)
+  supplierId String
+  reference String
+  normalizedReference String
+  issuedOn DateTime @db.Date
+  dueOn DateTime? @db.Date
+  amountMinor Int
+  note String
+  recordedBy String
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([supplierId,normalizedReference])
+  @@index([supplierId,issuedOn])
 }

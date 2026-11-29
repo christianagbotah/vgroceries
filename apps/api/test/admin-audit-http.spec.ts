@@ -216,6 +216,22 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal((await request(history+"?q=TEST-LOT-A",maker)).body.data.rows.length,1);
  assert.equal((await request(history+"?orderId="+id+"&page=2",maker)).body.data.rows.length,0);
  assert.deepEqual(await snapshot(),after,"Reading immutable receipt history must not change stock");
+ const invoicePath=history+"/"+original.id+"/invoice",invoiceDate=new Date().toISOString().slice(0,10);
+ const invoiceInput={reference:"INVOICE-SYNTHETIC-001",issuedOn:invoiceDate,dueOn:invoiceDate,amountMinor:51,note:"Verified synthetic supplier invoice",confirmedSupplierInvoice:true};
+ assert.equal(original.matchedInvoiceMinor,51);
+ assert.equal(original.canRecordInvoice,false);
+ assert.equal((await save(invoicePath,invoiceInput,"invoice-not-admin",maker)).status,403);
+ assert.equal((await save(invoicePath,{...invoiceInput,amountMinor:52},"invoice-mismatch",admin)).status,409);
+ assert.equal((await save(invoicePath,{...invoiceInput,issuedOn:"2099-01-01"},"invoice-future",admin)).status,400);
+ assert.equal((await save(invoicePath,{...invoiceInput,confirmedSupplierInvoice:false},"invoice-not-confirmed",admin)).status,400);
+ const invoice=await save(invoicePath,invoiceInput,"invoice-matched",admin);assert.equal(invoice.status,201,JSON.stringify(invoice.body));
+ assert.deepEqual((await save(invoicePath,invoiceInput,"invoice-matched",admin)).body.data,invoice.body.data);
+ assert.equal((await save(invoicePath,{...invoiceInput,reference:"INVOICE-SYNTHETIC-002"},"invoice-duplicate-receipt",admin)).status,409);
+ const invoiceView=await request(history+"?orderId="+id,admin);
+ const invoiceRow=invoiceView.body.data.rows.find((r:{id:string})=>r.id===original.id);
+ assert.equal(invoiceRow.invoiceEvidence.amountMinor,51);assert.equal(invoiceRow.canRecordInvoice,false);
+ assert.deepEqual(await snapshot(),after,"Supplier invoice evidence must not change stock");
+
  const returns=route+"/returns",returnInput={receiptLineId:original.lines[0].id,quantity:"0.1",reason:"expired",note:"Synthetic physical inspection",confirmedPhysicalInspection:true};
  assert.equal((await request(returns)).status,401);
  assert.equal((await request(returns,customer)).status,403);
