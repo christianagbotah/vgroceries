@@ -1,9 +1,11 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { AdminCategoryRow, AdminProductDetail, AdminProductRow, CatalogueIntegrityPage, CatalogueIntegrityRow } from "@variety/contracts";
+import type { AdminCategoryRow, AdminProductDetail, AdminProductRow, CatalogueIntegrityPage, CatalogueIntegrityRow, CatalogueProductSetupInput, CatalogueProductSetupOutcome } from "@variety/contracts";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
+import {tokenHash} from "../identity/crypto";
+import type {AuthRequest} from "../identity/identity.service";
 
 const money = (minor: number) => `₵${(minor / 100).toFixed(2)}`;
 type AvailabilityRow = {
@@ -227,6 +229,48 @@ export class CatalogAdminService {
       productCount: Number(row.productCount),
       availableCount: row.active ? Number(row.availableCount) : 0,
     }));
+  }
+
+  async setupProduct(req:AuthRequest,id:string,input:CatalogueProductSetupInput,key:string):Promise<CatalogueProductSetupOutcome>{
+    const actorId=req.actor.id,operation="catalog.product.setup",hash=tokenHash(JSON.stringify({id,input}));
+    try{
+      return await this.db.$transaction(async tx=>{
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([actorId,operation,key])},0))`;
+        const where={actorId_operation_key:{actorId,operation,key}};
+        const prior=await tx.idempotency.findUnique({where});
+        if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key belongs to different catalogue details.");return prior.outcome as CatalogueProductSetupOutcome;}
+        await tx.$queryRaw`SELECT id FROM "Product" WHERE id=${id} FOR UPDATE`;
+        const product=await tx.product.findUnique({where:{id},include:{category:true,variants:true,featuredMedia:true}});
+        if(!product)throw new ApiProblem(404,"NOT_FOUND","Product not found.");
+        if(product.published)throw new ApiProblem(409,"CONFLICT","Setup is limited to unpublished products. Existing live products require a separate reviewed change.");
+        if(!product.category.active)throw new ApiProblem(409,"CONFLICT","Select an active category before completing setup.");
+        await tx.$queryRaw`SELECT id FROM "Category" WHERE id=${product.categoryId} FOR SHARE`;
+        if(!(await tx.category.findUnique({where:{id:product.categoryId}}))?.active)throw new ApiProblem(409,"CONFLICT","The category is inactive.");
+        let result:CatalogueProductSetupOutcome;
+        if(input.action==="add_variant"){
+          if(product.variants.length>=100)throw new ApiProblem(409,"CONFLICT","Product variant limit reached.");
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${"catalog-sku:"+input.sku},0))`;
+          const [collision]=await tx.$queryRaw<{id:string}[]>`SELECT id FROM "Variant" WHERE lower(sku)=lower(${input.sku}) LIMIT 1`;
+          if(collision)throw new ApiProblem(409,"CONFLICT","This SKU already exists.");
+          const variant=await tx.variant.create({data:{productId:id,sku:input.sku,name:input.name,unit:input.unit,unitSize:input.unitSize,priceMinor:input.priceMinor,barcode:input.barcode??null,active:true}});
+          result={productId:id,published:false,variantId:variant.id};
+        }else{
+          if(!product.variants.length||!product.variants.some(v=>v.active&&v.priceMinor>0)||product.variants.some(v=>/^(UAT|DEMO|TEST)([-_]|$)/i.test(v.sku)))throw new ApiProblem(409,"CONFLICT","Add genuine active variants and resolve test-labelled variants before publishing.");
+          if(!product.featuredMediaId)throw new ApiProblem(409,"CONFLICT","Approve and select a genuine featured product image first.");
+          await tx.$queryRaw`SELECT id FROM "ProductMedia" WHERE id=${product.featuredMediaId} FOR SHARE`;
+          const image=await tx.productMedia.findUnique({where:{id:product.featuredMediaId}});
+          if(!image||image.productId!==id||image.status!=="approved"||image.archivedAt!==null||!image.publicUrl)throw new ApiProblem(409,"CONFLICT","An approved featured image is required.");
+          await tx.product.update({where:{id},data:{published:true}});
+          result={productId:id,published:true};
+        }
+        await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{...result}}});
+        await tx.auditEvent.create({data:{actorId,requestId:req.requestId,action:input.action==="publish"?"catalog.product.published":"catalog.variant.created",entityId:id,details:{...result,note:input.note}}});
+        return result;
+      },{maxWait:5000,timeout:15000});
+    }catch(error){
+      if(error instanceof Prisma.PrismaClientKnownRequestError&&error.code==="P2002")throw new ApiProblem(409,"CONFLICT","This SKU or barcode is already registered.");
+      throw error;
+    }
   }
 
   async createDraft(actorId: string, requestId: string, input: import("@variety/contracts").CreateProductDraftRequest): Promise<{ productId: string; editorPath: string }> {

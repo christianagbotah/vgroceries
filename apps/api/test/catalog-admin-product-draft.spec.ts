@@ -158,3 +158,30 @@ test("catalogue integrity is admin-only, bounded and non-mutating",async()=>{
  assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,true);
  assert.equal(await db.variant.count({where:{productId:product.id,active:true}}),2);
 });
+
+test("genuine catalogue setup is admin-only, idempotent and never creates stock",async()=>{
+ const admin=await login("admin-media@example.test"),customer=await login("customer-media@example.test");
+ const product=await db.product.create({data:{slug:"genuine-entry-synthetic",name:"Genuine entry fixture",categoryId:"cat-media",tags:[]}});
+ const path="/admin/catalog/products/"+product.id+"/setup";
+ const input={action:"add_variant",sku:"entry-genuine-001",name:"500 gram pack",unit:"pack",unitSize:"500 g",priceMinor:1250,note:"Verified synthetic item details"};
+ const save=(body:unknown,key:string,auth=admin)=>request(path,body,{...auth,"idempotency-key":key});
+ assert.equal((await save(input,"setup-no-admin",customer)).response.status,403);
+ assert.equal((await save({...input,sku:"UAT-ENTRY-001"},"setup-bad-sku")).response.status,400);
+ const first=await save(input,"setup-create-variant");assert.equal(first.response.status,201,JSON.stringify(first.body));
+ const variantId=first.body.data.variantId;
+ assert.deepEqual((await save(input,"setup-create-variant")).body.data,first.body.data);
+ assert.equal((await save({...input,priceMinor:1300},"setup-create-variant")).response.status,409);
+ assert.equal((await save(input,"setup-duplicate-sku")).response.status,409);
+ assert.equal((await db.variant.findUniqueOrThrow({where:{id:variantId}})).sku,"ENTRY-GENUINE-001");
+ assert.equal(await db.stockPosition.count({where:{variantId}}),0);
+ const publish={action:"publish",confirmedCatalogue:true,note:"Verified synthetic catalogue and approved image"};
+ assert.equal((await save(publish,"setup-no-photo")).response.status,409);
+ const image=await db.productMedia.create({data:{productId:product.id,source:"upload",status:"approved",storageKey:"synthetic-catalogue-image",publicUrl:"http://media.example.test/products/synthetic.png",mimeType:"image/png",width:100,height:100,byteSize:100,sha256:"a".repeat(64),createdBy:"admin-media@example.test",approvedBy:"admin-media@example.test",approvedAt:new Date()}});
+ await db.product.update({where:{id:product.id},data:{featuredMediaId:image.id}});
+ const published=await save(publish,"setup-publish-product");assert.equal(published.response.status,201,JSON.stringify(published.body));
+ assert.equal(published.body.data.published,true);
+ assert.deepEqual((await save(publish,"setup-publish-product")).body.data,published.body.data);
+ assert.equal((await save({...input,sku:"ENTRY-GENUINE-002"},"setup-after-publish")).response.status,409);
+ assert.equal(await db.stockPosition.count({where:{variantId}}),0);
+ assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,true);
+});

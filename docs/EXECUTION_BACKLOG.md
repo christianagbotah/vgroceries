@@ -494,3 +494,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 ### Catalogue integrity
 - [ ] Admin-only, bounded read-only SKU-prefix candidate review with physical lot and order/claim/receipt/purchase/transfer/hold dependency counts; search products by SKU and barcode; no automatic deletion, deactivation or publication changes. Naming patterns require human classification, and positive stock and active claims require reconciliation. Tests and exact CI before merge.
 - [ ] Controlled disposition: confirm actual item master and stock evidence, resolve active claims through normal workflows, define reversible sale eligibility change with concurrency checks, preserve transaction and inventory history, import verified item master and physically reconciled opening stock.
+
+### Genuine product setup
+- [ ] Production unpublished product variant creation with normalized unique SKU, optional unique barcode, genuine product fields, base unit and integer cedi minor units; no stock creation. Admin-only idempotent commands with audit.
+- [ ] Publish only verified unpublished products with active genuine variants and an approved featured product image; availability still requires actual physical receipt. Controlled changes to existing published records and catalogue retirement remain separate.
+- [ ] Exact CI, isolated API tests and authenticated operating acceptance. No invented real item master or stock.
