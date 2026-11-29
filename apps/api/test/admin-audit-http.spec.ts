@@ -328,7 +328,24 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  const completedReturn=await request(returns+"?q="+encodeURIComponent(proposalReturn.body.data.reference),maker);
  assert.equal(completedReturn.body.data.rows[0].handover.custodyReference,handoverInput.custodyReference);
  assert.equal((await save(returns,{...returnInput,quantity:"0.406"},"handover-original-limit",maker)).status,409);
- assert.equal((await save(returns,{...returnInput,quantity:"0.1"},"handover-second-request",maker)).status,201);
+ const secondReturn=await save(returns,{...returnInput,quantity:"0.1"},"handover-second-request",maker);assert.equal(secondReturn.status,201);
+ const credits=returns+"/"+proposalReturn.body.data.id+"/credit-notes";
+ const creditInput={version:3,reference:"CREDIT-SYNTHETIC-001",issuedOn:new Date().toISOString().slice(0,10),amountMinor:6,note:"Verified synthetic supplier document",confirmedSupplierDocument:true};
+ const beforeCredit=await snapshot();
+ assert.equal((await save(credits,creditInput,"credit-not-admin",maker)).status,403);
+ assert.equal((await save(returns+"/"+secondReturn.body.data.id+"/credit-notes",{...creditInput,version:1},"credit-uncompleted",admin)).status,409);
+ assert.equal((await save(credits,{...creditInput,issuedOn:"2099-01-01"},"credit-future",admin)).status,400);
+ const credit=await save(credits,creditInput,"credit-one",admin);assert.equal(credit.status,201,JSON.stringify(credit.body));
+ assert.deepEqual((await save(credits,creditInput,"credit-one",admin)).body.data,credit.body.data);
+ assert.equal((await save(credits,{...creditInput,version:4,reference:"credit-synthetic-001"},"credit-duplicate",admin)).status,409);
+ assert.equal((await save(credits,{...creditInput,version:4,reference:"CREDIT-SYNTHETIC-002",amountMinor:5},"credit-over",admin)).status,409);
+ assert.equal((await save(credits,{...creditInput,version:4,reference:"CREDIT-SYNTHETIC-002",amountMinor:4},"credit-balance",admin)).status,201);
+ const creditView=await request(returns+"?q="+encodeURIComponent(proposalReturn.body.data.reference),admin);
+ assert.equal(creditView.body.data.rows[0].creditedMinor,10);
+ assert.equal(creditView.body.data.rows[0].creditNotes.length,2);
+ assert.equal(creditView.body.data.rows[0].canRecordCredit,false);
+ assert.deepEqual(await snapshot(),beforeCredit,"Credit evidence must not mutate stock or orders");
+
 
 
 
