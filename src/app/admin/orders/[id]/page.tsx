@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
@@ -458,25 +459,19 @@ export default function AdminOrderDetailPage() {
                 <div className="space-y-3">
                   <div>
                     <Label htmlFor="sub-line">Order line</Label>
-                    <Select value={subLineId} onValueChange={setSubLineId}>
-                      <SelectTrigger id="sub-line" className="h-11 w-full"><SelectValue placeholder="Choose the line" /></SelectTrigger>
-                      <SelectContent>
+                    <SearchableDropdown value={subLineId} onValueChange={setSubLineId} id="sub-line" className="h-11 w-full" placeholder="Choose the line">
                         {order.lines.map((l) => (
                           <SelectItem key={l.id} value={l.id}>{l.productName} ({l.variantName}) × {l.quantity}</SelectItem>
                         ))}
-                      </SelectContent>
-                    </Select>
+                      </SearchableDropdown>
                   </div>
                   <div>
                     <Label htmlFor="sub-variant">Replacement (same product, other variant)</Label>
-                    <Select value={subVariantId} onValueChange={setSubVariantId}>
-                      <SelectTrigger id="sub-variant" className="h-11 w-full"><SelectValue placeholder="Choose replacement" /></SelectTrigger>
-                      <SelectContent>
+                    <SearchableDropdown value={subVariantId} onValueChange={setSubVariantId} id="sub-variant" className="h-11 w-full" placeholder="Choose replacement">
                         {internal.suggestions.map((s) => (
                           <SelectItem key={s.id} value={s.id}>{s.name} · {s.priceLabel} · {s.availableToSell} available</SelectItem>
                         ))}
-                      </SelectContent>
-                    </Select>
+                      </SearchableDropdown>
                   </div>
                   <div>
                     <Label htmlFor="sub-permission">Customer permission</Label>

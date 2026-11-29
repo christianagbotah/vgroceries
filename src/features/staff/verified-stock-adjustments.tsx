@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import type { StockAdjustmentHistory, StockAdjustmentLotOptions } from "@/services/contracts";
@@ -163,10 +164,7 @@ export function VerifiedStockAdjustments() {
       <div className="grid gap-3 rounded-xl border bg-card p-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
         <div className="space-y-1">
           <Label htmlFor="adjustment-branch">Stock branch</Label>
-          <Select value={locationId||options.selectedLocationId} onValueChange={id=>{setLocationId(id);setLotId("");setSearch("");setQuery("");}}>
-            <SelectTrigger id="adjustment-branch" className="min-h-11 w-full"><SelectValue placeholder="Choose branch" /></SelectTrigger>
-            <SelectContent>{options.locations.map(loc=><SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>)}</SelectContent>
-          </Select>
+          <SearchableDropdown value={locationId||options.selectedLocationId} onValueChange={id=>{setLocationId(id);setLotId("");setSearch("");setQuery("");}} id="adjustment-branch" className="min-h-11 w-full" placeholder="Choose branch">{options.locations.map(loc=><SelectItem key={loc.id} value={loc.id}>{loc.name}</SelectItem>)}</SearchableDropdown>
         </div>
         <form className="space-y-1" onSubmit={event=>{event.preventDefault();setQuery(search.trim());setLotId("");}}>
           <Label htmlFor="adjustment-search">Find product or stock lot</Label>
@@ -183,12 +181,9 @@ export function VerifiedStockAdjustments() {
           <form className="space-y-4" onSubmit={event=>{event.preventDefault();const problem=validateRequest();if(problem){setError(problem);return;}setError("");setConfirm({kind:"request"});}}>
             <div className="space-y-1">
               <Label htmlFor="adjustment-lot">Affected stock lot</Label>
-              <Select value={lotId} onValueChange={id=>{setLotId(id);retryRef.current=null;}}>
-                <SelectTrigger id="adjustment-lot" className="min-h-11 w-full"><SelectValue placeholder="Select a real stock lot" /></SelectTrigger>
-                <SelectContent>{options.lots.map(lot=><SelectItem key={lot.id} value={lot.id} disabled={!lot.eligible}>
+              <SearchableDropdown value={lotId} onValueChange={id=>{setLotId(id);retryRef.current=null;}} id="adjustment-lot" className="min-h-11 w-full" placeholder="Select a real stock lot">{options.lots.map(lot=><SelectItem key={lot.id} value={lot.id} disabled={!lot.eligible}>
                   {lot.productName} · {lot.variantName} · {lot.lotNumber} · {lot.quantity} {lot.unit}{lot.ineligibleReason ? ` (${lot.ineligibleReason})` : ""}
-                </SelectItem>)}</SelectContent>
-              </Select>
+                </SelectItem>)}</SearchableDropdown>
               {selectedLot ? <p className="text-xs text-muted-foreground">Recorded physical quantity: {selectedLot.quantity} {selectedLot.unit}. Approval will recheck the current count and reservations.</p> : null}
             </div>
             <div className="space-y-1"><Label htmlFor="adjustment-delta">Signed change (e.g. -2 or +5)</Label>

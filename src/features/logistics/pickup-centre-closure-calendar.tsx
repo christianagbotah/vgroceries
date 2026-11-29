@@ -1,5 +1,6 @@
 "use client";
 
+import {DateField} from "@/components/ui/date-field";
 import { useEffect, useRef, useState } from "react";
 import { CalendarOff, RotateCcw } from "lucide-react";
 import { apiOps, ApiError } from "@/services/client";
@@ -70,9 +71,9 @@ export function PickupCentreClosureCalendar({nodeId}:{nodeId:string}) {
     </div>
     <div className="grid gap-2 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)_auto] sm:items-end">
       <div><Label htmlFor={`pickup-closure-date-${nodeId}`}>Closure date</Label>
-        <Input id={`pickup-closure-date-${nodeId}`} type="date"
+        <DateField id={`pickup-closure-date-${nodeId}`} type="date"
           min={localDay()} max={localDay(365)} className="mt-1" value={day}
-          disabled={busy} onChange={e=>setDay(e.target.value)}/></div>
+          disabled={busy} onValueChange={e=>setDay(e)}/></div>
       <div><Label htmlFor={`pickup-closure-reason-${nodeId}`}>Reason (3–160 characters)</Label>
         <Input id={`pickup-closure-reason-${nodeId}`} className="mt-1"
           maxLength={160} placeholder="e.g. Public holiday" value={reason}

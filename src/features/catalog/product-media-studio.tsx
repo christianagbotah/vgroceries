@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { apiOps, ApiError } from "@/services/client";
@@ -358,10 +359,10 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                         Choose a genuine uploaded packshot. AI will edit/stage that reference instead of inventing a label, logo or package.
                       </p>
                       <Label htmlFor={`media-reference-${productId}`} className="mt-3 block">Reference packshot</Label>
-                      <select
+                      <SearchableDropdown
                         id={`media-reference-${productId}`}
                         value={referenceMediaId}
-                        onChange={(event) => setReferenceMediaId(event.target.value)}
+                        onValueChange={(event) => setReferenceMediaId(event)}
                         className="mt-1 h-10 w-full rounded-md border bg-background px-3 text-sm"
                         disabled={!canContribute || busyKey !== null}
                       >
@@ -369,7 +370,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                         {referenceOptions.map((item) => (
                           <option key={item.id} value={item.id}>{item.altText || item.originalFilename || item.id}</option>
                         ))}
-                      </select>
+                      </SearchableDropdown>
                     </div>
                   ) : null}
 

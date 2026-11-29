@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAppDialog } from "@/components/shared/app-dialog";
 
@@ -94,7 +95,7 @@ export function NodesPanel() {
         <div><Label htmlFor="node-kind">Node type</Label><Select value={form.kind} onValueChange={(v)=>setForm({...form,kind:v as LogisticsNodeKind,pickupFeeText:v==="pickup_point"?form.pickupFeeText:""})}><SelectTrigger id="node-kind" className="mt-1 h-10"><SelectValue /></SelectTrigger><SelectContent>{KINDS.map(k=><SelectItem key={k.value} value={k.value}>{k.label}</SelectItem>)}</SelectContent></Select></div>
         <Field label="Internal name" id="node-name"><Input id="node-name" value={form.name} onChange={(e)=>setForm({...form,name:e.target.value})} /></Field>
         <Field label="Customer-visible name" id="node-public-name"><Input id="node-public-name" value={form.publicName} onChange={(e)=>setForm({...form,publicName:e.target.value})} /></Field>
-        <div><Label htmlFor="node-parent">Parent / group node</Label><Select value={form.parentNodeId || "none"} onValueChange={(v)=>setForm({...form,parentNodeId:v==="none"?"":v})}><SelectTrigger id="node-parent" className="mt-1 h-10"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="none">No parent</SelectItem>{(data??[]).filter(n=>n.id!==editingId).map(n=><SelectItem key={n.id} value={n.id}>{n.name}</SelectItem>)}</SelectContent></Select></div>
+        <div><Label htmlFor="node-parent">Parent / group node</Label><SearchableDropdown value={form.parentNodeId || "none"} onValueChange={(v)=>setForm({...form,parentNodeId:v==="none"?"":v})} id="node-parent" className="mt-1 h-10"><SelectItem value="none">No parent</SelectItem>{(data??[]).filter(n=>n.id!==editingId).map(n=><SelectItem key={n.id} value={n.id}>{n.name}</SelectItem>)}</SearchableDropdown></div>
         <Field label="Inventory location reference" id="node-inventory"><Input id="node-inventory" value={form.inventoryLocationId} onChange={(e)=>setForm({...form,inventoryLocationId:e.target.value})} placeholder="Optional existing inventory location ID" /></Field>
         <Field label="Address" id="node-address"><Input id="node-address" value={form.addressLine} onChange={(e)=>setForm({...form,addressLine:e.target.value})} /></Field>
         <Field label="Locality" id="node-locality"><Input id="node-locality" value={form.locality} onChange={(e)=>setForm({...form,locality:e.target.value})} /></Field>

@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, RefreshCw, ShieldAlert } from "lucide-react";
@@ -178,7 +179,7 @@ export default function CodExceptionsPage() {
                           <div className="space-y-1">
                             <p className="font-medium text-foreground">Rider self-declared {formatMoney(item.riderDeclaration.amountMinor)}</p>
                             <time className="block text-xs" dateTime={item.riderDeclaration.declaredAt}>
-                              {new Date(item.riderDeclaration.declaredAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}
+                              {formatGhanaDateTime(item.riderDeclaration.declaredAt)}
                             </time>
                             {item.riderDeclaration.amountMinor !== item.orderFaceValueMinor && (
                               <p className="font-semibold text-destructive">Amount differs from order. Investigate.</p>
@@ -195,7 +196,7 @@ export default function CodExceptionsPage() {
                                 {item.supervisorCountReview.observations.map(count => (
                                   <p key={count.sequence} className="tabular-nums">
                                     Count {count.sequence}: {formatMoney(count.amountMinor)} ·{" "}
-                                    <time dateTime={count.recordedAt}>{new Date(count.recordedAt).toLocaleString("en-GH", { dateStyle: "medium", timeStyle: "short" })}</time>
+                                    <time dateTime={count.recordedAt}>{formatGhanaDateTime(count.recordedAt)}</time>
                                   </p>
                                 ))}
                                 <p>Physical counts do not verify receipt by Variety Groceries.</p>

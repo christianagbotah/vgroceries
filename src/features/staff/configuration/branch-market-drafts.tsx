@@ -1,4 +1,5 @@
 "use client";
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import {useEffect,useState} from "react";
 import {Button} from "@/components/ui/button";
 import {Input} from "@/components/ui/input";
@@ -57,8 +58,8 @@ export function BranchMarketDrafts(){
           <div className="space-y-1.5"><Label htmlFor="bm-currency">Local currency</Label><Input id="bm-currency" readOnly value={market.symbol+" ("+market.currency+")"}/></div>
           <div className="space-y-1.5"><Label htmlFor="bm-timezone">Timezone</Label><Input id="bm-timezone" readOnly value={market.timezone}/></div>
           <div className="space-y-1.5"><Label htmlFor="bm-phone">Local customer phone example</Label><Input id="bm-phone" readOnly value={market.phoneExample}/><p className="text-xs text-muted-foreground">Country code {market.callingCode} handled internally after market activation.</p></div>
-          <div className="space-y-1.5"><Label htmlFor="bm-primary">Preferred payment provider</Label><select id="bm-primary" className={selectClass} value={form.primaryProvider??""} onChange={e=>{const provider=(e.target.value||null) as BranchMarketDraftInput["primaryProvider"];setForm({...form,primaryProvider:provider,fallbackProvider:!provider||provider===form.fallbackProvider?null:form.fallbackProvider});}}><option value="">Not selected</option>{providers.map(providerOption)}</select></div>
-          <div className="space-y-1.5"><Label htmlFor="bm-fallback">Fallback provider</Label><select id="bm-fallback" className={selectClass} disabled={!form.primaryProvider||busy} value={form.fallbackProvider??""} onChange={e=>setForm({...form,fallbackProvider:(e.target.value||null) as BranchMarketDraftInput["fallbackProvider"]})}><option value="">None</option>{providers.filter(p=>p!==form.primaryProvider).map(providerOption)}</select></div>
+          <div className="space-y-1.5"><Label htmlFor="bm-primary">Preferred payment provider</Label><SearchableDropdown id="bm-primary" className={selectClass} value={form.primaryProvider??""} onValueChange={e=>{const provider=(e||null) as BranchMarketDraftInput["primaryProvider"];setForm({...form,primaryProvider:provider,fallbackProvider:!provider||provider===form.fallbackProvider?null:form.fallbackProvider});}}><option value="">Not selected</option>{providers.map(providerOption)}</SearchableDropdown></div>
+          <div className="space-y-1.5"><Label htmlFor="bm-fallback">Fallback provider</Label><SearchableDropdown id="bm-fallback" className={selectClass} disabled={!form.primaryProvider||busy} value={form.fallbackProvider??""} onValueChange={e=>setForm({...form,fallbackProvider:(e||null) as BranchMarketDraftInput["fallbackProvider"]})}><option value="">None</option>{providers.filter(p=>p!==form.primaryProvider).map(providerOption)}</SearchableDropdown></div>
         </fieldset>
         <p className="text-sm text-muted-foreground">Provider selection does not verify merchant credentials, settlement or authorize payments. Activation is not available in this phase.</p>
         <div className="flex flex-wrap gap-2"><Button type="submit" disabled={busy}>{busy?"Saving…":"Save branch draft"}</Button>{editing&&<Button variant="outline" type="button" onClick={reset} disabled={busy}>Cancel edit</Button>}</div>

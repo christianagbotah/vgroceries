@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import {useCallback,useEffect,useRef,useState} from "react";
 import Link from "next/link";
 import {ClipboardCheck} from "lucide-react";
@@ -108,7 +109,7 @@ export default function AdminCustomerReturnClaimsPage(){
     {isAdmin&&!loading&&list?.items.map(claim=><article key={claim.id} className="space-y-2 rounded-xl border bg-card p-4">
       <div className="flex flex-wrap justify-between gap-2">
         <div><h2 className="font-semibold">{claim.reference}</h2>
-          <p className="text-xs text-muted-foreground">{claim.orderReference} · {new Date(claim.createdAt).toLocaleString("en-GH")}</p>
+          <p className="text-xs text-muted-foreground">{claim.orderReference} · {formatGhanaDateTime(claim.createdAt)}</p>
         </div>
         <span className="self-start rounded-md border px-2 py-1 text-xs font-medium">{claim.status}</span>
       </div>

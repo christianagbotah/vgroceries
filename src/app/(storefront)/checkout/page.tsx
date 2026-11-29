@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -16,7 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Select, SelectItem } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { PAYMENT_METHOD_LABELS } from "@/types/domain";
 import { AlertCircle, ArrowLeft, ArrowRight, Loader2, Lock, MapPin, Store, Truck } from "lucide-react";
@@ -517,18 +518,13 @@ export default function CheckoutPage() {
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div>
                     <Label htmlFor="co-zone">Delivery zone</Label>
-                    <Select value={zoneId} onValueChange={setZoneId}>
-                      <SelectTrigger id="co-zone" className="h-11 w-full">
-                        <SelectValue placeholder="Choose a zone" />
-                      </SelectTrigger>
-                      <SelectContent>
+                    <SearchableDropdown value={zoneId} onValueChange={setZoneId} id="co-zone" className="h-11 w-full" placeholder="Choose a zone">
                         {zones.map((z) => (
                           <SelectItem key={z.id} value={z.id}>
                             {z.name} — Zone delivery {formatMoney(z.feeMinor)}
                           </SelectItem>
                         ))}
-                      </SelectContent>
-                    </Select>
+                      </SearchableDropdown>
                     {field("zoneId")}
                     {zone ? (
                       <p className="mt-1.5 text-xs text-muted-foreground">
@@ -538,18 +534,13 @@ export default function CheckoutPage() {
                   </div>
                   <div>
                     <Label htmlFor="co-slot">{destinationKind === "pickup_point" ? "Transport window" : "Delivery slot"}</Label>
-                    <Select value={slotId} onValueChange={setSlotId} disabled={!slots.length}>
-                      <SelectTrigger id="co-slot" className="h-11 w-full">
-                        <SelectValue placeholder={slots.length ? "Choose a slot" : "No slots available"} />
-                      </SelectTrigger>
-                      <SelectContent>
+                    <SearchableDropdown value={slotId} onValueChange={setSlotId} disabled={!slots.length} id="co-slot" className="h-11 w-full" placeholder={slots.length ? "Choose a slot" : "No slots available"}>
                         {slots.map((s) => (
                           <SelectItem key={s.id} value={s.id}>
                             {s.window} · {s.date} ({s.capacity - s.booked} left)
                           </SelectItem>
                         ))}
-                      </SelectContent>
-                    </Select>
+                      </SearchableDropdown>
                     {field("slotId")}
                   </div>
                 </div>
@@ -575,18 +566,13 @@ export default function CheckoutPage() {
                     {destinationKind === "pickup_point" ? (
                       <div className="space-y-2">
                         <Label htmlFor="co-pickup">Pickup centre</Label>
-                        <Select value={finalPickupNodeId} onValueChange={setFinalPickupNodeId}>
-                          <SelectTrigger id="co-pickup" className="h-11 w-full">
-                            <SelectValue placeholder="Choose a configured centre" />
-                          </SelectTrigger>
-                          <SelectContent>
+                        <SearchableDropdown value={finalPickupNodeId} onValueChange={setFinalPickupNodeId} id="co-pickup" className="h-11 w-full" placeholder="Choose a configured centre">
                             {pickupPoints.map((point) => (
                               <SelectItem key={point.id} value={point.id}>
                                 {point.name}{point.locality ? ` · ${point.locality}` : ""}
                               </SelectItem>
                             ))}
-                          </SelectContent>
-                        </Select>
+                          </SearchableDropdown>
                         {field("finalPickupNodeId")}
                         {selectedPickupPoint ? (
                           <div className="rounded-lg bg-muted/60 p-3 text-sm text-muted-foreground">
@@ -610,19 +596,14 @@ export default function CheckoutPage() {
                 <div className="space-y-4 rounded-lg border p-3 sm:p-4">
                   <div>
                     <Label htmlFor="co-address">Delivery address</Label>
-                    <Select value={addressId} onValueChange={setAddressId}>
-                      <SelectTrigger id="co-address" className="h-11 w-full">
-                        <SelectValue placeholder="Choose an address" />
-                      </SelectTrigger>
-                      <SelectContent>
+                    <SearchableDropdown value={addressId} onValueChange={setAddressId} id="co-address" className="h-11 w-full" placeholder="Choose an address">
                         {(account?.addresses ?? []).map((a) => (
                           <SelectItem key={a.id} value={a.id}>
                             {a.label} — {a.street}, {a.locality}
                           </SelectItem>
                         ))}
                         <SelectItem value="new">New address…</SelectItem>
-                      </SelectContent>
-                    </Select>
+                      </SearchableDropdown>
                   </div>
 
                   {addressId === "new" ? (

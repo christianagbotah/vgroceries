@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useState } from "react";
 import { apiOps, ApiError } from "@/services/client";
 import { useApiData } from "@/features/staff/admin-data";
@@ -116,16 +117,13 @@ function DemoAdjustmentPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label htmlFor="adj-lot">Lot</Label>
-              <Select value={lotId} onValueChange={(v) => { setLotId(v); const l = (lots ?? []).find((x) => x.id === v); if (l) setVariantId(l.variantId); }}>
-                <SelectTrigger id="adj-lot" className="h-11 w-full"><SelectValue placeholder="Choose the affected lot" /></SelectTrigger>
-                <SelectContent>
+              <SearchableDropdown value={lotId} onValueChange={(v) => { setLotId(v); const l = (lots ?? []).find((x) => x.id === v); if (l) setVariantId(l.variantId); }} id="adj-lot" className="h-11 w-full" placeholder="Choose the affected lot">
                   {(lots ?? []).filter((l) => !l.expired).slice(0, 80).map((l: Lot) => (
                     <SelectItem key={l.id} value={l.id}>
                       <span className="font-mono text-xs">{l.lotNumber}</span> · {l.productName} {l.variantName} · qty {l.quantity}
                     </SelectItem>
                   ))}
-                </SelectContent>
-              </Select>
+                </SearchableDropdown>
             </div>
             <div>
               <Label htmlFor="adj-delta">Change (signed, e.g. -2 or +5)</Label>

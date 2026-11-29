@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -139,7 +140,7 @@ export default function VerifiedRiderCodPage(){
           <div><p className="font-semibold">{job.orderReference}</p>
             <p className="mt-1 text-sm text-muted-foreground">Exact server-owned COD total: <strong>{formatMoney(job.codDueMinor!)}</strong></p>
             {job.codCashDeclaration ? <p className="mt-1 text-xs font-medium text-amber-700 dark:text-amber-300">
-              Rider cash declared on {new Date(job.codCashDeclaration.declaredAt).toLocaleString("en-GH")} · supervisor unverified · not remitted
+              Rider cash declared on {formatGhanaDateTime(job.codCashDeclaration.declaredAt)} · supervisor unverified · not remitted
             </p> : <p className="mt-1 text-xs text-muted-foreground">Completed delivery · cash declaration not yet recorded</p>}
           </div>
           <Button type="button" variant="outline" className="min-h-11 gap-2" disabled={busy || Boolean(job.codCashDeclaration) || completed.includes(job.jobId)} onClick={()=>choose(job)}>

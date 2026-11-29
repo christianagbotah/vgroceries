@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -12,10 +13,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { VerifiedPosCustomerPicker } from "@/features/staff/verified-pos-customer-picker";
 import { posCustomerLookupUatEnabled } from "@/features/staff/verified-pos-customer-lookup";
 
-const when = (value: string) => new Date(value).toLocaleString("en-GB", {
-  timeZone: "Africa/Accra", day: "2-digit", month: "2-digit", year: "numeric",
-  hour: "2-digit", minute: "2-digit", hour12: true,
-});
+const when = (value: string) => formatGhanaDateTime(value);
 
 export default function CashierWorkspacePage() {
   const router = useRouter();
