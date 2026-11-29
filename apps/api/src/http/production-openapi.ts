@@ -7790,6 +7790,53 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                     ],
                     "additionalProperties": false
                   }
+                },
+                "matchedInvoiceMinor": {
+                  "type": "integer"
+                },
+                "canRecordInvoice": {
+                  "type": "boolean"
+                },
+                "invoiceEvidence": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string"
+                    },
+                    "reference": {
+                      "type": "string"
+                    },
+                    "issuedOn": {
+                      "type": "string",
+                      "format": "date"
+                    },
+                    "dueOn": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true
+                    },
+                    "amountMinor": {
+                      "type": "integer"
+                    },
+                    "note": {
+                      "type": "string"
+                    },
+                    "recordedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "reference",
+                    "issuedOn",
+                    "dueOn",
+                    "amountMinor",
+                    "note",
+                    "recordedAt"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
                 }
               },
               "required": [
@@ -7803,7 +7850,10 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "orderVersion",
                 "receivedAt",
                 "note",
-                "lines"
+                "lines",
+                "matchedInvoiceMinor",
+                "canRecordInvoice",
+                "invoiceEvidence"
               ],
               "additionalProperties": false
             }
@@ -11031,6 +11081,250 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/SupplierCreditNoteInput"
+            }
+          }
+        }
+      }
+    }
+  }
+});
+  Object.assign(doc.components!.schemas!, {
+  "SupplierInvoiceEvidenceInput": {
+    "type": "object",
+    "properties": {
+      "reference": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 120,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._/-]*$"
+      },
+      "issuedOn": {
+        "type": "string",
+        "format": "date"
+      },
+      "dueOn": {
+        "type": "string",
+        "format": "date"
+      },
+      "amountMinor": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483647
+      },
+      "note": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 500
+      },
+      "confirmedSupplierInvoice": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      }
+    },
+    "required": [
+      "reference",
+      "issuedOn",
+      "amountMinor",
+      "note",
+      "confirmedSupplierInvoice"
+    ],
+    "additionalProperties": false
+  },
+  "SupplierInvoiceEvidenceOutcomeEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "recorded"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "version",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/purchases/receipts/{id}/invoice": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Admin-only single matched receipt supplier invoice evidence, exact approved cost, unique supplier reference. No payable or journal posting.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierInvoiceEvidenceOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupplierInvoiceEvidenceInput"
             }
           }
         }
