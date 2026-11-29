@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDate} from "@/lib/ghana-date";
 import {DateField} from "@/components/ui/date-field";
 import { useEffect, useRef, useState } from "react";
 import { CalendarOff, RotateCcw } from "lucide-react";
@@ -89,8 +90,7 @@ export function PickupCentreClosureCalendar({nodeId}:{nodeId:string}) {
         {visible.map(item=><div key={item.date}
           className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-3">
           <div className="min-w-0">
-            <p className="text-sm font-medium">{new Intl.DateTimeFormat("en-GH",{dateStyle:"medium",timeZone:"Africa/Accra"})
-              .format(new Date(item.date+"T12:00:00Z"))} · {item.closed?"Closed":"Reopened"}</p>
+            <p className="text-sm font-medium">{formatGhanaDate(item.date)} · {item.closed?"Closed":"Reopened"}</p>
             {item.reason?<p className="break-words text-xs text-muted-foreground">{item.reason}</p>:null}
           </div>
           {item.closed&&item.date>=localDay()?

@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDate} from "@/lib/ghana-date";
 import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -537,7 +538,7 @@ export default function CheckoutPage() {
                     <SearchableDropdown value={slotId} onValueChange={setSlotId} disabled={!slots.length} id="co-slot" className="h-11 w-full" placeholder={slots.length ? "Choose a slot" : "No slots available"}>
                         {slots.map((s) => (
                           <SelectItem key={s.id} value={s.id}>
-                            {s.window} · {s.date} ({s.capacity - s.booked} left)
+                            {s.window} · {formatGhanaDate(s.date)} ({s.capacity - s.booked} left)
                           </SelectItem>
                         ))}
                       </SearchableDropdown>
@@ -784,7 +785,7 @@ export default function CheckoutPage() {
             {zone && fulfilment === "delivery" ? (
               <div className="flex justify-between">
                 <span className="text-muted-foreground">{destinationKind === "pickup_point" ? "Transport window" : "Delivery slot"}</span>
-                <span className="text-muted-foreground">{slot ? `${slot.window} · ${slot.date}` : "—"}</span>
+                <span className="text-muted-foreground">{slot ? `${slot.window} · ${formatGhanaDate(slot.date)}` : "—"}</span>
               </div>
             ) : null}
           </div>

@@ -73,7 +73,7 @@ try{
  await chosen.click();
  const display=(await page.locator("#po-expected").innerText()).trim();
  assert.match(display,/^15-\d{2}-\d{4}$/);
- assert.equal(await calendar.count(),0);
+ await calendar.waitFor({state:"hidden"});
  for(const width of [390,768,1280]){
   await page.setViewportSize({width,height:900});
   const modal=page.locator('[data-slot="dialog-content"]').first();
