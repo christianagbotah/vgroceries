@@ -298,6 +298,7 @@ model StockAdjustment {
   beforeQuantity Decimal @db.Decimal(15, 3)
   afterQuantity Decimal? @db.Decimal(15, 3)
   movementReceiptId String?
+  physicalCountCorrection PhysicalStocktakeCorrection?
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   decidedAt DateTime? @db.Timestamptz(3)
   @@index([locationId, status, createdAt])
@@ -2086,6 +2087,16 @@ model PhysicalStocktakeLine {
   expectedQty Decimal @db.Decimal(15,3)
   countedQty Decimal? @db.Decimal(15,3)
   snapshotHash String
+  correction PhysicalStocktakeCorrection?
   @@unique([stocktakeId,lotId])
   @@index([lotId])
+}
+
+model PhysicalStocktakeCorrection {
+  id String @id @default(uuid())
+  stocktakeLineId String @unique
+  stocktakeLine PhysicalStocktakeLine @relation(fields:[stocktakeLineId],references:[id],onDelete:Restrict)
+  adjustmentId String @unique
+  adjustment StockAdjustment @relation(fields:[adjustmentId],references:[id],onDelete:Restrict)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
 }

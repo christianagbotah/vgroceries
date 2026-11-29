@@ -126,8 +126,12 @@ export interface PhysicalCountOptions{locationId:string;locationName:string;q:st
 export interface PhysicalStocktakeRow{
  id:string;reference:string;locationId:string;locationName:string;status:PhysicalStocktakeStatus;version:number;createdAt:string;note:string;
  submittedAt:string|null;submissionNote:string|null;reviewedAt:string|null;reviewNote:string|null;
- lines:(Omit<PhysicalCountLot,"quantity">&{expectedQty:string;countedQty:string|null;variance:string|null})[];
- canSubmit:boolean;canReview:boolean;canCancel:boolean;
+ lines:(Omit<PhysicalCountLot,"quantity">&{expectedQty:string;countedQty:string|null;variance:string|null;correction:{adjustmentId:string;status:"pending_approval"|"approved"|"rejected"}|null;canRequestCorrection:boolean})[];
+ canSubmit:boolean;canReview:boolean;canCancel:boolean;correctionsEnabled:boolean;
 }
 export interface PhysicalStocktakePage{locationId:string;locationName:string;q:string;status:"all"|PhysicalStocktakeStatus;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:PhysicalStocktakeRow[]}
 export interface PhysicalStocktakeOutcome{id:string;reference:string;version:number;status:PhysicalStocktakeStatus}
+
+export const physicalStocktakeCorrectionSchema=z.strictObject({version:z.number().int().positive().max(2147483646),lotId:lotIdSchema,note:z.string().trim().min(8).max(500)});
+export type PhysicalStocktakeCorrectionInput=z.infer<typeof physicalStocktakeCorrectionSchema>;
+export interface PhysicalStocktakeCorrectionOutcome extends PhysicalStocktakeOutcome{adjustmentId:string}

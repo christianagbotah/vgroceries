@@ -17,6 +17,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.inventory.physicalCounts.list":{method:"GET",path:"/inventory/verified-stocktakes"},
   "admin.inventory.physicalCounts.lots":{method:"GET",path:"/inventory/verified-stocktakes/lots"},
   "admin.inventory.physicalCounts.open":{method:"POST",path:"/inventory/verified-stocktakes",replayTransport:"headerOnly"},
+  "admin.inventory.physicalCounts.correction":{method:"POST",path:"/inventory/verified-stocktakes/{id}/corrections",replayTransport:"headerOnly"},
   "admin.inventory.physicalCounts.action":{method:"POST",path:"/inventory/verified-stocktakes/{id}/actions",replayTransport:"headerOnly"},
   "admin.procurement.purchases.receipts":{method:"GET",path:"/admin/purchases/receipts"},
   "admin.procurement.purchases.list":{method:"GET",path:"/admin/purchases"},

@@ -8258,6 +8258,32 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       "variance": {
                         "type": "string",
                         "nullable": true
+                      },
+                      "correction": {
+                        "type": "object",
+                        "properties": {
+                          "adjustmentId": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending_approval",
+                              "approved",
+                              "rejected"
+                            ]
+                          }
+                        },
+                        "required": [
+                          "adjustmentId",
+                          "status"
+                        ],
+                        "additionalProperties": false,
+                        "nullable": true
+                      },
+                      "canRequestCorrection": {
+                        "type": "boolean"
                       }
                     },
                     "required": [
@@ -8272,7 +8298,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       "expiryDate",
                       "expectedQty",
                       "countedQty",
-                      "variance"
+                      "variance",
+                      "correction",
+                      "canRequestCorrection"
                     ],
                     "additionalProperties": false
                   }
@@ -8284,6 +8312,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                   "type": "boolean"
                 },
                 "canCancel": {
+                  "type": "boolean"
+                },
+                "correctionsEnabled": {
                   "type": "boolean"
                 }
               },
@@ -8303,7 +8334,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "lines",
                 "canSubmit",
                 "canReview",
-                "canCancel"
+                "canCancel",
+                "correctionsEnabled"
               ],
               "additionalProperties": false
             }
@@ -8992,6 +9024,228 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/PhysicalStocktakeAction"
+            }
+          }
+        }
+      }
+    }
+  }
+});
+  Object.assign(doc.components!.schemas!, {
+  "PhysicalStocktakeCorrectionInput": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483646
+      },
+      "lotId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "note": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 500
+      }
+    },
+    "required": [
+      "version",
+      "lotId",
+      "note"
+    ],
+    "additionalProperties": false
+  },
+  "PhysicalStocktakeCorrectionOutcomeEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "reviewed"
+            ]
+          },
+          "adjustmentId": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "version",
+          "status",
+          "adjustmentId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/inventory/verified-stocktakes/{id}/corrections": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Feature-gated correction request derived from an independently reviewed physical count and unchanged lot baseline. Creates pending adjustment only. Separate independent approval, reservation coverage and exact baseline checks required to modify stock.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PhysicalStocktakeCorrectionOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Overlapping count, stale version/baseline, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Stock correction commands disabled."
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PhysicalStocktakeCorrectionInput"
             }
           }
         }
