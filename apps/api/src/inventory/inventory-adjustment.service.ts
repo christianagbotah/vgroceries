@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { tokenHash } from "../identity/crypto";
+import {stocktakeLotInclude,stocktakeFingerprint} from "./physical-stocktake-baseline";
 import { type RequestAdjustment, type DecideAdjustment, stockAdjustmentLotOptionsSchema } from "@variety/contracts";
 import type { AuthRequest } from "../identity/identity.service";
 import { ApiProblem } from "../http/errors";
@@ -268,6 +269,18 @@ export class InventoryAdjustmentService {
         reject("This product now requires whole-unit corrections.");
       if (!lot.quantity.eq(adjustment.beforeQuantity))
         reject("Physical quantity changed after the request. Reject it and submit a correction based on current stock.");
+      // Count-linked requests are immutable evidence. Reject even a net-zero
+      // intervening movement or changed lot metadata, not just changed balance.
+      const link=await tx.physicalStocktakeCorrection.findUnique({where:{adjustmentId:adjustment.id},include:{stocktakeLine:{include:{stocktake:true}}}});
+      if(link){
+        const line=link.stocktakeLine;
+        const evidence=await tx.stockLot.findUnique({where:{id:lot.id},include:stocktakeLotInclude});
+        if(!evidence||line.stocktake.status!=="reviewed"||line.stocktake.locationId!==adjustment.locationId||
+          line.lotId!==lot.id||line.stocktake.openedBy!==adjustment.requestedBy||line.countedQty===null||
+          !line.expectedQty.eq(adjustment.beforeQuantity)||!line.countedQty.minus(line.expectedQty).eq(adjustment.delta)||
+          stocktakeFingerprint(evidence)!==line.snapshotHash)
+          reject("Reviewed count evidence is stale or inconsistent. Reject and recount before applying a correction.");
+      }
       const newQuantity = lot.quantity.plus(adjustment.delta);
       if (newQuantity.lt(0) || newQuantity.gt(limit))
         reject("Physical stock would be negative or exceed the supported quantity.");

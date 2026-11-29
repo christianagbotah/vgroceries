@@ -1,15 +1,25 @@
-import { Body, Controller, Post, Req, UseGuards } from "@nestjs/common";
-import { createProductDraftRequestSchema } from "@variety/contracts";
+import { Body, Controller, Post, Req, UseGuards, Param, Headers } from "@nestjs/common";
+import { createProductDraftRequestSchema, catalogueProductSetupSchema } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
 import { AccessGuard, Permission } from "../identity/access.guard";
 import type { AuthRequest } from "../identity/identity.service";
 import { CatalogAdminService } from "./catalog-admin.service";
 import { z } from "zod";
+import {ApiExcludeEndpoint} from "@nestjs/swagger";
 
 @Controller("admin/catalog/products")
 @UseGuards(AccessGuard)
 export class CatalogAdminController {
   constructor(private readonly catalogAdmin: CatalogAdminService) {}
+
+  @Post(":id/setup")
+  @ApiExcludeEndpoint()
+  async setup(@Req() req:AuthRequest,@Param("id") id:string,@Body() body:unknown,@Headers("idempotency-key") key?:string){
+    if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
+    const parsed=catalogueProductSetupSchema.safeParse(body);
+    if(!parsed.success||!id||id.length>128||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Valid catalogue setup details and Idempotency-Key required.");
+    return {ok:true,data:await this.catalogAdmin.setupProduct(req,id,parsed.data,key)};
+  }
 
   @Post()
   @Permission("catalog.product.create")

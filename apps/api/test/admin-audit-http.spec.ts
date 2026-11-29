@@ -12,7 +12,7 @@ async function request(path:string,headers:Record<string,string>={}){
 }
 before(async()=>{
  assert.equal(new URL(process.env.DATABASE_URL!).pathname,"/variety_foundation_test");
- app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true"}));
+ app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true",STOCK_ADJUSTMENTS_ENABLED:"true"}));
  await app.listen(0,"127.0.0.1");base=await app.getUrl();db=app.get(Database);
  const passwordHash=await hashPassword(password);
  for(const [id,role] of [["audit-test-admin","admin"],["audit-test-customer","customer"]] as const)
@@ -237,6 +237,48 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal((await save(secondAct,{version:1,action:"cancel",note:"Recount needed"},"stocktake-cancel-two",maker)).status,201);
  assert.deepEqual(await snapshot(),after);
  assert.equal((await db.auditEvent.findMany({where:{entityId:countId}})).length,3);
+ // Held lots cannot be converted into sellable-stock adjustments.
+ assert.equal((await save(stocktakes+"/"+countId+"/corrections",{version:3,lotId:lot.id,note:"Unsafe count correction"},"held-correction",maker)).status,409);
+ const piece=await db.stockLot.findFirstOrThrow({where:{lotNumber:"TEST-LOT-C"}});
+ const weightLot=await db.stockLot.findFirstOrThrow({where:{lotNumber:"TEST-LOT-B"}});
+ async function reviewedCount(lotId:string,quantity:string,suffix:string){
+  const opened=await save(stocktakes,{lotIds:[lotId],note:"Verified synthetic lot count"},"correction-open-"+suffix,maker);assert.equal(opened.status,201,JSON.stringify(opened.body));
+  const path=stocktakes+"/"+opened.body.data.id;
+  assert.equal((await save(path+"/actions",{version:1,action:"submit",note:"Physical count witnessed",confirmedCount:true,counts:[{lotId,quantity}]},"correction-submit-"+suffix,maker)).status,201);
+  assert.equal((await save(path+"/actions",{version:2,action:"review",note:"Independent review complete"},"correction-review-"+suffix,admin)).status,201);
+  return {path,id:opened.body.data.id,reference:opened.body.data.reference};
+ }
+ const reviewed=await reviewedCount(piece.id,"1","piece");
+ const correctionInput={version:3,lotId:piece.id,note:"Reviewed count shows one missing unit"};
+ assert.equal((await save(reviewed.path+"/corrections",correctionInput,"correction-not-maker",other)).status,403);
+ const proposal=await save(reviewed.path+"/corrections",correctionInput,"correction-proposal-piece",maker);assert.equal(proposal.status,201,JSON.stringify(proposal.body));
+ const adjustmentId=proposal.body.data.adjustmentId;
+ assert.equal(proposal.body.data.version,4);
+ assert.deepEqual((await save(reviewed.path+"/corrections",correctionInput,"correction-proposal-piece",maker)).body.data,proposal.body.data);
+ assert.equal((await save(reviewed.path+"/corrections",{...correctionInput,version:4},"correction-duplicate-piece",maker)).status,409);
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:piece.id}})).quantity.toString(),"2");
+ const pending=await db.stockAdjustment.findUniqueOrThrow({where:{id:adjustmentId}});
+ assert.equal(pending.status,"pending_approval");assert.equal(pending.delta.toString(),"-1");
+ const view=await request(stocktakes+"?q="+encodeURIComponent(reviewed.reference),maker);
+ assert.equal(view.body.data.rows[0].lines[0].correction.adjustmentId,adjustmentId);
+ assert.equal(view.body.data.rows[0].lines[0].canRequestCorrection,false);
+ const decide="/inventory/adjustments/decide",decision={adjustmentId,decision:"approve"};
+ assert.equal((await save(decide,decision,"correction-self-approve",maker)).status,403);
+ const hold=await db.reservation.create({data:{positionId:piece.positionId,lotId:piece.id,claimType:"order",claimId:"synthetic-count-claim",claimLineId:"synthetic-count-line",quantity:"2",expiresAt:new Date(Date.now()+600000)}});
+ assert.equal((await save(decide,decision,"correction-reserved-approve",admin)).status,409);
+ await db.reservation.update({where:{id:hold.id},data:{expiresAt:new Date(Date.now()-1000)}});
+ const applied=await save(decide,decision,"correction-approved-piece",admin);assert.equal(applied.status,201,JSON.stringify(applied.body));
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:piece.id}})).quantity.toString(),"1");
+ const stale=await reviewedCount(weightLot.id,"0.6","weight");
+ const staleProposal=await save(stale.path+"/corrections",{version:3,lotId:weightLot.id,note:"Reviewed physical weight discrepancy"},"correction-proposal-weight",maker);assert.equal(staleProposal.status,201,JSON.stringify(staleProposal.body));
+ // Even a net-zero intervening movement invalidates the reviewed evidence.
+ assert.ok(weightLot.receiptId);
+ await db.stockMovement.createMany({data:[{lotId:weightLot.id,receiptId:weightLot.receiptId,delta:"0.1",resultingQty:"0.6",actorId:"audit-test-admin",reason:"adjustment"},{lotId:weightLot.id,receiptId:weightLot.receiptId,delta:"-0.1",resultingQty:"0.5",actorId:"audit-test-admin",reason:"adjustment"}]});
+ const staleId=staleProposal.body.data.adjustmentId;
+ assert.equal((await save(decide,{adjustmentId:staleId,decision:"approve"},"correction-stale-approve",admin)).status,409);
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:weightLot.id}})).quantity.toString(),"0.5");
+ assert.equal((await save(decide,{adjustmentId:staleId,decision:"reject"},"correction-stale-reject",admin)).status,201);
+ assert.equal(await db.physicalStocktakeCorrection.count(),2);
 
 
 });

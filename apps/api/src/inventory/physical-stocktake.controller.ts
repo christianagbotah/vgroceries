@@ -1,7 +1,7 @@
 import {Body,Controller,Get,Headers,Param,Post,Query,Req,UseGuards} from "@nestjs/common";
 import {ApiExcludeController} from "@nestjs/swagger";
 import {z} from "zod";
-import {physicalStocktakeOpenSchema,physicalStocktakeActionSchema,physicalStocktakeStatuses} from "@variety/contracts";
+import {physicalStocktakeOpenSchema,physicalStocktakeActionSchema,physicalStocktakeStatuses,physicalStocktakeCorrectionSchema} from "@variety/contracts";
 import {AccessGuard,Permission} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
@@ -19,5 +19,6 @@ export class PhysicalStocktakeController{
  @Get() async list(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.list(req,parse(filters,raw))};}
  @Get("lots") async lots(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.options(req,parse(options,raw).q)};}
  @Post() async open(@Req()req:AuthRequest,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.open(req,parse(physicalStocktakeOpenSchema,raw),keyOf(key))};}
+ @Post(":id/corrections") async correction(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.requestCorrection(req,parse(z.string().uuid(),id),parse(physicalStocktakeCorrectionSchema,raw),keyOf(key))};}
  @Post(":id/actions") async action(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.action(req,parse(z.string().uuid(),id),parse(physicalStocktakeActionSchema,raw),keyOf(key))};}
 }
