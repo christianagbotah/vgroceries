@@ -2122,6 +2122,7 @@ model ProcurementSupplierReturn {
   decidedAt DateTime? @db.Timestamptz(3)
   decisionNote String?
   handover ProcurementSupplierHandover?
+  creditNotes ProcurementSupplierCreditNote[]
   @@index([receiptLineId,status,createdAt])
   @@index([status,createdAt,id])
 }
@@ -2140,4 +2141,20 @@ model ProcurementSupplierHandover {
   beforeQuantity Decimal @db.Decimal(15,3)
   afterQuantity Decimal @db.Decimal(15,3)
   @@index([recordedAt])
+}
+
+model ProcurementSupplierCreditNote {
+  id String @id @default(uuid())
+  returnId String
+  supplierReturn ProcurementSupplierReturn @relation(fields:[returnId],references:[id],onDelete:Restrict)
+  supplierId String
+  reference String
+  normalizedReference String
+  issuedOn DateTime @db.Date
+  amountMinor Int
+  recordedBy String
+  recordedAt DateTime @default(now()) @db.Timestamptz(3)
+  note String
+  @@unique([supplierId,normalizedReference])
+  @@index([returnId,recordedAt])
 }
