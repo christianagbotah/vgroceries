@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
-import { apiOps, ApiError } from "@/services/client";
+import { api, apiOps, ApiError } from "@/services/client";
 import { ProductMediaStudio } from "@/features/catalog/product-media-studio";
 import { useStaff } from "@/features/staff/role-context";
 import { LoadingState, ErrorState } from "@/components/shared/states";
@@ -15,6 +15,8 @@ import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
 import { clearDemoStaffSession, isDemoStaffSessionActive } from "@/features/staff/staff-demo-session";
+import {catalogueProductSetupSchema,type CatalogueProductSetupOutcome} from "@/services/contracts";
+import {resolveClientAdapter} from "@/services/adapters/browser";
 import { parseMoneyToMinor } from "@/lib/money";
 import { formatDate } from "@/lib/format";
 import { Pencil, Eye, EyeOff, Package, Warehouse } from "lucide-react";
@@ -31,6 +33,30 @@ export default function AdminProductDetailPage() {
   const [priceInput, setPriceInput] = useState("");
   const [priceReason, setPriceReason] = useState("");
   const [busy, setBusy] = useState(false);
+  const [setup,setSetup]=useState<"variant"|"publish"|null>(null);
+  const [variant,setVariant]=useState({sku:"",name:"",unit:"piece",unitSize:"",price:"",barcode:""});
+  const [setupNote,setSetupNote]=useState(""),[confirmed,setConfirmed]=useState(false),[setupError,setSetupError]=useState("");
+  const setupLock=useRef(false),retry=useRef<{hash:string;key:string}|null>(null);
+  const live=resolveClientAdapter().kind==="http:api";
+  function beginSetup(kind:"variant"|"publish"){
+    setSetupError("");setSetupNote("");setConfirmed(false);retry.current=null;
+    setVariant({sku:"",name:"",unit:"piece",unitSize:"",price:"",barcode:""});setSetup(kind);
+  }
+  async function saveSetup(){
+    if(!detail||!setup||setupLock.current)return;
+    const input=setup==="variant"?{action:"add_variant",sku:variant.sku,name:variant.name,unit:variant.unit,unitSize:variant.unitSize,priceMinor:parseMoneyToMinor(variant.price),...(variant.barcode.trim()?{barcode:variant.barcode.trim()}:{}),note:setupNote}:{action:"publish",confirmedCatalogue:confirmed,note:setupNote};
+    const parsed=catalogueProductSetupSchema.safeParse(input);
+    if(!parsed.success){setSetupError("Check "+parsed.error.issues.map(i=>i.path.join(".")+": "+i.message).join("; "));return;}
+    const hash=JSON.stringify(parsed.data);
+    if(retry.current?.hash!==hash)retry.current={hash,key:crypto.randomUUID()};
+    setupLock.current=true;setBusy(true);setSetupError("");
+    try{
+      const r=await api<CatalogueProductSetupOutcome>("admin.catalog.setup",{query:{id:detail.id},body:parsed.data,idempotencyKey:retry.current.key});
+      if(r.productId!==detail.id||r.published!==(setup==="publish")||(setup==="variant"&&!r.variantId))throw new ApiError("BAD_RESPONSE","Catalogue setup outcome could not be verified.");
+      setSetup(null);retry.current=null;await load();toast({title:setup==="publish"?"Product published":"Product variant added",description:"No stock quantity was created. Only verified goods receiving adds physical inventory."});
+    }catch(e){setSetupError(e instanceof ApiError?e.message:"Could not verify catalogue setup. Retry the same details.");}
+    finally{setupLock.current=false;setBusy(false);}
+  }
   const [demoSession, setDemoSession] = useState(false);
   useEffect(() => { setDemoSession(isDemoStaffSessionActive()); }, []);
 
@@ -116,8 +142,8 @@ export default function AdminProductDetailPage() {
             View on storefront
           </Link>
           {can("catalog.edit") ? (
-            <Button variant="outline" className="h-10" onClick={togglePublication} disabled={busy}>
-              {detail.isPublished ? <><EyeOff className="size-4" aria-hidden /> Unpublish</> : <><Eye className="size-4" aria-hidden /> Publish</>}
+            <Button variant="outline" className="h-10" onClick={()=>live?beginSetup("publish"):void togglePublication()} disabled={busy||(live&&detail.isPublished)}>
+              {detail.isPublished ? <><EyeOff className="size-4" aria-hidden /> {live?"Published":"Unpublish"}</> : <><Eye className="size-4" aria-hidden /> Publish</>}
             </Button>
           ) : null}
         </div>
@@ -135,7 +161,8 @@ export default function AdminProductDetailPage() {
 
       {/* variants */}
       <section aria-labelledby="variants-heading" className="overflow-hidden rounded-xl border bg-card">
-        <h2 id="variants-heading" className="border-b p-4 font-semibold">Variants, pricing & availability</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4"><h2 id="variants-heading" className="font-semibold">Variants, pricing & availability</h2>{live&&!detail.isPublished&&can("catalog.edit")&&<Button size="sm" onClick={()=>beginSetup("variant")} disabled={busy}>Add variant</Button>}</div>
+        {live&&<p className="p-3 text-xs text-muted-foreground">Create genuine item variants before publication. Stock is recorded separately through receiving. Existing published products require controlled catalogue changes.</p>}
         <div className="table-scroll">
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left">
@@ -183,6 +210,10 @@ export default function AdminProductDetailPage() {
           </table>
         </div>
       </section>
+
+      <Dialog open={!!setup} onOpenChange={v=>{if(!v&&!setupLock.current)setSetup(null)}}><DialogContent className="sm:max-w-xl max-h-[90vh] overflow-y-auto"><DialogHeader><DialogTitle>{setup==="variant"?"Add product variant":"Publish product"}</DialogTitle><DialogDescription>{setup==="variant"?"Enter the genuine item identity, packaging and selling price. This does not add stock.":"Confirm that the product information, genuine featured image and variants are correct. Stock availability remains independently enforced."}</DialogDescription></DialogHeader>
+      <form className="space-y-3" onSubmit={e=>{e.preventDefault();void saveSetup()}}>{setup==="variant"?<div className="grid gap-3 sm:grid-cols-2">{(["sku","name","unitSize","price","barcode"] as const).map(k=><div key={k} className="space-y-1"><Label htmlFor={"setup-"+k}>{({sku:"SKU",name:"Variant name",unitSize:"Pack size",price:"Selling price (₵)",barcode:"Barcode (optional)"})[k]}</Label><Input id={"setup-"+k} value={variant[k]} required={k!=="barcode"} disabled={busy} maxLength={k==="barcode"?14:k==="price"?16:120} inputMode={k==="price"?"decimal":k==="barcode"?"numeric":"text"} onChange={e=>setVariant(v=>({...v,[k]:e.target.value}))}/></div>)}<div className="space-y-1"><Label htmlFor="setup-unit">Selling unit</Label><select id="setup-unit" className="h-9 w-full rounded-md border bg-background px-3 text-sm" value={variant.unit} disabled={busy} onChange={e=>setVariant(v=>({...v,unit:e.target.value}))}>{["piece","pack","bottle","box","bag","kg","litre"].map(u=><option key={u}>{u}</option>)}</select></div></div>:<label className="flex gap-2 items-start text-sm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I have verified the genuine catalogue details and approved image.</label>}
+      <div className="space-y-1"><Label htmlFor="setup-note">Reason / verification note</Label><Input id="setup-note" value={setupNote} minLength={8} maxLength={500} required disabled={busy} onChange={e=>setSetupNote(e.target.value)}/></div>{setupError&&<p role="alert" className="text-sm text-destructive">{setupError}</p>}<DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={()=>setSetup(null)}>Cancel</Button><Button type="submit" disabled={busy||setupNote.trim().length<8||(setup==="publish"&&!confirmed)}>{busy?"Saving…":setup==="variant"?"Save variant":"Publish product"}</Button></DialogFooter></form></DialogContent></Dialog>
 
       {/* lots */}
       <section aria-labelledby="lots-heading" className="overflow-hidden rounded-xl border bg-card">

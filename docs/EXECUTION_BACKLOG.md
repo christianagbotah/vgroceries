@@ -500,3 +500,10 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Physical stocktake #274 passed corrected exact candidate frontend and API tests, isolated rehearsal preserved 106 tables; merged 1865cd9109812ab3ccf5864624ebbb15529fffc8. RC32 combined gate pending.
 - [ ] Derive pending correction from immutable independently reviewed count; unique count-line/adjustment link, original maker only, unchanged physical baseline incl movement history, no unsafe lots, independent approval and reservation floor reused. Projection of linked adjustment status, UI gated with existing stock adjustment flag. Additive migration, tests and isolated rehearsal; do not enable stock-adjustment production flag or bypass authenticated operational acceptance.
 - [ ] Supplier returns, supplier credit and payable reconciliation, governed quarantine handling and whole-branch count planning remain pending.
+
+### Genuine product setup
+- [ ] Production unpublished product variant creation with normalized unique SKU, optional unique barcode, genuine product fields, base unit and integer cedi minor units; no stock creation. Admin-only idempotent commands with audit.
+- [ ] Publish only verified unpublished products with active genuine variants and an approved featured product image; availability still requires actual physical receipt. Controlled changes to existing published records and catalogue retirement remain separate.
+- [ ] Exact CI, isolated API tests and authenticated operating acceptance. No invented real item master or stock.
+
+- [x] RC33 interface release deployed and verified. RC34 catalogue integrity main tests passed; runtime package pending verification. Combine count correction and genuine product setup candidates before next release. Production stock adjustments remain disabled.
