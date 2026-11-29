@@ -2047,6 +2047,7 @@ model ProcurementMatchedReceiptLine {
   lotNumber String
   expiryDate DateTime? @db.Date
   quarantined Boolean
+  supplierReturns ProcurementSupplierReturn[]
   @@index([purchaseLineId])
 }
 
@@ -2099,4 +2100,26 @@ model PhysicalStocktakeCorrection {
   adjustmentId String @unique
   adjustment StockAdjustment @relation(fields:[adjustmentId],references:[id],onDelete:Restrict)
   createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model ProcurementSupplierReturn {
+  id String @id @default(uuid())
+  reference String @unique
+  receiptLineId String
+  receiptLine ProcurementMatchedReceiptLine @relation(fields:[receiptLineId],references:[id],onDelete:Restrict)
+  quantity Decimal @db.Decimal(12,3)
+  unitCostMinor Int
+  estimatedMinor Int
+  baselineHash String
+  status String @default("submitted")
+  version Int @default(1)
+  reason String
+  note String
+  requestedBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  decidedBy String?
+  decidedAt DateTime? @db.Timestamptz(3)
+  decisionNote String?
+  @@index([receiptLineId,status,createdAt])
+  @@index([status,createdAt,id])
 }
