@@ -135,3 +135,12 @@ export interface PhysicalStocktakeOutcome{id:string;reference:string;version:num
 export const physicalStocktakeCorrectionSchema=z.strictObject({version:z.number().int().positive().max(2147483646),lotId:lotIdSchema,note:z.string().trim().min(8).max(500)});
 export type PhysicalStocktakeCorrectionInput=z.infer<typeof physicalStocktakeCorrectionSchema>;
 export interface PhysicalStocktakeCorrectionOutcome extends PhysicalStocktakeOutcome{adjustmentId:string}
+
+export const supplierReturnReasons=["damaged","expired","quality","wrong_item","supplier_agreement","other"] as const;
+export const supplierReturnRequestSchema=z.strictObject({receiptLineId:z.string().uuid(),quantity:procurementPoLineSchema.shape.quantity,reason:z.enum(supplierReturnReasons),note:z.string().trim().min(8).max(500),confirmedPhysicalInspection:z.literal(true)});
+export const supplierReturnActionSchema=z.strictObject({version:z.number().int().positive().max(2147483646),action:z.enum(["approve","reject","cancel"]),note:z.string().trim().min(3).max(500)});
+export type SupplierReturnInput=z.infer<typeof supplierReturnRequestSchema>;
+export type SupplierReturnAction=z.infer<typeof supplierReturnActionSchema>;
+export type SupplierReturnStatus="submitted"|"approved"|"rejected"|"cancelled";
+export interface SupplierReturnRow{id:string;reference:string;receiptLineId:string;orderReference:string;supplierName:string;deliveryReference:string;sku:string;productName:string;variantName:string;unit:string;lotNumber:string;quantity:string;unitCostMinor:number;estimatedMinor:number;status:SupplierReturnStatus;version:number;reason:typeof supplierReturnReasons[number];note:string;createdAt:string;decidedAt:string|null;decisionNote:string|null;canDecide:boolean;canCancel:boolean;}
+export interface SupplierReturnPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:SupplierReturnRow[]}

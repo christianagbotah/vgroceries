@@ -1007,7 +1007,7 @@ test("foundation OpenAPI describes only implemented routes with cookie/native se
     "/api/v1/inventory/adjustments/create",
     "/api/v1/inventory/adjustments/decide",
     "/api/v1/cashier/pos/workspace",
-    "/api/v1/admin/dashboard", "/api/v1/admin/audit", "/api/v1/admin/reports", "/api/v1/inventory/expiry", "/api/v1/admin/suppliers", "/api/v1/admin/suppliers/{id}/update", "/api/v1/admin/purchases", "/api/v1/admin/purchases/options", "/api/v1/admin/purchases/{id}/update", "/api/v1/admin/purchases/{id}/actions", "/api/v1/inventory/receive-purchase", "/api/v1/admin/purchases/receipts", "/api/v1/inventory/verified-stocktakes", "/api/v1/inventory/verified-stocktakes/lots", "/api/v1/inventory/verified-stocktakes/{id}/actions", "/api/v1/admin/catalog/integrity/test-labelled", "/api/v1/admin/catalog/products/{id}/setup", "/api/v1/inventory/verified-stocktakes/{id}/corrections",
+    "/api/v1/admin/dashboard", "/api/v1/admin/audit", "/api/v1/admin/reports", "/api/v1/inventory/expiry", "/api/v1/admin/suppliers", "/api/v1/admin/suppliers/{id}/update", "/api/v1/admin/purchases", "/api/v1/admin/purchases/options", "/api/v1/admin/purchases/{id}/update", "/api/v1/admin/purchases/{id}/actions", "/api/v1/inventory/receive-purchase", "/api/v1/admin/purchases/receipts", "/api/v1/inventory/verified-stocktakes", "/api/v1/inventory/verified-stocktakes/lots", "/api/v1/inventory/verified-stocktakes/{id}/actions", "/api/v1/admin/catalog/integrity/test-labelled", "/api/v1/admin/catalog/products/{id}/setup", "/api/v1/admin/purchases/returns", "/api/v1/admin/purchases/returns/{id}/actions", "/api/v1/inventory/verified-stocktakes/{id}/corrections",
     "/api/v1/admin/orders",
     "/api/v1/admin/orders/{orderId}",
     "/api/v1/account/return-claims",

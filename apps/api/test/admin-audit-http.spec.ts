@@ -216,6 +216,24 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal((await request(history+"?q=TEST-LOT-A",maker)).body.data.rows.length,1);
  assert.equal((await request(history+"?orderId="+id+"&page=2",maker)).body.data.rows.length,0);
  assert.deepEqual(await snapshot(),after,"Reading immutable receipt history must not change stock");
+ const returns=route+"/returns",returnInput={receiptLineId:original.lines[0].id,quantity:"0.1",reason:"expired",note:"Synthetic physical inspection",confirmedPhysicalInspection:true};
+ assert.equal((await request(returns)).status,401);
+ assert.equal((await request(returns,customer)).status,403);
+ assert.equal((await save(returns,{...returnInput,quantity:"0.506"},"supplier-return-over",maker)).status,409);
+ assert.equal((await save(returns,{...returnInput,confirmedPhysicalInspection:false},"supplier-return-unconfirmed",maker)).status,400);
+ const proposalReturn=await save(returns,returnInput,"supplier-return-one",maker);assert.equal(proposalReturn.status,201,JSON.stringify(proposalReturn.body));
+ assert.deepEqual((await save(returns,returnInput,"supplier-return-one",maker)).body.data,proposalReturn.body.data);
+ assert.equal((await save(returns,returnInput,"supplier-return-duplicate",maker)).status,409);
+ const returnAction=returns+"/"+proposalReturn.body.data.id+"/actions";
+ assert.equal((await save(returnAction,{version:1,action:"approve",note:"Self review"},"supplier-return-self",maker)).status,403);
+ const heldForReturn=await db.reservation.create({data:{positionId:lot.positionId,lotId:lot.id,claimType:"order",claimId:"synthetic-return-claim",claimLineId:"synthetic-return-line",quantity:"0.505",expiresAt:new Date(Date.now()+600000)}});
+ assert.equal((await save(returnAction,{version:1,action:"approve",note:"Independent review"},"supplier-return-held",admin)).status,409);
+ await db.reservation.delete({where:{id:heldForReturn.id}});
+ assert.equal((await save(returnAction,{version:1,action:"approve",note:"Independent review"},"supplier-return-approved",admin)).status,201);
+ const returnRows=await request(returns+"?q="+encodeURIComponent(proposalReturn.body.data.reference),maker);
+ assert.equal(returnRows.body.data.rows[0].status,"approved");assert.equal(returnRows.body.data.rows[0].estimatedMinor,10);
+ assert.deepEqual(await snapshot(),after,"Supplier return request and approval must not change stock");
+
  const stocktakes="/inventory/verified-stocktakes", countInput={lotIds:[lot.id],note:"Synthetic physical count"};
  assert.equal((await request(stocktakes)).status,401);
  assert.equal((await request(stocktakes,customer)).status,403);
