@@ -491,6 +491,10 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 
 - Production form candidate initial browser run verified remote independent searches, line alignment, estimated total and full-field date selection. It failed on immediate DOM removal assertion during popover closing; use observable hidden-state wait rather than synchronous node count. Added remaining checkout delivery dates, expiry register/transfer dates, report labels, pickup closure dates and printed POS receipt timestamp formatting. ISO values remain unchanged for API and operational comparisons.
 
+### Catalogue integrity
+- [ ] Admin-only, bounded read-only SKU-prefix candidate review with physical lot and order/claim/receipt/purchase/transfer/hold dependency counts; search products by SKU and barcode; no automatic deletion, deactivation or publication changes. Naming patterns require human classification, and positive stock and active claims require reconciliation. Tests and exact CI before merge.
+- [ ] Controlled disposition: confirm actual item master and stock evidence, resolve active claims through normal workflows, define reversible sale eligibility change with concurrency checks, preserve transaction and inventory history, import verified item master and physically reconciled opening stock.
+
 ### Count-linked governed stock corrections
 - [x] RC31 deployed from 1eaaa43ca13ccdcf3926dbdb2c62bd661d4252f6, release run 46204222778, archive SHA256 a0780ac2dfb787bb23bd0fff270d6848ce0e71b103969da20cca5e962d89f57f; 69 migration parity, verified backup, live matched receipt and protected endpoint checks, RC30 rollback retained. Purchase receiving and receipt history operational.
 - [x] Physical stocktake #274 passed corrected exact candidate frontend and API tests, isolated rehearsal preserved 106 tables; merged 1865cd9109812ab3ccf5864624ebbb15529fffc8. RC32 combined gate pending.

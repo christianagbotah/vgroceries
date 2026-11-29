@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
-import type { AdminCategoryRow, AdminProductDetail, AdminProductRow } from "@variety/contracts";
+import type { AdminCategoryRow, AdminProductDetail, AdminProductRow, CatalogueIntegrityPage, CatalogueIntegrityRow } from "@variety/contracts";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
@@ -52,10 +52,35 @@ export class CatalogAdminService {
       : product.image || "/logo.svg";
   }
 
+  async integrityReview(q:string,page:number):Promise<CatalogueIntegrityPage>{
+    const pageSize=50;
+    return this.db.$transaction(async tx=>{
+      const filter=Prisma.sql`v.sku ~* '^(UAT|DEMO|TEST)([-_]|$)' ${q?Prisma.sql`AND (v.sku ILIKE ${"%"+q+"%"} OR p.name ILIKE ${"%"+q+"%"} OR v.name ILIKE ${"%"+q+"%"})`:Prisma.empty}`;
+      const [count]=await tx.$queryRaw<{total:number}[]>`SELECT count(*)::int AS total FROM "Variant" v JOIN "Product" p ON p.id=v."productId" WHERE ${filter}`;
+      const rows=await tx.$queryRaw<CatalogueIntegrityRow[]>`
+        WITH selected AS (
+          SELECT v.id AS "variantId",p.id AS "productId",v.sku,p.name AS "productName",v.name AS "variantName",v.active,p.published
+          FROM "Variant" v JOIN "Product" p ON p.id=v."productId" WHERE ${filter}
+          ORDER BY v.sku,v.id LIMIT ${pageSize} OFFSET ${(page-1)*pageSize}
+        )
+        SELECT s.*,
+          (SELECT count(*)::int FROM "StockPosition" sp JOIN "StockLot" l ON l."positionId"=sp.id WHERE sp."variantId"=s."variantId" AND l.quantity>0) AS "positiveLots",
+          (SELECT count(*)::int FROM "StockPosition" sp JOIN "Reservation" r ON r."positionId"=sp.id WHERE sp."variantId"=s."variantId" AND r.state='active') AS "activeClaims",
+          (SELECT count(*)::int FROM "StockPosition" sp JOIN "Reservation" r ON r."positionId"=sp.id WHERE sp."variantId"=s."variantId" AND r.state='active' AND r."expiresAt">now()) AS "unexpiredClaims",
+          (SELECT count(*)::int FROM "OrderLine" l WHERE l."variantId"=s."variantId") AS "orderLines",
+          (SELECT count(*)::int FROM "PosCashReceiptLine" l WHERE l."variantId"=s."variantId") AS "posReceiptLines",
+          (SELECT count(*)::int FROM "ProcurementPurchaseLine" l WHERE l."variantId"=s."variantId") AS "purchaseLines",
+          (SELECT count(*)::int FROM "InternalTransferRequestLine" l WHERE l."variantId"=s."variantId") AS "transferLines",
+          (SELECT count(*)::int FROM "PosStockHoldLine" l WHERE l."variantId"=s."variantId") AS "posHoldLines"
+        FROM selected s ORDER BY s.sku,s."variantId"`;
+      return {q,page,pageSize,total:count.total,hasNext:page<1000&&page*pageSize<count.total,limitReached:page===1000&&page*pageSize<count.total,rows};
+    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+  }
+
   async listProducts(search = ""): Promise<AdminProductRow[]> {
     const q = search.trim();
     const products = await this.db.product.findMany({
-      where: q ? { name: { contains: q, mode: "insensitive" } } : undefined,
+      where: q ? { OR:[{ name: { contains: q, mode: "insensitive" } },{variants:{some:{OR:[{sku:{contains:q,mode:"insensitive"}},{barcode:{contains:q,mode:"insensitive"}}]}}}] } : undefined,
       include: { category: true, variants: { orderBy: { id: "asc" } }, featuredMedia: true },
       orderBy: [{ name: "asc" }, { id: "asc" }],
     });
