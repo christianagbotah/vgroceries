@@ -1,7 +1,7 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome,SupplierDocumentReconciliationPage,SupplierDocumentReconciliationRow} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
@@ -81,6 +81,26 @@ export class AdminPurchasesService{
     invoiceEvidence:r.invoiceEvidence?{id:r.invoiceEvidence.id,reference:r.invoiceEvidence.reference,issuedOn:r.invoiceEvidence.issuedOn.toISOString().slice(0,10),dueOn:r.invoiceEvidence.dueOn?.toISOString().slice(0,10)??null,amountMinor:r.invoiceEvidence.amountMinor,note:r.invoiceEvidence.note,recordedAt:r.invoiceEvidence.recordedAt.toISOString()}:null,
     lines:r.lines.map(l=>({id:l.id,stockLotId:l.stockLotId,variantId:l.purchaseLine.variantId,sku:l.purchaseLine.sku,productName:l.purchaseLine.productName,variantName:l.purchaseLine.variantName,unit:l.purchaseLine.unit,quantity:l.quantity.toString(),unitCostMinor:l.unitCostMinor,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,quarantinedAtReceipt:l.quarantined,currentLot:{quantity:l.stockLot.quantity.toString(),activeReservedQuantity:(reservedByLot.get(l.stockLotId)??new Prisma.Decimal(0)).toString(),kind:l.stockLot.kind,quarantined:l.stockLot.quarantined,expiryDate:l.stockLot.expiryDate?.toISOString().slice(0,10)??null}}))
    };})};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+ async supplierDocuments(req:AuthRequest,q:string,page:number):Promise<SupplierDocumentReconciliationPage>{
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required for supplier financial documents.");
+  return this.db.$transaction(async tx=>{
+   const location=await this.scope(req,tx),pageSize=25,observedOn=new Date().toISOString().slice(0,10);
+   const where=Prisma.sql`p."locationId"=${location.id} ${q?Prisma.sql`AND (strpos(lower(i.reference),lower(${q}))>0 OR strpos(lower(p."supplierName"),lower(${q}))>0 OR strpos(lower(p."supplierCode"),lower(${q}))>0 OR strpos(lower(p.reference),lower(${q}))>0 OR strpos(lower(m."deliveryReference"),lower(${q}))>0)`:Prisma.empty}`;
+   const rows=await tx.$queryRaw<SupplierDocumentReconciliationRow[]>`
+     WITH selected AS (
+      SELECT i.id AS "invoiceId",m.id AS "receiptId",i.reference AS "invoiceReference",p."supplierName",p."supplierCode",p.reference AS "orderReference",m."deliveryReference",i."issuedOn"::text AS "issuedOn",i."dueOn"::text AS "dueOn",i."amountMinor" AS "invoiceMinor",(${observedOn}::date-i."issuedOn")::int AS "documentAgeDays",COALESCE(i."dueOn"<${observedOn}::date,false) AS "dueDatePassed"
+      FROM "ProcurementSupplierInvoice" i JOIN "ProcurementMatchedReceipt" m ON m.id=i."receiptId" JOIN "ProcurementPurchaseOrder" p ON p.id=m."orderId"
+      WHERE ${where} ORDER BY i."issuedOn" DESC,i.id LIMIT ${pageSize+1} OFFSET ${(page-1)*pageSize}
+     )
+     SELECT s.*,c."creditEvidenceMinor",c."creditDocumentCount" FROM selected s
+     CROSS JOIN LATERAL (
+       SELECT COALESCE(sum(n."amountMinor"),0)::text AS "creditEvidenceMinor",count(*)::int AS "creditDocumentCount"
+       FROM "ProcurementMatchedReceiptLine" l JOIN "ProcurementSupplierReturn" r ON r."receiptLineId"=l.id JOIN "ProcurementSupplierCreditNote" n ON n."returnId"=r.id
+       WHERE l."receiptId"=s."receiptId" AND r.status='handed_over'
+     ) c ORDER BY s."issuedOn" DESC,s."invoiceId"`;
+   return {locationId:location.id,locationName:location.name,q,page,pageSize,observedOn,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize)};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{
