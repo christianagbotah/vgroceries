@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
@@ -119,7 +120,7 @@ export function ContentPageEditor() {
         ))}
       </section>
 
-      <div className="rounded-xl border border-dashed bg-muted/30 p-4 text-xs leading-relaxed text-muted-foreground">Last draft update: {new Date(view.updatedAt).toLocaleString()} · Last published: {new Date(view.publishedAt).toLocaleString()}. This editor stores structured text only; arbitrary HTML is intentionally not accepted.</div>
+      <div className="rounded-xl border border-dashed bg-muted/30 p-4 text-xs leading-relaxed text-muted-foreground">Last draft update: {formatGhanaDateTime(view.updatedAt)} · Last published: {formatGhanaDateTime(view.publishedAt)}. This editor stores structured text only; arbitrary HTML is intentionally not accepted.</div>
     </div>
   );
 }

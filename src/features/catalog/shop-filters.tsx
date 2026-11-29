@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTransition } from "react";
@@ -81,19 +82,14 @@ export function ShopFilters({
         ) : null}
       </form>
 
-      <Select value={category} onValueChange={(v) => update({ category: v })} aria-label="Filter by category">
-        <SelectTrigger className="h-11 w-full sm:w-52">
-          <SelectValue placeholder="All categories" />
-        </SelectTrigger>
-        <SelectContent>
+      <SearchableDropdown value={category} onValueChange={(v) => update({ category: v })} aria-label="Filter by category" className="h-11 w-full sm:w-52" placeholder="All categories">
           <SelectItem value="all">All categories</SelectItem>
           {categories.map((c) => (
             <SelectItem key={c.id} value={c.slug}>
               {c.name} ({c.count})
             </SelectItem>
           ))}
-        </SelectContent>
-      </Select>
+        </SearchableDropdown>
 
       <Select value={sort} onValueChange={(v) => update({ sort: v })} aria-label="Sort products">
         <SelectTrigger className="h-11 w-full sm:w-44">

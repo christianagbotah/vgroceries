@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     template: "%s · Variety Groceries",
   },
   description:
-    "Shop fresh produce, grains, household essentials and more from Variety Groceries (varietygrocery.com). Delivery across Accra and in-store collection. Demo storefront prototype.",
+    "Shop fresh produce, grains, household essentials and more from Variety Groceries. Delivery across Accra and in-store collection.",
   keywords: ["groceries", "Ghana", "Accra", "online grocery", "Variety Groceries", "delivery", "collection"],
   applicationName: "Variety Groceries",
   icons: {
@@ -29,7 +29,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "Variety Groceries",
-    description: "Fresh groceries for Ghanaian homes — delivery and collection (demo storefront).",
+    description: "Fresh groceries for Ghanaian homes — delivery and collection.",
     siteName: "Variety Groceries",
     type: "website",
   },
@@ -50,7 +50,7 @@ export default function RootLayout({
   const adsenseEnabled = Boolean(adsenseClient && /^ca-pub-\d{16}$/.test(adsenseClient));
 
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en-GH" suppressHydrationWarning>
       <head>
         {adsenseEnabled ? (
           <script

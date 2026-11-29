@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 /**
  * Dispatch control centre — two-zone workspace: the main queue (ready to
  * dispatch + active jobs) and a sideboard with live rider availability,
@@ -409,33 +410,27 @@ function DemoDispatchPage() {
           <div className="space-y-3">
             <div>
               <Label htmlFor="assign-rider">In-house or contracted rider</Label>
-              <Select value={assignRider} onValueChange={(v) => { setAssignRider(v === "none" ? "" : v); setAssignProvider(""); }}>
-                <SelectTrigger id="assign-rider" className="h-11 w-full"><SelectValue placeholder="Choose an available rider" /></SelectTrigger>
-                <SelectContent>
+              <SearchableDropdown value={assignRider} onValueChange={(v) => { setAssignRider(v === "none" ? "" : v); setAssignProvider(""); }} id="assign-rider" className="h-11 w-full" placeholder="Choose an available rider">
                   {availableRiders.map((r) => (
                     <SelectItem key={r.id} value={r.id}>
                       {r.name} · {r.kind.replace(/_/g, " ")} · {r.zones.join(", ")}
                     </SelectItem>
                   ))}
                   {!availableRiders.length ? <SelectItem value="none" disabled>No riders available</SelectItem> : null}
-                </SelectContent>
-              </Select>
+                </SearchableDropdown>
             </div>
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <span className="flex-1 border-t" aria-hidden /> or book externally <span className="flex-1 border-t" aria-hidden />
             </div>
             <div>
               <Label htmlFor="assign-provider">External provider (manual booking)</Label>
-              <Select value={assignProvider} onValueChange={(v) => { setAssignProvider(v); setAssignRider(""); }}>
-                <SelectTrigger id="assign-provider" className="h-11 w-full"><SelectValue placeholder="Choose a provider" /></SelectTrigger>
-                <SelectContent>
+              <SearchableDropdown value={assignProvider} onValueChange={(v) => { setAssignProvider(v); setAssignRider(""); }} id="assign-provider" className="h-11 w-full" placeholder="Choose a provider">
                   {data.providers.filter((p) => p.id !== "prv_inhouse").map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.name} — {p.status === "not_connected" ? "manual booking (not integrated)" : "configured"}
                     </SelectItem>
                   ))}
-                </SelectContent>
-              </Select>
+                </SearchableDropdown>
               <p className="mt-1 text-xs text-muted-foreground">
                 Provider APIs are not connected. Manual booking records the handover; status is
                 updated by staff.
@@ -479,17 +474,14 @@ function DemoDispatchPage() {
             ) : jobAction === "reassign" ? (
               <div>
                 <Label htmlFor="job-rider">New rider</Label>
-                <Select value={jobRider} onValueChange={setJobRider}>
-                  <SelectTrigger id="job-rider" className="h-11 w-full"><SelectValue placeholder="Choose an available rider" /></SelectTrigger>
-                  <SelectContent>
+                <SearchableDropdown value={jobRider} onValueChange={setJobRider} id="job-rider" className="h-11 w-full" placeholder="Choose an available rider">
                     {availableRiders.map((r) => (
                       <SelectItem key={r.id} value={r.id}>
                         {r.name} · {r.zones.join(", ")}
                       </SelectItem>
                     ))}
                     {!availableRiders.length ? <SelectItem value="none" disabled>No riders available</SelectItem> : null}
-                  </SelectContent>
-                </Select>
+                  </SearchableDropdown>
                 <p className="mt-1 text-xs text-muted-foreground">
                   The previous rider is released and becomes available again.
                 </p>

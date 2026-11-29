@@ -1,5 +1,7 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
+import {formatGhanaDate} from "@/lib/ghana-date";
 /**
  * Fulfilment workspace components — queue cards, the picker's line checklist
  * and the packing checklist. Split from the page so the route file stays slim.
@@ -15,7 +17,6 @@ import Link from "next/link";
 import { useState } from "react";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -82,7 +83,7 @@ export function PickerLineTable({ lines }: { lines: QueueLine[] }) {
                     {l.allocations.map((a) => (
                       <li key={a.lotId} className="rounded bg-muted/60 px-2 py-1">
                         <span className="font-mono">{a.lotNumber}</span> · take {a.quantity}
-                        {a.expiry ? ` · exp ${new Date(a.expiry).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}` : " · no expiry"}
+                        {a.expiry ? ` · exp ${formatGhanaDate(a.expiry)}` : " · no expiry"}
                       </li>
                     ))}
                   </ul>
@@ -279,10 +280,10 @@ export function NoteDialog({
           {withLineChoice && lines && lines.length > 0 ? (
             <div>
               <Label htmlFor="fd-note-line">Attach to line (optional)</Label>
-              <select
+              <SearchableDropdown
                 id="fd-note-line"
                 value={lineId}
-                onChange={(e) => setLineId(e.target.value)}
+                onValueChange={(e) => setLineId(e)}
                 className="h-10 w-full rounded-lg border border-input bg-background px-3 text-sm"
               >
                 <option value="">Whole order</option>
@@ -292,7 +293,7 @@ export function NoteDialog({
                     {l.shortageQty ? ` (short ${l.shortageQty})` : ""}
                   </option>
                 ))}
-              </select>
+              </SearchableDropdown>
               <p className="mt-1 text-xs text-muted-foreground">
                 Shortages and substitutions are recorded on the order and visible to the customer
                 depending on visibility settings.

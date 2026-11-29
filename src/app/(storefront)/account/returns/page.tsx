@@ -1,5 +1,7 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
+import {formatGhanaDate} from "@/lib/ghana-date";
 import {Suspense,useCallback,useEffect,useRef,useState} from "react";
 import {useSearchParams} from "next/navigation";
 import Link from "next/link";
@@ -155,11 +157,11 @@ function CustomerReturnsWorkspace(){
     {claims?.enabled?<section aria-label="Submit verified return claim" className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
       <h2 className="font-semibold">Request a review</h2>
       <div><Label htmlFor="return-source-order">Completed order</Label>
-        <select id="return-source-order" className="mt-1 h-11 w-full rounded-md border bg-background px-2 text-sm"
-          value={selectedOrder} disabled={busy} onChange={e=>{setSelectedOrder(e.target.value);setEligibility(null);}}>
+        <SearchableDropdown id="return-source-order" className="mt-1 h-11 w-full rounded-md border bg-background px-2 text-sm"
+          value={selectedOrder} disabled={busy} onValueChange={e=>{setSelectedOrder(e);setEligibility(null);}}>
           <option value="">Choose a delivered or collected order</option>
           {eligibleOrders.map(order=><option key={order.id} value={order.id}>{order.reference} · {order.totalLabel}</option>)}
-        </select>
+        </SearchableDropdown>
       </div>
       {selectedOrder&&!eligibility?<p role="status" className="text-sm text-muted-foreground">
         Checking actual stock handover and remaining quantities…
@@ -227,7 +229,7 @@ function CustomerReturnsWorkspace(){
         <div className="flex flex-wrap justify-between gap-2">
           <div><p className="font-semibold">{claim.reference}</p>
             <p className="text-xs text-muted-foreground">
-              {claim.orderReference} · {new Date(claim.createdAt).toLocaleDateString("en-GH")}
+              {claim.orderReference} · {formatGhanaDate(claim.createdAt)}
             </p>
           </div>
           <span className="rounded-md border px-2 py-1 text-xs font-medium">{claim.status}</span>

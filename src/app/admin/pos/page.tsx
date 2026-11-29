@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -164,7 +165,7 @@ function DemoPosPage() {
       });
       setReceipt({
         receiptNo: r.receiptNo,
-        atLabel: new Date(r.at).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "UTC" }),
+        atLabel: formatGhanaDateTime(r.at),
         method,
         totalLabel: r.totalLabel,
         cashierName: session.cashierName,
