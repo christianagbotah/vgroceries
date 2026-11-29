@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { ExternalLink, Eye, Save, Send, Sparkles } from "lucide-react";
@@ -159,7 +160,7 @@ export function HomepageEditor() {
               </div>
             </CardContent>
           </Card>
-          <p className="text-xs leading-relaxed text-muted-foreground">Last draft update: {new Date(view.updatedAt).toLocaleString()} · Last published: {new Date(view.publishedAt).toLocaleString()}. Publishing in this prototype updates the shared demo service; production persistence still belongs to the backend.</p>
+          <p className="text-xs leading-relaxed text-muted-foreground">Last draft update: {formatGhanaDateTime(view.updatedAt)} · Last published: {formatGhanaDateTime(view.publishedAt)}. Publishing in this prototype updates the shared demo service; production persistence still belongs to the backend.</p>
         </div>
       </div>
     </div>

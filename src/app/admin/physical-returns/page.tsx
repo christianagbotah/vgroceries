@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import Link from "next/link";
 import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
@@ -425,7 +426,7 @@ function PhysicalReturnsWorkspace(){
             <p className="text-sm text-muted-foreground">Order {r.orderReference} · {r.locationId} · {r.status}</p>
             {r.customerClaimId?<p className="text-xs text-muted-foreground break-all">
               Linked request: {r.customerClaimId} · physically received only, no refund</p>:null}
-            <p className="text-xs text-muted-foreground">Received {new Date(r.receivedAt).toLocaleString("en-GH")}</p></div>
+            <p className="text-xs text-muted-foreground">Received {formatGhanaDateTime(r.receivedAt)}</p></div>
           {r.status==="received"&&canMutate?
             <Button size="sm" onClick={()=>startInspection(r)} disabled={busy}>
               <ClipboardCheck className="size-4" aria-hidden/> Inspect items

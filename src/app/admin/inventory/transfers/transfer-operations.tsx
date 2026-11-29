@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import {useRef,useState} from "react";
 import {apiOps} from "@/services/client";
 import {Button} from "@/components/ui/button";
@@ -40,12 +41,12 @@ export function TransferRequestForm({options,onReload,onSearch,busy}:{options:Tr
  }
  return <details className="rounded-xl border bg-card p-4"><summary className="cursor-pointer font-semibold">New transfer requisition</summary>
   <div className="mt-4 space-y-3">
-   <label className="block text-sm">Receiving branch<select className="mt-1 h-10 w-full rounded-md border bg-background px-2" disabled={locked} value={destination} onChange={e=>setDestination(e.target.value)}><option value="">Choose branch</option>{options.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>
+   <label className="block text-sm">Receiving branch<SearchableDropdown className="mt-1 h-10 w-full rounded-md border bg-background px-2" disabled={locked} value={destination} onValueChange={e=>setDestination(e)}><option value="">Choose branch</option>{options.locations.map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</SearchableDropdown></label>
    {options.locationsCapped?<p className="text-xs text-muted-foreground">Only the first 100 permitted locations are available in this candidate.</p>:null}
    <label className="block text-sm">Request note<Textarea disabled={locked} value={note} maxLength={500} onChange={e=>setNote(e.target.value)}/></label>
    <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setVariant("");onSearch(search.trim());}}><Input aria-label="Search products" value={search} maxLength={100} disabled={locked} onChange={e=>setSearch(e.target.value)} placeholder="Product name or SKU"/><Button variant="outline" type="submit" disabled={locked||busy}>Search</Button></form>
    {options.variantsCapped?<p className="text-xs text-muted-foreground">Showing the first 100 matching variants. Search to narrow the list.</p>:null}
-   <div className="flex flex-wrap gap-2"><select aria-label="Product variant" className="h-10 min-w-48 flex-1 rounded-md border bg-background px-2" disabled={locked||busy} value={variant} onChange={e=>setVariant(e.target.value)}><option value="">Select product</option>{options.variants.map(v=><option key={v.id} value={v.id}>{v.productName} · {v.name} ({v.unit})</option>)}</select><Input aria-label="Quantity" className="w-28" inputMode="decimal" value={quantity} disabled={locked} onChange={e=>setQuantity(e.target.value)} placeholder="Qty"/><Button variant="outline" disabled={locked||busy} onClick={add}>Add item</Button></div>
+   <div className="flex flex-wrap gap-2"><SearchableDropdown aria-label="Product variant" className="h-10 min-w-48 flex-1 rounded-md border bg-background px-2" disabled={locked||busy} value={variant} onValueChange={e=>setVariant(e)}><option value="">Select product</option>{options.variants.map(v=><option key={v.id} value={v.id}>{v.productName} · {v.name} ({v.unit})</option>)}</SearchableDropdown><Input aria-label="Quantity" className="w-28" inputMode="decimal" value={quantity} disabled={locked} onChange={e=>setQuantity(e.target.value)} placeholder="Qty"/><Button variant="outline" disabled={locked||busy} onClick={add}>Add item</Button></div>
    {lines.map(l=><div className="flex items-center gap-2 rounded-md border p-2 text-sm" key={l.variantId}><span className="flex-1">{l.label}</span><span className="tabular-nums">{l.quantity}</span><Button size="sm" variant="ghost" disabled={locked} onClick={()=>setLines(old=>old.filter(x=>x.variantId!==l.variantId))}>Remove</Button></div>)}
    {error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}{notice?<p role="status" className="text-sm">{notice}</p>:null}
    <Button disabled={saving||busy||(!uncertain&&(!destination||!lines.length))} onClick={()=>void submit()}>{saving?"Submitting…":uncertain?"Retry same requisition":"Submit requisition"}</Button>
@@ -71,7 +72,7 @@ export function TransferActions({row,options,onReload}:{row:InternalTransferRow;
  return <><div className="flex flex-wrap gap-2">{actions.map(a=><Button key={a} size="sm" variant={a==="reject"||a==="cancel"?"outline":"default"} onClick={()=>open(a)}>{titles[a]}</Button>)}</div>
  <Dialog open={action!==null} onOpenChange={v=>{if(!v&&!saving)setAction(null);}}>
   <DialogContent><DialogHeader><DialogTitle>{action?titles[action]:"Transfer action"}</DialogTitle><DialogDescription>{action?descriptions[action]:""}</DialogDescription></DialogHeader>
-   {action==="authorize"?<label className="text-sm">Supplying branch<select className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={source} disabled={saving} onChange={e=>setSource(e.target.value)}><option value="">Choose branch</option>{options.locations.filter(l=>l.id!==row.destinationId).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</select></label>:null}
+   {action==="authorize"?<label className="text-sm">Supplying branch<SearchableDropdown className="mt-1 h-10 w-full rounded-md border bg-background px-2" value={source} disabled={saving} onValueChange={e=>setSource(e)}><option value="">Choose branch</option>{options.locations.filter(l=>l.id!==row.destinationId).map(l=><option key={l.id} value={l.id}>{l.name}</option>)}</SearchableDropdown></label>:null}
    {action==="authorize"||action==="reject"||action==="cancel"?<label className="text-sm">Decision note<Textarea value={note} maxLength={500} disabled={saving} onChange={e=>setNote(e.target.value)}/></label>:null}
    {action==="dispatch"?<label className="text-sm">Physical handover reference<Input value={reference} maxLength={128} disabled={saving} onChange={e=>setReference(e.target.value)}/></label>:null}
    {error?<p role="alert" className="text-sm text-destructive">{error}</p>:null}

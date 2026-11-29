@@ -1,5 +1,6 @@
 "use client";
 
+import {formatGhanaDateTime} from "@/lib/ghana-date";
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import type { StaffList, IssuedCashierInvitation } from "@/services/contracts";
@@ -10,10 +11,7 @@ import { Card, CardHeader, CardContent, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 
 const enabled = process.env.NEXT_PUBLIC_STAFF_ONBOARDING_UAT === "1";
-const date = (iso: string) => new Date(iso).toLocaleString("en-GB", {
-  timeZone: "Africa/Accra", day: "2-digit", month: "2-digit", year: "numeric",
-  hour: "2-digit", minute: "2-digit",
-});
+const date = (iso: string) => formatGhanaDateTime(iso);
 
 export default function VerifiedStaffPage() {
   const [staff, setStaff] = useState<StaffList | null>(null);

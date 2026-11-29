@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { verifiedPosCashHistoryUatEnabled } from "./verified-pos-cash-history-client";
 import { verifiedPosTillReconciliationUatEnabled } from "./verified-pos-till-reconciliation-client";
@@ -200,19 +201,19 @@ export function VerifiedPosQuoteUat() {
           <section className="space-y-4 rounded-xl border bg-card p-4 sm:p-5">
             <h2 className="text-lg font-semibold">1. Choose an active till</h2>
             <label htmlFor="verified-pos-quote-till" className="block text-sm font-medium">Counter till</label>
-            <select id="verified-pos-quote-till" value={tillId}
+            <SearchableDropdown id="verified-pos-quote-till" value={tillId}
               className="min-h-12 w-full rounded-md border bg-background px-3 text-base"
-              disabled={busy} onChange={event => {
+              disabled={busy} onValueChange={event => {
                 invalidateQuote();
                 setCart([]);
-                setTillId(event.target.value);
+                setTillId(event);
               }}>
               <option value="">Select an open till</option>
               {tills.filter(till => till.status === "open").map(till =>
                 <option value={till.id} key={till.id}>
                   {till.tillCode} · {till.locationId}
                 </option>)}
-            </select>
+            </SearchableDropdown>
             {!activeTill ? <p className="text-sm text-muted-foreground">
               No till selected. An administrator must open a test till through the separate authorised till workflow.
             </p> : null}
@@ -228,15 +229,15 @@ export function VerifiedPosQuoteUat() {
               </div>
               <div className="min-w-0 space-y-1">
                 <label htmlFor="verified-pos-variant" className="text-sm font-medium">Product and variant</label>
-                <select id="verified-pos-variant" value={chosenVariant} disabled={busy}
-                  onChange={event => setChosenVariant(event.target.value)}
+                <SearchableDropdown id="verified-pos-variant" value={chosenVariant} disabled={busy}
+                  onValueChange={event => setChosenVariant(event)}
                   className="min-h-12 w-full min-w-0 rounded-md border bg-background px-3 text-base">
                   <option value="">Choose a grocery item</option>
                   {filtered.map(product => <option key={product.id} value={product.id}
                     disabled={!product.isAvailable}>
                     {product.label} · {formatMoney(product.priceMinor)} · Stock {product.availability}
                   </option>)}
-                </select>
+                </SearchableDropdown>
               </div>
               <Button className="min-h-12" disabled={busy || !activeTill ||
                 !selected?.isAvailable || cart.length >= 100} onClick={addItem}>

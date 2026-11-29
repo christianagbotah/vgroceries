@@ -1,5 +1,7 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
+import {DateField} from "@/components/ui/date-field";
 import { useState } from "react";
 import { resolveClientAdapter } from "@/services/adapters/browser";
 import { VerifiedReceiptHistory } from "@/features/staff/verified-receipt-history";
@@ -11,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { SelectItem } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { formatDateTime } from "@/lib/format";
 import { ClipboardCheck, Plus, Trash2, PackagePlus } from "lucide-react";
@@ -123,28 +125,22 @@ function DemoReceivingPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
               <Label htmlFor="rc-supplier">Supplier</Label>
-              <Select value={supplierId} onValueChange={setSupplierId}>
-                <SelectTrigger id="rc-supplier" className="h-11 w-full"><SelectValue placeholder="Choose supplier" /></SelectTrigger>
-                <SelectContent>
+              <SearchableDropdown value={supplierId} onValueChange={setSupplierId} id="rc-supplier" className="h-11 w-full" placeholder="Choose supplier">
                   {(suppliers ?? []).filter((s) => s.isActive).map((s) => (
                     <SelectItem key={s.id} value={s.id}>{s.name}</SelectItem>
                   ))}
-                </SelectContent>
-              </Select>
+                </SearchableDropdown>
             </div>
             <div>
               <Label htmlFor="rc-po">Match purchase order (optional)</Label>
-              <Select value={poId} onValueChange={setPoId}>
-                <SelectTrigger id="rc-po" className="h-11 w-full"><SelectValue /></SelectTrigger>
-                <SelectContent>
+              <SearchableDropdown value={poId} onValueChange={setPoId} id="rc-po" className="h-11 w-full">
                   <SelectItem value="none">No PO — direct delivery</SelectItem>
                   {openPos.map((p) => (
                     <SelectItem key={p.id} value={p.id}>
                       {p.reference} · {p.supplierName} · {p.status.replace(/_/g, " ")}
                     </SelectItem>
                   ))}
-                </SelectContent>
-              </Select>
+                </SearchableDropdown>
             </div>
             <div>
               <Label htmlFor="rc-note">Note (optional)</Label>
@@ -203,7 +199,7 @@ function DemoReceivingPage() {
                   </div>
                   <div>
                     <Label htmlFor={`rc-exp-${i}`}>Expiry date</Label>
-                    <input id={`rc-exp-${i}`} type="date" className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={line.expiryDate} onChange={(e) => updateLine(i, { expiryDate: e.target.value })} />
+                    <DateField id={`rc-exp-${i}`} type="date" className="h-11 w-full rounded-lg border bg-background px-3 text-sm" value={line.expiryDate} onValueChange={(e) => updateLine(i, { expiryDate: e })} />
                   </div>
                   <div className="flex h-11 items-center justify-end">
                     {lines.length > 1 ? <Button variant="ghost" size="icon" className="size-11 text-muted-foreground hover:text-destructive" aria-label={`Remove line ${i + 1}`} onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}><Trash2 className="size-4" aria-hidden /></Button> : <span className="hidden size-11 lg:block" aria-hidden />}

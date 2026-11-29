@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, RefreshCw, ShieldCheck } from "lucide-react";
@@ -135,14 +136,14 @@ export function VerifiedPosTillReconciliationUat() {
     {!loading && adminName ? <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
       <p className="text-sm text-muted-foreground">Verified administrator: <strong>{adminName}</strong></p>
       <label htmlFor="verified-pos-reconciliation-till" className="block text-sm font-medium">Till session to inspect</label>
-      <select id="verified-pos-reconciliation-till" className="min-h-12 w-full min-w-0 rounded-md border bg-background px-3 text-base"
+      <SearchableDropdown id="verified-pos-reconciliation-till" className="min-h-12 w-full min-w-0 rounded-md border bg-background px-3 text-base"
         value={tillId} disabled={busy}
-        onChange={event => { setTillId(event.target.value); setReport(null); setError(""); }}>
+        onValueChange={event => { setTillId(event); setReport(null); setError(""); }}>
         <option value="">Select a till</option>
         {tills.map(till => <option key={till.id} value={till.id}>
           {till.tillCode} · {till.locationId} · {till.status}
         </option>)}
-      </select>
+      </SearchableDropdown>
       {!tills.length ? <p role="status" className="text-sm text-muted-foreground">
         No till sessions were returned. This is not confirmation of a balanced cash drawer.
       </p> : null}

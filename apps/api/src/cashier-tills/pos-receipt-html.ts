@@ -27,9 +27,11 @@ const money=(minor:number)=>{
     throw new Error("Invalid receipt currency amount");
   return "₵"+(minor/100).toLocaleString("en-GH",{minimumFractionDigits:2,maximumFractionDigits:2});
 };
-const localTime=(value:Date)=>new Intl.DateTimeFormat("en-GH",{
-  timeZone:"Africa/Accra",dateStyle:"medium",timeStyle:"short",
-}).format(value);
+const localTime=(value:Date)=>{
+  const parts=new Intl.DateTimeFormat("en-GB",{timeZone:"Africa/Accra",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit",hourCycle:"h23"}).formatToParts(value);
+  const part=(type:string)=>parts.find(p=>p.type===type)?.value??"";
+  return part("day")+"-"+part("month")+"-"+part("year")+" "+part("hour")+":"+part("minute");
+};
 
 export function renderPosCashReceiptHtml(data:PosCashReceiptPrintData):string{
   if(!data.lines.length||data.lines.length>100)

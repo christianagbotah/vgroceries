@@ -1,5 +1,6 @@
 "use client";
 
+import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import Link from "next/link";
 import Image from "next/image";
 import { useEffect, useState } from "react";
@@ -237,16 +238,16 @@ export default function AdminProductsPage() {
 
             <div>
               <Label htmlFor="new-product-category">Category *</Label>
-              <select
+              <SearchableDropdown
                 id="new-product-category"
                 value={categoryId}
-                onChange={(event) => setCategoryId(event.target.value)}
+                onValueChange={(event) => setCategoryId(event)}
                 className="h-10 w-full rounded-md border bg-background px-3 text-sm"
                 disabled={creating || categoriesLoading || !!categoriesError}
               >
                 <option value="">{categoriesLoading ? "Loading categories…" : "Choose category…"}</option>
                 {activeCategories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}
-              </select>
+              </SearchableDropdown>
               {categoriesError ? <p className="mt-1 text-xs text-destructive">Categories could not be loaded. Close this dialog and try again.</p> : null}
             </div>
 

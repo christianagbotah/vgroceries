@@ -1,24 +1,8 @@
 /** Formatting helpers shared by all interfaces. */
 
-export function formatDate(iso: string): string {
-  return new Date(iso).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
-}
-
-export function formatDateTime(iso: string): string {
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-    timeZone: "UTC",
-  });
-}
+import {formatGhanaDate,formatGhanaDateTime} from "./ghana-date";
+export function formatDate(iso:string):string{return formatGhanaDate(iso);}
+export function formatDateTime(iso:string):string{return formatGhanaDateTime(iso);}
 
 export function relativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
