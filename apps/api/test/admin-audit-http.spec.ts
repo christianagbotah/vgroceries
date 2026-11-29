@@ -12,7 +12,7 @@ async function request(path:string,headers:Record<string,string>={}){
 }
 before(async()=>{
  assert.equal(new URL(process.env.DATABASE_URL!).pathname,"/variety_foundation_test");
- app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true",STOCK_ADJUSTMENTS_ENABLED:"true"}));
+ app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true",STOCK_ADJUSTMENTS_ENABLED:"true",SUPPLIER_HANDOVER_ENABLED:"true"}));
  await app.listen(0,"127.0.0.1");base=await app.getUrl();db=app.get(Database);
  const passwordHash=await hashPassword(password);
  for(const [id,role] of [["audit-test-admin","admin"],["audit-test-customer","customer"]] as const)
@@ -310,6 +310,26 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:weightLot.id}})).quantity.toString(),"0.5");
  assert.equal((await save(decide,{adjustmentId:staleId,decision:"reject"},"correction-stale-reject",admin)).status,201);
  assert.equal(await db.physicalStocktakeCorrection.count(),2);
+ const handover=returns+"/"+proposalReturn.body.data.id+"/handover";
+ const handoverInput={version:2,custodyReference:"SIGNED-SYNTHETIC-001",handedOverAt:new Date().toISOString(),note:"Synthetic witnessed supplier handover",confirmedHandover:true};
+ assert.equal((await save(handover,handoverInput,"handover-admin-forbidden",admin)).status,403);
+ assert.equal((await save(handover,{...handoverInput,confirmedHandover:false},"handover-no-confirm",maker)).status,400);
+ const claim=await db.reservation.create({data:{positionId:lot.positionId,lotId:lot.id,claimType:"order",claimId:"handover-synthetic-claim",claimLineId:"handover-synthetic-line",quantity:"0.505",expiresAt:new Date(Date.now()+600000)}});
+ assert.equal((await save(handover,handoverInput,"handover-held",maker)).status,409);
+ await db.reservation.update({where:{id:claim.id},data:{expiresAt:new Date(Date.now()-1000)}});
+ const beforeHandover=await snapshot(), appliedHandover=await save(handover,handoverInput,"handover-once",maker);
+ assert.equal(appliedHandover.status,201,JSON.stringify(appliedHandover.body));
+ assert.equal(appliedHandover.body.data.status,"handed_over");
+ assert.deepEqual((await save(handover,handoverInput,"handover-once",maker)).body.data,appliedHandover.body.data);
+ assert.equal((await save(handover,handoverInput,"handover-duplicate",maker)).status,409);
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:lot.id}})).quantity.toString(),"0.405");
+ assert.equal(await db.procurementSupplierHandover.count({where:{returnId:proposalReturn.body.data.id}}),1);
+ assert.deepEqual(await snapshot(),{...beforeHandover,movements:beforeHandover.movements+1,receipts:beforeHandover.receipts+1});
+ const completedReturn=await request(returns+"?q="+encodeURIComponent(proposalReturn.body.data.reference),maker);
+ assert.equal(completedReturn.body.data.rows[0].handover.custodyReference,handoverInput.custodyReference);
+ assert.equal((await save(returns,{...returnInput,quantity:"0.406"},"handover-original-limit",maker)).status,409);
+ assert.equal((await save(returns,{...returnInput,quantity:"0.1"},"handover-second-request",maker)).status,201);
+
 
 
 });

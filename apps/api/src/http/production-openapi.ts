@@ -9941,7 +9941,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
               "submitted",
               "approved",
               "rejected",
-              "cancelled"
+              "cancelled",
+              "handed_over"
             ]
           }
         },
@@ -10049,7 +10050,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                     "submitted",
                     "approved",
                     "rejected",
-                    "cancelled"
+                    "cancelled",
+                    "handed_over"
                   ]
                 },
                 "version": {
@@ -10084,6 +10086,44 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 },
                 "canCancel": {
                   "type": "boolean"
+                },
+                "canHandover": {
+                  "type": "boolean"
+                },
+                "handover": {
+                  "type": "object",
+                  "properties": {
+                    "custodyReference": {
+                      "type": "string"
+                    },
+                    "handedOverAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "recordedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "beforeQuantity": {
+                      "type": "string"
+                    },
+                    "afterQuantity": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "custodyReference",
+                    "handedOverAt",
+                    "recordedAt",
+                    "beforeQuantity",
+                    "afterQuantity",
+                    "note"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
                 }
               },
               "required": [
@@ -10109,7 +10149,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "decidedAt",
                 "decisionNote",
                 "canDecide",
-                "canCancel"
+                "canCancel",
+                "canHandover",
+                "handover"
               ],
               "additionalProperties": false
             }
@@ -10559,6 +10601,191 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/SupplierReturnAction"
+            }
+          }
+        }
+      }
+    }
+  }
+});
+  Object.assign(doc.components!.schemas!, {
+  "SupplierHandoverInput": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 2147483646
+      },
+      "custodyReference": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 120
+      },
+      "handedOverAt": {
+        "type": "string",
+        "format": "date-time"
+      },
+      "note": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 500
+      },
+      "confirmedHandover": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      }
+    },
+    "required": [
+      "version",
+      "custodyReference",
+      "handedOverAt",
+      "note",
+      "confirmedHandover"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/purchases/returns/{id}/handover": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Feature-gated witnessed branch inventory manager handover of approved supplier returns, with atomic deduction and claim protection. No supplier credit or settlement.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierReturnOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Supplier handover commands disabled."
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/SupplierHandoverInput"
             }
           }
         }

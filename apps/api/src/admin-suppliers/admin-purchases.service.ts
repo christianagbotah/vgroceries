@@ -1,7 +1,7 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
@@ -105,16 +105,16 @@ export class AdminPurchasesService{
   });
   return {supplierId:supplier.id,supplierName:supplier.name,supplierCode:supplier.code,expectedOn:input.expectedOn?new Date(input.expectedOn+"T00:00:00.000Z"):null,note:input.note,totalMinor,lines};
  }
- private async mutate(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<ProcurementPoOutcome>){
+ private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx,true),actorId=req.actor.id;
    const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));
    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${lock},0))`;
    const where={actorId_operation_key:{actorId,operation,key}};
    const prior=await tx.idempotency.findUnique({where});
-   if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key was already used for a different purchase action.");return prior.outcome as unknown as ProcurementPoOutcome;}
+   if(prior){if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key was already used for a different purchase action.");return prior.outcome as unknown as T;}
    const outcome=await fn(tx,location);
-   await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{...outcome}}});
+   await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{id:outcome.id,reference:outcome.reference,version:outcome.version,status:outcome.status}}});
    await tx.auditEvent.create({data:{actorId,action:operation,entityId:outcome.id,requestId:req.requestId,details:{version:outcome.version,status:outcome.status,locationId:location.id}}});
    return outcome;
   },{timeout:15000});
@@ -122,8 +122,8 @@ export class AdminPurchasesService{
  async returnList(req:AuthRequest,q:string,page:number):Promise<SupplierReturnPage>{
   return this.db.$transaction(async tx=>{
    const loc=await this.scope(req,tx),pageSize=25;
-   const rows=await tx.procurementSupplierReturn.findMany({where:{receiptLine:{receipt:{order:{locationId:loc.id}}},...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{receiptLine:{lotNumber:{contains:q,mode:"insensitive"}}},{receiptLine:{purchaseLine:{sku:{contains:q,mode:"insensitive"}}}},{receiptLine:{receipt:{order:{supplierName:{contains:q,mode:"insensitive"}}}}}]}:{})},include:{receiptLine:{include:{purchaseLine:true,receipt:{include:{order:true}}}}},orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1});
-   return {locationId:loc.id,locationName:loc.name,q,page,pageSize,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize).map(r=>({id:r.id,reference:r.reference,receiptLineId:r.receiptLineId,orderReference:r.receiptLine.receipt.order.reference,supplierName:r.receiptLine.receipt.order.supplierName,deliveryReference:r.receiptLine.receipt.deliveryReference,sku:r.receiptLine.purchaseLine.sku,productName:r.receiptLine.purchaseLine.productName,variantName:r.receiptLine.purchaseLine.variantName,unit:r.receiptLine.purchaseLine.unit,lotNumber:r.receiptLine.lotNumber,quantity:r.quantity.toString(),unitCostMinor:r.unitCostMinor,estimatedMinor:r.estimatedMinor,status:r.status as SupplierReturnStatus,version:r.version,reason:r.reason as SupplierReturnRow["reason"],note:r.note,createdAt:r.createdAt.toISOString(),decidedAt:r.decidedAt?.toISOString()??null,decisionNote:r.decisionNote,canDecide:r.status==="submitted"&&req.actor.role==="admin"&&r.requestedBy!==req.actor.id,canCancel:r.status==="submitted"&&r.requestedBy===req.actor.id||r.status==="approved"&&req.actor.role==="admin"}))};
+   const rows=await tx.procurementSupplierReturn.findMany({where:{receiptLine:{receipt:{order:{locationId:loc.id}}},...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{receiptLine:{lotNumber:{contains:q,mode:"insensitive"}}},{receiptLine:{purchaseLine:{sku:{contains:q,mode:"insensitive"}}}},{receiptLine:{receipt:{order:{supplierName:{contains:q,mode:"insensitive"}}}}}]}:{})},include:{handover:true,receiptLine:{include:{purchaseLine:true,receipt:{include:{order:true}}}}},orderBy:[{createdAt:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1});
+   return {locationId:loc.id,locationName:loc.name,q,page,pageSize,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize).map(r=>({id:r.id,reference:r.reference,receiptLineId:r.receiptLineId,orderReference:r.receiptLine.receipt.order.reference,supplierName:r.receiptLine.receipt.order.supplierName,deliveryReference:r.receiptLine.receipt.deliveryReference,sku:r.receiptLine.purchaseLine.sku,productName:r.receiptLine.purchaseLine.productName,variantName:r.receiptLine.purchaseLine.variantName,unit:r.receiptLine.purchaseLine.unit,lotNumber:r.receiptLine.lotNumber,quantity:r.quantity.toString(),unitCostMinor:r.unitCostMinor,estimatedMinor:r.estimatedMinor,status:r.status as SupplierReturnStatus,version:r.version,reason:r.reason as SupplierReturnRow["reason"],note:r.note,createdAt:r.createdAt.toISOString(),decidedAt:r.decidedAt?.toISOString()??null,decisionNote:r.decisionNote,canDecide:r.status==="submitted"&&req.actor.role==="admin"&&r.requestedBy!==req.actor.id,canCancel:r.status==="submitted"&&r.requestedBy===req.actor.id||r.status==="approved"&&req.actor.role==="admin",canHandover:this.config.supplierHandoverEnabled&&r.status==="approved"&&req.actor.role==="inventory_manager"&&r.decidedBy!==req.actor.id, handover:r.handover?{custodyReference:r.handover.custodyReference,handedOverAt:r.handover.handedOverAt.toISOString(),recordedAt:r.handover.recordedAt.toISOString(),beforeQuantity:r.handover.beforeQuantity.toString(),afterQuantity:r.handover.afterQuantity.toString(),note:r.handover.note}:null}))};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  private async returnLot(tx:Tx,lineId:string,locationId:string,quantity:Prisma.Decimal){
@@ -135,11 +135,13 @@ export class AdminPurchasesService{
   if(!lot||lot.position.locationId!==locationId||lot.position.variantId!==line.purchaseLine.variantId||lot.kind!=="regular"||lot.unitCostMinor!==line.unitCostMinor)throw new ApiProblem(409,"CONFLICT","Original supplier lot identity or cost could not be verified.");
   if(!["kg","litre"].includes(line.purchaseLine.unit)&&!quantity.isInteger())throw new ApiProblem(400,"VALIDATION_FAILED","Whole base units are required.");
   const [held]=await tx.$queryRaw<{quantity:Prisma.Decimal}[]>`SELECT COALESCE(SUM(quantity),0) AS quantity FROM "Reservation" WHERE "lotId"=${lot.id} AND state='active' AND "expiresAt">now()`;
-  if(quantity.gt(line.quantity)||quantity.gt(lot.quantity.minus(held.quantity)))throw new ApiProblem(409,"CONFLICT","Return quantity exceeds original receipt or unreserved physical stock.");
+  const completed=await tx.procurementSupplierReturn.aggregate({where:{receiptLineId:line.id,status:"handed_over"},_sum:{quantity:true}});
+  const remainingReceipt=line.quantity.minus(completed._sum.quantity??0);
+  if(quantity.gt(remainingReceipt)||quantity.gt(lot.quantity.minus(held.quantity)))throw new ApiProblem(409,"CONFLICT","Return quantity exceeds original receipt or unreserved physical stock.");
   return {line,lot,baselineHash:stocktakeFingerprint(lot)};
  }
  async requestReturn(req:AuthRequest,input:SupplierReturnInput,key:string){
-  return this.mutate(req,"procurement.supplier_return_requested",key,input,async(tx,loc)=>{
+  return this.mutate<SupplierReturnOutcome>(req,"procurement.supplier_return_requested",key,input,async(tx,loc)=>{
    const quantity=new Prisma.Decimal(input.quantity),{line,baselineHash}=await this.returnLot(tx,input.receiptLineId,loc.id,quantity);
    if(await tx.procurementSupplierReturn.findFirst({where:{receiptLineId:line.id,status:{in:["submitted","approved"]}},select:{id:true}}))throw new ApiProblem(409,"CONFLICT","This receipt lot already has an active return request.");
    const estimatedMinor=quantity.mul(line.unitCostMinor).toDecimalPlaces(0,Prisma.Decimal.ROUND_HALF_UP);
@@ -150,7 +152,7 @@ export class AdminPurchasesService{
   });
  }
  async returnAction(req:AuthRequest,id:string,input:SupplierReturnAction,key:string){
-  return this.mutate(req,"procurement.supplier_return_"+input.action,key,{id,input},async(tx,loc)=>{
+  return this.mutate<SupplierReturnOutcome>(req,"procurement.supplier_return_"+input.action,key,{id,input},async(tx,loc)=>{
    await tx.$queryRaw`SELECT r.id FROM "ProcurementSupplierReturn" r JOIN "ProcurementMatchedReceiptLine" l ON l.id=r."receiptLineId" JOIN "ProcurementMatchedReceipt" m ON m.id=l."receiptId" JOIN "ProcurementPurchaseOrder" p ON p.id=m."orderId" WHERE r.id=${id} AND p."locationId"=${loc.id} FOR UPDATE OF r`;
    const r=await tx.procurementSupplierReturn.findFirst({where:{id,receiptLine:{receipt:{order:{locationId:loc.id}}}}});
    if(!r)throw new ApiProblem(404,"NOT_FOUND","Supplier return request not found.");
@@ -173,6 +175,29 @@ export class AdminPurchasesService{
    return {id,reference:r.reference,status,version:r.version+1};
   });
  }
+ async recordHandover(req:AuthRequest,id:string,input:SupplierHandoverInput,key:string){
+  if(!this.config.supplierHandoverEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Supplier handover commands are not enabled.");
+  if(req.actor.role!=="inventory_manager")throw new ApiProblem(403,"FORBIDDEN","A branch inventory manager must witness and record physical handover.");
+  return this.mutate<SupplierReturnOutcome>(req,"procurement.supplier_return_handed_over",key,{id,input},async(tx,loc)=>{
+   await tx.$queryRaw`SELECT r.id FROM "ProcurementSupplierReturn" r JOIN "ProcurementMatchedReceiptLine" l ON l.id=r."receiptLineId" JOIN "ProcurementMatchedReceipt" m ON m.id=l."receiptId" JOIN "ProcurementPurchaseOrder" p ON p.id=m."orderId" WHERE r.id=${id} AND p."locationId"=${loc.id} FOR UPDATE OF r`;
+   const r=await tx.procurementSupplierReturn.findFirst({where:{id,receiptLine:{receipt:{order:{locationId:loc.id}}}},include:{handover:true}});
+   if(!r)throw new ApiProblem(404,"NOT_FOUND","Supplier return request not found.");
+   if(r.status!=="approved"||r.version!==input.version||r.handover||!r.decidedAt||!r.decidedBy)throw new ApiProblem(409,"CONFLICT","A current approved return without handover evidence is required.");
+   if(r.decidedBy===req.actor.id)throw new ApiProblem(403,"FORBIDDEN","The physical witness must be independent of approval.");
+   const handedOverAt=new Date(input.handedOverAt),now=new Date();
+   if(!Number.isFinite(handedOverAt.getTime())||handedOverAt<r.decidedAt||handedOverAt>now||now.getTime()-handedOverAt.getTime()>15*60*1000)throw new ApiProblem(400,"VALIDATION_FAILED","Record a witnessed handover within 15 minutes, after approval and not in the future.");
+   const current=await this.returnLot(tx,r.receiptLineId,loc.id,r.quantity);
+   if(current.baselineHash!==r.baselineHash||current.line.unitCostMinor!==r.unitCostMinor)throw new ApiProblem(409,"CONFLICT","Approved lot evidence is stale. Stop handover and request a fresh review.");
+   const after=current.lot.quantity.minus(r.quantity);
+   const receipt=await tx.stockReceipt.create({data:{receivedBy:req.actor.id,poRef:"SR:"+r.id,note:"Witnessed supplier return handover"}});
+   await tx.stockLot.update({where:{id:current.lot.id},data:{quantity:after}});
+   await tx.stockMovement.create({data:{lotId:current.lot.id,receiptId:receipt.id,delta:r.quantity.negated(),resultingQty:after,actorId:req.actor.id,reason:"supplier_return"}});
+   await tx.procurementSupplierHandover.create({data:{returnId:r.id,stockReceiptId:receipt.id,custodyReference:input.custodyReference,handedOverAt,recordedBy:req.actor.id,recordedAt:now,note:input.note,beforeQuantity:current.lot.quantity,afterQuantity:after}});
+   await tx.procurementSupplierReturn.update({where:{id:r.id},data:{status:"handed_over",version:{increment:1}}});
+   await tx.outboxEvent.create({data:{type:"inventory.supplier_return_handed_over",aggregateId:r.id,payload:{returnId:r.id,lotId:current.lot.id,locationId:loc.id,quantity:r.quantity.toString(),afterQuantity:after.toString()}}});
+   return {id:r.id,reference:r.reference,status:"handed_over",version:r.version+1};
+  });
+ }
  private async locked(tx:Tx,id:string,locationId:string,version:number){
   await tx.$queryRaw`SELECT id FROM "ProcurementPurchaseOrder" WHERE id=${id} AND "locationId"=${locationId} FOR UPDATE`;
   const row=await tx.procurementPurchaseOrder.findFirst({where:{id,locationId},include:{lines:true,transmission:true}});
@@ -181,14 +206,14 @@ export class AdminPurchasesService{
   return row;
  }
  async create(req:AuthRequest,input:ProcurementPoInput,key:string){
-  return this.mutate(req,"procurement.purchase_created",key,input,async(tx,location)=>{
+  return this.mutate<ProcurementPoOutcome>(req,"procurement.purchase_created",key,input,async(tx,location)=>{
    const {lines,...header}=await this.draft(tx,input),id=randomUUID(),reference="PO-"+id.toUpperCase();
    await tx.procurementPurchaseOrder.create({data:{id,reference,...header,locationId:location.id,locationName:location.name,createdBy:req.actor.id,lines:{create:lines}}});
    return {id,reference,version:1,status:"draft"};
   });
  }
  async update(req:AuthRequest,id:string,input:ProcurementPoUpdate,key:string){
-  return this.mutate(req,"procurement.purchase_updated",key,{id,input},async(tx,location)=>{
+  return this.mutate<ProcurementPoOutcome>(req,"procurement.purchase_updated",key,{id,input},async(tx,location)=>{
    const row=await this.locked(tx,id,location.id,input.version);
    if(row.createdBy!==req.actor.id)throw new ApiProblem(403,"FORBIDDEN","Only the creator can edit this draft.");
    if(row.status!=="draft")throw new ApiProblem(409,"CONFLICT","Submitted and decided orders cannot be edited.");
@@ -200,7 +225,7 @@ export class AdminPurchasesService{
   });
  }
  async action(req:AuthRequest,id:string,input:ProcurementPoAction,key:string){
-  return this.mutate(req,"procurement.purchase_"+input.action,key,{id,input},async(tx,location)=>{
+  return this.mutate<ProcurementPoOutcome>(req,"procurement.purchase_"+input.action,key,{id,input},async(tx,location)=>{
    const row=await this.locked(tx,id,location.id,input.version),maker=row.createdBy===req.actor.id;
    const now=new Date();let status:ProcurementPoStatus;
    const data:Prisma.ProcurementPurchaseOrderUpdateInput={version:{increment:1}};
