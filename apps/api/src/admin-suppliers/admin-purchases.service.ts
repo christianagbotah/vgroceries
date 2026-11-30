@@ -169,7 +169,16 @@ export class AdminPurchasesService{
   if(history.some((r,i)=>r.sequence!==i+1))throw new ApiProblem(409,"CONFLICT","Posted journal sequence could not be verified.");
   const commands=history.map(r=>this.ledgerCommand(r,history));
   if(candidate)commands.push(this.ledgerCommand(candidate,history));
-  try{return planPayablePosting(commands,ctx.periods.map(p=>({from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),open:p.status==="open"})),new Date().toISOString().slice(0,10),ctx.invoice.id,candidate?"authorize":"replay");}
+  try{
+   const plan=planPayablePosting(commands,ctx.periods.map(p=>({from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),open:p.status==="open"})),new Date().toISOString().slice(0,10),ctx.invoice.id,candidate?"authorize":"replay");
+   for(const [i,r] of history.entries()){
+    const period=ctx.periods.find(p=>p.id===r.periodId&&p.from<=r.postingOn&&p.to>=r.postingOn),entry=plan.entries[i];
+    if(!period||!entry||entry.amountMinor!==r.amountMinor)throw new Error("Historical journal evidence could not be verified.");
+    const codes=this.postingCodes(period,entry.debit,entry.credit);
+    if(codes.debitCode!==r.debitCode||codes.creditCode!==r.creditCode)throw new Error("Historical account mapping could not be verified.");
+   }
+   return plan;
+  }
   catch(e){throw new ApiProblem(409,"CONFLICT",e instanceof Error?e.message:"Supplier posting rule rejected the request.");}
  }
  private postingCodes(period:Prisma.ProcurementPayablePeriodGetPayload<object>,debit:PayableAccount,credit:PayableAccount){
@@ -230,7 +239,7 @@ export class AdminPurchasesService{
    const id=randomUUID(),reference="PJ-"+id.toUpperCase();
    let amountMinor=ctx.invoice.amountMinor,creditNoteId:string|null=null,reversalOfId:string|null=null,paymentReference:string|null=null,paymentOn:Date|null=null,settlementAccount:string|null=null,sourceKey="invoice:"+invoiceId;
    if(input.action==="credit"){const c=ctx.credits.find(c=>c.id===input.creditNoteId);if(!c)throw new ApiProblem(404,"NOT_FOUND","Credit note is not linked to this invoice receipt.");amountMinor=c.amountMinor;creditNoteId=c.id;sourceKey="credit:"+c.id;}
-   if(input.action==="payment"){amountMinor=input.amountMinor;paymentReference=input.paymentReference;paymentOn=new Date(input.paymentOn+"T00:00:00Z");settlementAccount=input.settlementAccount;sourceKey=JSON.stringify(["payment",loc.id,settlementAccount,paymentReference.replace(/\s+/g," ").toUpperCase()]);}
+   if(input.action==="payment"){amountMinor=input.amountMinor;paymentReference=input.paymentReference;paymentOn=new Date(input.paymentOn+"T00:00:00Z");settlementAccount=input.settlementAccount;sourceKey=JSON.stringify(["payment",loc.id,paymentReference.replace(/\s+/g," ").toUpperCase()]);}
    if(input.action==="reversal"){const original=ctx.rows.find(x=>x.id===input.reversalOfId&&x.status==="posted");if(!original)throw new ApiProblem(404,"NOT_FOUND","Original posted entry not found.");amountMinor=original.amountMinor;reversalOfId=original.id;sourceKey="reversal:"+original.id;}
    if(await tx.procurementPayablePosting.findFirst({where:{sourceKey,status:{in:["submitted","posted"]}},select:{id:true}}))throw new ApiProblem(409,"CONFLICT","This source has already been requested or posted.");
    const now=new Date(),candidate:Prisma.ProcurementPayablePostingGetPayload<object>={id,reference,invoiceId,periodId:period.id,creditNoteId,reversalOfId,sourceKey,kind:input.action,postingOn,amountMinor,debitCode:"",creditCode:"",paymentReference,paymentOn,settlementAccount,status:"submitted",sequence:null,version:1,note:input.note,requestedBy:req.actor.id,createdAt:now,decidedBy:null,decidedAt:null,decisionNote:null};
