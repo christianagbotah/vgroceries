@@ -16,7 +16,8 @@ export const transferJournalCommandSchema=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("decide_journal"),journalId:id,outcome:z.enum(["approved","rejected"]),...evidence}),
 ]);
 export type TransferJournalCommand=z.infer<typeof transferJournalCommandSchema>;
-const money=z.string().regex(/^\d{1,19}$/).refine(s=>/^\d{1,19}$/.test(s)&&BigInt(s)<=BigInt("9223372036854775807"));
+const moneyPattern=/^(0|[1-9]\d{0,18})$/;
+const money=z.string().regex(moneyPattern).refine(s=>moneyPattern.test(s)&&BigInt(s)<=BigInt("9223372036854775807"));
 export const transferJournalLineSchema=z.strictObject({role:z.enum(transferAccountingRoles),accountCode:account,debitMinor:money,creditMinor:money}).refine(l=>(l.debitMinor==="0")!==(l.creditMinor==="0"));
 const decision=z.object({id,outcome:z.enum(["approved","rejected"]),reviewedBy:id,reference,note,decidedAt:z.iso.datetime()});
 const closure=z.object({id,closedBy:id,reference,note,closedAt:z.iso.datetime()});
@@ -26,6 +27,7 @@ export const transferJournalWorkspaceSchema=z.object({
  journals:z.array(z.object({id,periodId:id,kind:z.enum(["original","reversal"]),reversalOfId:id.nullable(),postingOn:z.iso.date(),lines:z.array(transferJournalLineSchema).max(5),totalMinor:money,reference,note,requestedBy:id,requestedAt:z.iso.datetime(),decision:decision.nullable()})).max(100),
  externalPostingCreated:z.literal(false),fundsMoved:z.literal(false),
 }).refine(w=>w.sourceId!==w.destinationId&&w.journals.every(j=>{
+ if(!moneyPattern.test(j.totalMinor)||j.lines.some(l=>!moneyPattern.test(l.debitMinor)||!moneyPattern.test(l.creditMinor)))return false;
  const d=j.lines.reduce((s,l)=>s+BigInt(l.debitMinor),BigInt(0)),c=j.lines.reduce((s,l)=>s+BigInt(l.creditMinor),BigInt(0));
  return d===c&&d===BigInt(j.totalMinor)&&new Set(j.lines.map(l=>l.role)).size===j.lines.length&&new Set(j.lines.map(l=>l.accountCode.toUpperCase())).size===j.lines.length;
 }));

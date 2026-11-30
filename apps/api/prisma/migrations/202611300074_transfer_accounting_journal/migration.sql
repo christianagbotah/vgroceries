@@ -78,6 +78,7 @@ BEGIN
  OR NEW."requestedAt">clock_timestamp()
  OR EXISTS(SELECT 1 FROM unnest(ARRAY[NEW."sourceInventory",NEW."destinationInventory",NEW."quarantineInventory",NEW."inventoryLoss",NEW."inventoryRounding"]) c WHERE c !~ '^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$')
  OR (SELECT count(DISTINCT lower(c)) FROM unnest(ARRAY[NEW."sourceInventory",NEW."destinationInventory",NEW."quarantineInventory",NEW."inventoryLoss",NEW."inventoryRounding"]) c)<>5
+ OR (SELECT count(*) FROM "TransferAccountingPeriod" WHERE "sourceId"=NEW."sourceId" AND "destinationId"=NEW."destinationId")>=100
  OR EXISTS(SELECT 1 FROM "TransferAccountingPeriod" p LEFT JOIN "TransferAccountingDecision" d ON d."periodId"=p.id WHERE p."sourceId"=NEW."sourceId" AND p."destinationId"=NEW."destinationId" AND p."from"<=NEW."to" AND p."to">=NEW."from" AND (d.id IS NULL OR d.outcome='approved'))
  THEN RAISE EXCEPTION 'Invalid or overlapping accounting policy' USING ERRCODE='23514'; END IF;
  RETURN NEW;
@@ -161,7 +162,7 @@ BEGIN
  OR EXISTS(SELECT 1 FROM "TransferAccountingClosure" WHERE "periodId"=p.id)
  OR EXISTS(SELECT 1 FROM "InternalTransferRequest" t JOIN "InternalTransferDispatch" d ON d."transferId"=t.id JOIN "InternalTransferClosure" c ON c."transferId"=t.id WHERE t.id=r."transferId" AND NEW."reviewedBy" IN (t."requestedBy",d."dispatchedBy",c."closedBy"))
  OR EXISTS(SELECT 1 FROM "InternalTransferReceipt" WHERE "transferId"=r."transferId" AND "receivedBy"=NEW."reviewedBy")
- OR EXISTS(SELECT 1 FROM "InternalTransferDiscrepancy" o WHERE o."transferId"=r."transferId" AND o."observedBy"=NEW."reviewedBy")
+ OR EXISTS(SELECT 1 FROM "InternalTransferDiscrepancy" o LEFT JOIN "InternalTransferDiscrepancyResolution" x ON x."discrepancyId"=o.id WHERE o."transferId"=r."transferId" AND (o."observedBy"=NEW."reviewedBy" OR x."reviewedBy"=NEW."reviewedBy"))
  OR EXISTS(SELECT 1 FROM "InternalTransferDiscrepancy" o JOIN "InternalTransferDispositionRequest" q ON q."discrepancyId"=o.id JOIN "InternalTransferDispositionDecision" x ON x."requestId"=q.id AND x.outcome='approved' WHERE o."transferId"=r."transferId" AND NEW."reviewedBy" IN (q."requestedBy",x."reviewedBy"))
  THEN RAISE EXCEPTION 'Journal decision requires independent accounting reviewer' USING ERRCODE='23514'; END IF;
  RETURN NEW;
