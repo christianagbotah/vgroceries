@@ -28,6 +28,20 @@ class RetentionTests(unittest.TestCase):
    p=Path(tmp)/"API_RELEASE"
    p.write_text("version=../../bad\nsource_sha="+"a"*40+"\narchive_sha256="+"b"*64+"\n")
    with self.assertRaises(AssertionError): r.marker(p)
+ def test_migration_relation_preserves_additive_and_divergent_holds(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   a,b=Path(tmp)/"active",Path(tmp)/"rollback"
+   for p in (a,b):
+    (p/"001").mkdir(parents=True)
+    (p/"001/migration.sql").write_text("SELECT 1;")
+    (p/"migration_lock.toml").write_text("provider = 'postgresql'")
+   self.assertEqual(r.migration_relation(a,b),("identical",0,0))
+   (a/"002").mkdir();(a/"002/migration.sql").write_text("SELECT 2;")
+   self.assertEqual(r.migration_relation(a,b),("additive-descendant",1,0))
+   (a/"001/migration.sql").write_text("SELECT 3;")
+   self.assertEqual(r.migration_relation(a,b),("diverged",1,1))
+   (a/"unexpected").symlink_to(b/"001/migration.sql")
+   with self.assertRaises(ValueError):r.migration_relation(a,b)
  def test_missing_config_fails_closed(self):
   with patch.dict("os.environ",{},clear=True):
    with self.assertRaises(KeyError): r.configure()

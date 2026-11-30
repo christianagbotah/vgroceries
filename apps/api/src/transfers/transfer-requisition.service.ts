@@ -11,6 +11,7 @@ import {normalizeAllocationQuantity} from "../inventory/allocation.values";
 import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
 import {previewTransferReceipt} from "./transfer-receipt-preview";
 import {planTransferDiscrepancy,mayResolveLocatedMissing,type DiscrepancyKind} from "./transfer-discrepancy-policy";
+import {transferEventWorkspaceSchema,type TransferEventCommand} from "@variety/contracts";
 import {transferJournalReportSchema,type TransferJournalReportQuery} from "@variety/contracts";
 import {transferCustodyWorkspaceSchema,type TransferCustodyCommand} from "@variety/contracts";
 import {planFinalTransferDisposition} from "./transfer-disposition-policy";
@@ -469,6 +470,70 @@ export class TransferRequisitionService{
    if(!parsed.success)throw conflict();return parsed.data;
   },{timeout:20000,isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead});
  }
+
+ private async eventSources(tx:Prisma.TransactionClient,id:string){
+  return tx.$queryRaw<Array<{eventKey:string;kind:string;occurredAt:Date;postingOn:string;valueMinor:string;nominalMinor:string;roundingMinor:string;activeJournalId:string|null}>>`SELECT s.event_key AS "eventKey",s.event_kind AS kind,s.occurred_at AS "occurredAt",to_char(s.occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD') AS "postingOn",s.value_minor::text AS "valueMinor",s.nominal_minor::text AS "nominalMinor",s.rounding_minor::text AS "roundingMinor",a.journal_id AS "activeJournalId" FROM transfer_event_sources(${id}) s LEFT JOIN transfer_event_active(${id}) a ON a.event_key=s.event_key ORDER BY s.occurred_at,CASE WHEN s.event_kind='dispatch' THEN 0 ELSE 1 END,s.event_key LIMIT 501`;
+ }
+ private async eventView(tx:Prisma.TransactionClient,ctx:Awaited<ReturnType<TransferRequisitionService["journalScope"]>>){
+  const {row,sourceId,destinationId,actor}=ctx;
+  const sources=await this.eventSources(tx,row.id);
+  const periods=await tx.transferAccountingPeriod.findMany({where:{sourceId,destinationId,inventoryInTransit:{not:null},decision:{is:{outcome:"approved"}},closure:{is:null}},orderBy:[{from:"asc"},{id:"asc"}],take:101});
+  const journals=await tx.transferEventJournalRequest.findMany({where:{transferId:row.id},include:{decision:true},orderBy:[{requestedAt:"asc"},{id:"asc"}],take:501});
+  const aggregateAccountingExists=!!await tx.transferJournalRequest.findFirst({where:{transferId:row.id,OR:[{decision:{is:null}},{decision:{is:{outcome:"approved"}}}]},select:{id:true}});
+  if(sources.length>500||periods.length>100||journals.length>500)throw conflict();
+  let physical=0n,posted=0n;
+  const raw={transferId:row.id,actorId:actor.id,commandsEnabled:process.env.INTERNAL_TRANSFER_EVENT_JOURNALS_ENABLED==="true",closed:!!row.closure,aggregateAccountingExists,
+   sources:sources.map(s=>{const delta=(s.kind==="dispatch"?1n:-1n)*BigInt(s.valueMinor);physical+=delta;if(s.activeJournalId)posted+=delta;return {...s,occurredAt:s.occurredAt.toISOString(),periodId:periods.find(p=>p.from.toISOString().slice(0,10)<=s.postingOn&&p.to.toISOString().slice(0,10)>=s.postingOn)?.id??null};}),
+   periods:periods.map(p=>({id:p.id,from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),clearingAccount:p.inventoryInTransit})),
+   journals:journals.map(j=>({id:j.id,eventKey:j.eventKey,periodId:j.periodId,kind:j.kind,reversalOfId:j.reversalOfId,postingOn:j.postingOn.toISOString().slice(0,10),lines:j.lines,totalMinor:j.totalMinor.toString(),reference:j.reference,note:j.note,requestedBy:j.requestedBy,requestedAt:j.requestedAt.toISOString(),decision:j.decision?{id:j.decision.id,outcome:j.decision.outcome,reviewedBy:j.decision.reviewedBy,reference:j.decision.reference,note:j.decision.note,decidedAt:j.decision.decidedAt.toISOString()}:null})),
+   physicalTransitMinor:physical.toString(),postedTransitMinor:posted.toString(),externalPostingCreated:false,fundsMoved:false};
+  const parsed=transferEventWorkspaceSchema.safeParse(raw);if(!parsed.success)throw new ApiProblem(409,"CONFLICT","Event journal evidence cannot be reconciled.");return parsed.data;
+ }
+ async eventJournal(req:AuthRequest,id:string){
+  return this.db.$transaction(async tx=>this.eventView(tx,await this.journalScope(tx,req,id)),{timeout:20000});
+ }
+ async eventJournalCommand(req:AuthRequest,id:string,input:TransferEventCommand,key:string){
+  if(process.env.INTERNAL_TRANSFER_EVENT_JOURNALS_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Event journal commands are disabled.");
+  try{return await this.db.$transaction(async tx=>{
+   const ctx=await this.journalScope(tx,req,id),{actor,row,sourceId,destinationId}=ctx;
+   const hash=tokenHash(JSON.stringify(input)),base={reference:input.reference,note:input.note,requestKey:key,requestHash:hash};
+   const replay=(r:{requestKey:string;requestHash:string},who:string)=>{if(r.requestKey!==key||r.requestHash!==hash||who!==actor.id)throw conflict();};
+   const audit=async(entityId:string,action:string)=>tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.event_accounting_"+action,entityId,details:{transferId:id,reference:input.reference,externalPostingCreated:false,fundsMoved:false}}});
+   if(input.action==="decide"){
+    const j=await tx.transferEventJournalRequest.findFirst({where:{id:input.journalId,transferId:id},include:{decision:true,period:{include:{closure:true,decision:true}}}});
+    if(!j)throw missing();
+    if(j.decision){replay(j.decision,j.decision.reviewedBy);return this.eventView(tx,ctx);}
+    if(j.period.closure||j.period.decision?.outcome!=="approved")throw conflict();
+    if([j.requestedBy,row.requestedBy,row.dispatch?.dispatchedBy,row.closure?.closedBy].includes(actor.id)
+      ||await tx.internalTransferReceipt.findFirst({where:{transferId:id,receivedBy:actor.id},select:{id:true}})
+      ||await tx.internalTransferDiscrepancy.findFirst({where:{transferId:id,OR:[{observedBy:actor.id},{resolution:{is:{reviewedBy:actor.id}}},{dispositionRequests:{some:{decision:{is:{outcome:"approved"}},OR:[{requestedBy:actor.id},{decision:{is:{reviewedBy:actor.id}}}]}}}]},select:{id:true}}))throw deny();
+    const d=await tx.transferEventJournalDecision.create({data:{requestId:j.id,outcome:input.outcome,reviewedBy:actor.id,...base}});await audit(d.id,input.action);
+   }else{
+    const old=await tx.transferEventJournalRequest.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}}});
+    if(old){replay(old,old.requestedBy);return this.eventView(tx,ctx);}
+    if(await tx.transferJournalRequest.findFirst({where:{transferId:id,OR:[{decision:{is:null}},{decision:{is:{outcome:"approved"}}}]},select:{id:true}})||await tx.transferEventJournalRequest.findFirst({where:{transferId:id,decision:{is:null}},select:{id:true}})||await tx.transferEventJournalRequest.count({where:{transferId:id}})>=500)throw conflict();
+    const period=await tx.transferAccountingPeriod.findFirst({where:{id:input.periodId,sourceId,destinationId,inventoryInTransit:{not:null},decision:{is:{outcome:"approved"}},closure:{is:null}}});
+    if(!period)throw conflict();
+    const sources=await this.eventSources(tx,id);
+    let eventKey:string,postingOn:string,reversalOfId:string|null=null;
+    if(input.action==="submit_event"){
+     const next=sources.find(s=>!s.activeJournalId);if(!next||next.eventKey!==input.eventKey)throw conflict();eventKey=next.eventKey;postingOn=next.postingOn;
+    }else{
+     const latest=[...sources].reverse().find(s=>s.activeJournalId);
+     if(!latest||latest.activeJournalId!==input.journalId)throw conflict();eventKey=latest.eventKey;postingOn=input.postingOn;reversalOfId=input.journalId;
+    }
+    const plan=await tx.$queryRaw<Array<{expected_lines:Prisma.JsonValue;total_minor:string}>>`SELECT expected_lines,total_minor::text FROM transfer_event_plan(${id},${period.id},${eventKey},${reversalOfId}::text,${postingOn}::date)`;
+    if(plan.length!==1||!Array.isArray(plan[0].expected_lines))throw conflict();
+    const j=await tx.transferEventJournalRequest.create({data:{transferId:id,periodId:period.id,eventKey,kind:reversalOfId?"reversal":"event",reversalOfId,postingOn:new Date(postingOn+"T00:00:00Z"),lines:plan[0].expected_lines as Prisma.InputJsonValue,totalMinor:BigInt(plan[0].total_minor),requestedBy:actor.id,...base}});
+    await audit(j.id,input.action);
+   }
+   return this.eventView(tx,ctx);
+  },{timeout:20000});}catch(e){
+   if(e instanceof Prisma.PrismaClientKnownRequestError&&((e.code==="P2010"&&String(e.meta?.code)==="23514")||e.code==="P2004"||e.code==="P2002"))throw conflict();
+   throw e;
+  }
+ }
+
  private async journalScope(tx:Prisma.TransactionClient,req:AuthRequest,id:string){
   const actor=await this.actor(tx,req);
   if(actor.role!=="admin")throw deny();
@@ -482,7 +547,7 @@ export class TransferRequisitionService{
   return {actor,row,sourceId,destinationId};
  }
  private journalAccounts(p:Prisma.TransferAccountingPeriodGetPayload<object>){
-  return {sourceInventory:p.sourceInventory,destinationInventory:p.destinationInventory,quarantineInventory:p.quarantineInventory,inventoryLoss:p.inventoryLoss,inventoryRounding:p.inventoryRounding};
+  return {sourceInventory:p.sourceInventory,destinationInventory:p.destinationInventory,quarantineInventory:p.quarantineInventory,inventoryLoss:p.inventoryLoss,inventoryRounding:p.inventoryRounding,...(p.inventoryInTransit?{inventoryInTransit:p.inventoryInTransit}:{})};
  }
  private async journalView(tx:Prisma.TransactionClient,ctx:Awaited<ReturnType<TransferRequisitionService["journalScope"]>>){
   const periods=await tx.transferAccountingPeriod.findMany({where:{sourceId:ctx.sourceId,destinationId:ctx.destinationId},include:{decision:true,closure:true},orderBy:[{from:"desc"},{id:"desc"}],take:101});
@@ -529,7 +594,8 @@ export class TransferRequisitionService{
     }else{
      if(p.closure){replay(p.closure,p.closure.closedBy);return this.journalView(tx,ctx);}
      if(p.requestedBy===actor.id)throw deny();
-     if(p.decision?.outcome!=="approved"||await tx.transferJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}}))throw conflict();
+     if(p.decision?.outcome!=="approved"||await tx.transferJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}})||await tx.transferEventJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}}))throw conflict();
+     if(p.inventoryInTransit){const blocked=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT EXISTS(SELECT 1 FROM "InternalTransferRequest" t CROSS JOIN LATERAL transfer_event_sources(t.id) s WHERE t."sourceId"=${sourceId} AND t."destinationId"=${destinationId} AND (s.occurred_at AT TIME ZONE 'UTC')::date BETWEEN ${p.from.toISOString().slice(0,10)}::date AND ${p.to.toISOString().slice(0,10)}::date AND NOT EXISTS(SELECT 1 FROM transfer_event_active(t.id) a WHERE a.event_key=s.event_key) AND NOT EXISTS(SELECT 1 FROM "TransferJournalRequest" r JOIN "TransferJournalDecision" d ON d."requestId"=r.id AND d.outcome='approved' WHERE r."transferId"=t.id AND r.kind='original' AND NOT EXISTS(SELECT 1 FROM "TransferJournalRequest" v JOIN "TransferJournalDecision" x ON x."requestId"=v.id AND x.outcome='approved' WHERE v."reversalOfId"=r.id))) AS blocked`;if(blocked[0]?.blocked||p.to.toISOString().slice(0,10)>=new Date().toISOString().slice(0,10))throw conflict();}
      const c=await tx.transferAccountingClosure.create({data:{periodId:p.id,closedBy:actor.id,...base}});
      await audit(c.id,input.action);
     }
@@ -542,6 +608,7 @@ export class TransferRequisitionService{
     if(input.postingOn<from||input.postingOn>to||input.postingOn>today||await tx.transferJournalRequest.count({where:{transferId:id}})>=100||await tx.transferJournalRequest.findFirst({where:{transferId:id,decision:{is:null}},select:{id:true}}))throw conflict();
     let lines:TransferJournalLine[],totalMinor:bigint,reversalOfId:string|null=null;
     if(input.action==="submit_journal"){
+     if(await tx.transferEventJournalRequest.findFirst({where:{transferId:id,OR:[{decision:{is:null}},{decision:{is:{outcome:"approved"}}}]},select:{id:true}}))throw conflict();
      if(await tx.transferJournalRequest.findFirst({where:{transferId:id,kind:"original",decision:{is:{outcome:"approved"}}},select:{id:true}}))throw conflict();
      const [view]=await this.views(tx,[row]);
      const parsed=internalTransferListSchema.safeParse({items:[view],capped:false});
