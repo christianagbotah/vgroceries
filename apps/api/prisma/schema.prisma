@@ -286,6 +286,7 @@ model StockLot {
   @@index([positionId, kind, quarantined, expiryDate])
   transferReceiptLine InternalTransferReceiptLine?
   transferDispositionDecision InternalTransferDispositionDecision? @relation("TransferDispositionQuarantineLot")
+  transferCustodyRelease TransferCustodyDecision? @relation("TransferCustodyReleaseLot")
 }
 
 model StockAdjustment {
@@ -346,6 +347,7 @@ model StockReceipt {
   supplierHandover ProcurementSupplierHandover?
   transferReceipt InternalTransferReceipt?
   transferDispositionDecision InternalTransferDispositionDecision? @relation("TransferDispositionStockReceipt")
+  transferCustodyDecision TransferCustodyDecision?
 }
 
 model StockMovement {
@@ -2377,6 +2379,7 @@ model InternalTransferDispositionDecision {
   requestKey String
   requestHash String
   decidedAt DateTime @default(now()) @db.Timestamptz(3)
+  custodyRequests TransferCustodyRequest[]
 }
 
 model TransferAccountingPeriod {
@@ -2457,6 +2460,42 @@ model TransferJournalDecision {
   requestId String @unique
   request TransferJournalRequest @relation(fields:[requestId], references:[id], onDelete:Restrict)
   outcome String
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model TransferCustodyRequest {
+  id String @id @default(uuid())
+  dispositionId String
+  disposition InternalTransferDispositionDecision @relation(fields:[dispositionId], references:[id], onDelete:Restrict)
+  action String
+  quantity Decimal @db.Decimal(15,3)
+  nominalValueMinor BigInt
+  originalValueMinor BigInt
+  reference String
+  note String
+  requestedBy String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision TransferCustodyDecision?
+  @@unique([dispositionId,requestKey])
+  @@index([dispositionId,requestedAt])
+}
+model TransferCustodyDecision {
+  id String @id @default(uuid())
+  requestId String @unique
+  request TransferCustodyRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  outcome String
+  approvedDispositionId String? @unique
+  receiptId String? @unique
+  receipt StockReceipt? @relation(fields:[receiptId],references:[id],onDelete:Restrict)
+  releaseLotId String? @unique
+  releaseLot StockLot? @relation("TransferCustodyReleaseLot",fields:[releaseLotId],references:[id],onDelete:Restrict)
   reviewedBy String
   reference String
   note String

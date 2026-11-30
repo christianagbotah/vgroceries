@@ -236,6 +236,19 @@ export const apiOps = {
     if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Discrepancy outcome unknown; refresh or retry the same request.");
     return p.data;
   },
+  transferCustody:async(id:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferCustodyWorkspaceSchema}=await import("../../packages/contracts/src/transfer-custody");
+    const p=transferCustodyWorkspaceSchema.safeParse(await api("inventory.verified.transfers.custody",{query:{id}}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Custody evidence could not be verified.");return p.data;
+  },
+  transferCustodyCommand:async(id:string,raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferCustodyCommandSchema,transferCustodyWorkspaceSchema}=await import("../../packages/contracts/src/transfer-custody");
+    const body=transferCustodyCommandSchema.parse(raw);
+    const p=transferCustodyWorkspaceSchema.safeParse(await api("inventory.verified.transfers.custody-command",{query:{id},body,idempotencyKey:key}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Custody outcome unknown; refresh or retry unchanged request.");return p.data;
+  },
   transferJournal:async(id:string)=>{
     if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
     const {transferJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-journal");
