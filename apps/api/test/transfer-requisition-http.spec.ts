@@ -227,6 +227,26 @@ test("destination receipts are scoped, idempotent, partial and conserve original
   }finally{if(oldClose===undefined)delete process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;else process.env.INTERNAL_TRANSFER_CLOSE_ENABLED=oldClose;}
   assert.equal((await call(url,"POST",{...first,receiptReference:"DIFFERENT"},a,"receive-1")).status,409);
   assert.equal((await call(url,"POST",{...evidence,receiptReference:"OVER",lines:[{dispatchLotId:lot.id,quantity:"2"}]},a,"receive-over")).status,409);
+  const discrepancyUrl=route+"/"+row.id+"/discrepancies";
+  const oldDiscrepancies=process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED;
+  const observation={action:"observe",dispatchLotId:lot.id,kind:"missing",quantity:"1.5",reference:"MISSING-1",note:"Synthetic missing units inspection",confirmed:true};
+  let observationId="";
+  try{
+   process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="false";
+   assert.equal((await call(discrepancyUrl,"POST",observation,a,"discrepancy-1")).status,503);
+   process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="true";
+   assert.equal((await call(discrepancyUrl,"POST",observation,b,"discrepancy-1")).status,404);
+   assert.equal((await call(discrepancyUrl,"POST",{...observation,quantity:"2"},a,"discrepancy-1")).status,409);
+   const observed=await call(discrepancyUrl,"POST",observation,a,"discrepancy-1");
+   assert.equal(observed.status,200,JSON.stringify(observed.payload));observationId=observed.payload.data.items[0].id;
+   assert.equal(observed.payload.data.items[0].observedValueMinor,"3750");
+   assert.equal((await call(discrepancyUrl,"POST",observation,a,"discrepancy-1")).payload.data.items[0].id,observationId);
+   assert.equal((await call(discrepancyUrl,"POST",{...observation,reference:"MISSING-2"},a,"discrepancy-2")).status,409);
+   assert.equal((await call(discrepancyUrl,"GET",undefined,await login("other"))).status,404);
+   const resolution={action:"resolve_missing",discrepancyId:observationId,reference:"FOUND-1",note:"Synthetic independent receipt check",confirmed:true};
+   assert.equal((await call(discrepancyUrl,"POST",resolution,admin,"resolution-1")).status,409);
+   await assert.rejects(db.internalTransferDiscrepancy.update({where:{id:observationId},data:{note:"Altered"}}));
+  }finally{if(oldDiscrepancies===undefined)delete process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED;else process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED=oldDiscrepancies;}
   const final=await Promise.all([call(url,"POST",{...evidence,receiptReference:"FINAL",lines:[{dispatchLotId:lot.id,quantity:"1.5"}]},a,"receive-2"),call(url,"POST",{...evidence,receiptReference:"FINAL",lines:[{dispatchLotId:lot.id,quantity:"1.5"}]},a,"receive-2")]);
   assert.ok(final.every(r=>r.status===200),JSON.stringify(final));
   assert.equal(final[0].payload.data.id,final[1].payload.data.id);
@@ -242,6 +262,19 @@ test("destination receipts are scoped, idempotent, partial and conserve original
   process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="true";
   try{
    assert.equal((await call(closeUrl,"POST",{...closeBody,confirmedReconciliation:false},admin,"transfer-close-1")).status,400);
+   assert.equal((await call(closeUrl,"POST",closeBody,admin,"transfer-close-1")).status,409);
+   await assert.rejects(db.internalTransferClosure.create({data:{transferId:row.id,closedBy:"admin-commerce",requestKey:"invalid-close",requestHash:"synthetic",closeReference:"INVALID",reviewNote:"Synthetic bypass attempt",acceptedValueMinor:6250n,receiptCount:2}}));
+   process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="true";
+   try{
+    const resolution={action:"resolve_missing",discrepancyId:observationId,reference:"FOUND-1",note:"Synthetic independent receipt check",confirmed:true};
+    assert.equal((await call(discrepancyUrl,"POST",resolution,a,"resolution-1")).status,403);
+    const resolved=await call(discrepancyUrl,"POST",resolution,admin,"resolution-1");
+    assert.equal(resolved.status,200,JSON.stringify(resolved.payload));
+    assert.equal(resolved.payload.data.items[0].resolution.acceptedAtResolution,"2.5");
+    assert.equal((await call(discrepancyUrl,"POST",resolution,admin,"resolution-1")).payload.data.items[0].resolution.id,resolved.payload.data.items[0].resolution.id);
+    assert.equal(await db.internalTransferDiscrepancyResolution.count({where:{discrepancyId:observationId}}),1);
+    assert.equal(await db.stockMovement.count({where:{reason:"internal_transfer_receipt"}}),2);
+   }finally{if(oldDiscrepancies===undefined)delete process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED;else process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED=oldDiscrepancies;}
    const results=await Promise.all([call(closeUrl,"POST",closeBody,admin,"transfer-close-1"),call(closeUrl,"POST",closeBody,admin,"transfer-close-1")]);
    assert.ok(results.every(r=>r.status===200),JSON.stringify(results));
    assert.equal(results[0].payload.data.closure.id,results[1].payload.data.closure.id);
@@ -261,3 +294,36 @@ test("destination receipts are scoped, idempotent, partial and conserve original
  }finally{if(old===undefined)delete process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;else process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED=old;}
 });
 
+
+test("damaged observed goods cannot enter saleable stock or be resolved as located missing stock",async()=>{
+ const a=await login("requester"),b=await login("source"),admin=await login("admin-commerce");
+ const request=await call(route,"POST",{destinationId:"loc_accra",note:"Disputed goods fixture",lines:[{variantId:"var-rice",quantity:"0.5"}]},a,"disputed-transfer-1");
+ assert.equal(request.status,201,JSON.stringify(request.payload));
+ const id=request.payload.data.id;
+ assert.equal((await call(route+"/"+id+"/decision","POST",{action:"authorize",version:1,sourceId:"loc_b",note:"Authorized"},admin)).status,200);
+ assert.equal((await call(route+"/"+id+"/reserve","POST",{version:2},b)).status,200);
+ const dispatched=await call(route+"/"+id+"/dispatch","POST",{version:3,handoverReference:"DISPUTED-HANDOVER"},b);
+ assert.equal(dispatched.status,200,JSON.stringify(dispatched.payload));
+ const lot=dispatched.payload.data.dispatch.lots[0].id;
+ const u=route+"/"+id+"/discrepancies";
+ const oldD=process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED,oldR=process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;
+ process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="true";process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED="true";
+ try{
+  const body={action:"observe",dispatchLotId:lot,kind:"damaged",quantity:"0.5",reference:"DAMAGED-1",note:"Synthetic visibly damaged lot",confirmed:true};
+  assert.equal((await call(u,"POST",{...body,kind:"expired"},a,"damage-invalid-expiry")).status,409);
+  const observed=await call(u,"POST",body,a,"damage-observation-1");
+  assert.equal(observed.status,200,JSON.stringify(observed.payload));
+  const observation=observed.payload.data.items[0];
+  assert.equal(observation.observedValueMinor,"1250");
+  const movements=await db.stockMovement.count();
+  const r=await call(route+"/"+id+"/receive","POST",{receiptReference:"UNSAFE-RECEIPT",inspectionNote:"Synthetic receipt attempt",confirmedPhysicalInspection:true,lines:[{dispatchLotId:lot,quantity:"0.5"}]},a,"damage-receipt-1");
+  assert.equal(r.status,409,JSON.stringify(r.payload));
+  assert.equal((await call(u,"POST",{action:"resolve_missing",discrepancyId:observation.id,reference:"UNSAFE-RESOLUTION",note:"Synthetic invalid resolution",confirmed:true},admin,"damage-resolution-1")).status,409);
+  assert.equal(await db.stockMovement.count(),movements);
+  assert.equal(await db.internalTransferReceipt.count({where:{transferId:id}}),0);
+  assert.equal(await db.internalTransferDiscrepancyResolution.count({where:{discrepancyId:observation.id}}),0);
+ }finally{
+  if(oldD===undefined)delete process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED;else process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED=oldD;
+  if(oldR===undefined)delete process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;else process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED=oldR;
+ }
+});

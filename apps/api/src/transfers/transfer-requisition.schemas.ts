@@ -28,3 +28,12 @@ export type TransferReceiptInput=z.infer<typeof transferReceiptSchema>;
 
 export const transferCloseSchema=z.strictObject({version:z.literal(4),closeReference:id.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),reviewNote:note.refine(s=>s.length>=8),confirmedReconciliation:z.literal(true)});
 export type TransferCloseInput=z.infer<typeof transferCloseSchema>;
+
+export const discrepancyKindSchema=z.enum(["missing","damaged","expired","quantity_mismatch"]);
+const discrepancyReference=id.refine(s=>!/[\u0000-\u001f\u007f]/.test(s));
+const discrepancyNote=note.refine(s=>s.length>=8);
+export const transferDiscrepancyCommandSchema=z.discriminatedUnion("action",[
+ z.strictObject({action:z.literal("observe"),dispatchLotId:id,kind:discrepancyKindSchema,quantity:z.string().regex(/^\d{1,12}(\.\d{1,3})?$/).refine(s=>Number(s)>0),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("resolve_missing"),discrepancyId:id,reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+]);
+export type TransferDiscrepancyCommand=z.infer<typeof transferDiscrepancyCommandSchema>;

@@ -5,7 +5,7 @@ import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {TransferRequisitionService} from "./transfer-requisition.service";
 import {InventoryModule} from "../inventory/inventory.controller";
-import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema} from "./transfer-requisition.schemas";
+import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema,transferDiscrepancyCommandSchema} from "./transfer-requisition.schemas";
 
 @ApiExcludeController()
 @Controller("inventory/transfer-requisitions")
@@ -55,6 +55,14 @@ export class TransferRequisitionController{
   const parsed=transferReceiptSchema.safeParse(raw);
   if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Physical inspection, valid receipt lines, reference and Idempotency-Key required.");
   return {ok:true,data:await this.service.receive(req,id,parsed.data,key)};
+ }
+ @Get(":id/discrepancies") @Header("Cache-Control","private, no-store")
+ async discrepancies(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.discrepancies(req,id)};}
+ @Post(":id/discrepancies") @HttpCode(200)
+ async discrepancy(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){
+  const parsed=transferDiscrepancyCommandSchema.safeParse(raw);
+  if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed discrepancy evidence and Idempotency-Key required.");
+  return {ok:true,data:await this.service.discrepancyCommand(req,id,parsed.data,key)};
  }
  @Post(":id/close") @HttpCode(200)
  async close(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){

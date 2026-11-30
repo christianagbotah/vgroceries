@@ -221,6 +221,21 @@ export const apiOps = {
     if(!parsed.success)throw new ApiError("BAD_RESPONSE","Action outcome could not be verified. Refresh before retrying.");
     return parsed.data.items[0];
   },
+  transferDiscrepancies:async(id:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferDiscrepancyRegisterSchema}=await import("../../packages/contracts/src/internal-transfers");
+    const p=transferDiscrepancyRegisterSchema.safeParse(await api("inventory.verified.transfers.discrepancies",{query:{id}}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Discrepancy evidence could not be verified.");
+    return p.data;
+  },
+  transferDiscrepancyCommand:async(id:string,raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferDiscrepancyCommandSchema,transferDiscrepancyRegisterSchema}=await import("../../packages/contracts/src/internal-transfers");
+    const body=transferDiscrepancyCommandSchema.parse(raw);
+    const p=transferDiscrepancyRegisterSchema.safeParse(await api("inventory.verified.transfers.discrepancy-command",{query:{id},body,idempotencyKey:key}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Discrepancy outcome unknown; refresh or retry the same request.");
+    return p.data;
+  },
   closeInternalTransfer:async(id:string,raw:unknown,key:string)=>{
     if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN","Real staff session required.");
     const {closeInternalTransferSchema,internalTransferListSchema}=await import("../../packages/contracts/src/internal-transfers");
