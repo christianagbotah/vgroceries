@@ -60,7 +60,7 @@ function refundOpenApiSurface(): string {
 
 test("production OpenAPI exposes the Refunds Authority plus the Hubtel callback on a 177-path surface", () => {
   for (const path of refundPaths) assert.ok(document.paths[path], `missing ${path}`);
-  assert.equal(Object.keys(document.paths).length, 214);
+  assert.equal(Object.keys(document.paths).length, 215);
   for (const absent of [
     "/api/v1/refunds/manual",
     "/api/v1/refunds/cash",

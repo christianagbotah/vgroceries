@@ -4,7 +4,7 @@ import {AccessGuard} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {TransferRequisitionService} from "./transfer-requisition.service";
-import {transferJournalCommandSchema} from "@variety/contracts";
+import {transferJournalCommandSchema,transferCustodyCommandSchema} from "@variety/contracts";
 import {InventoryModule} from "../inventory/inventory.controller";
 import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema,transferDiscrepancyCommandSchema} from "./transfer-requisition.schemas";
 
@@ -64,6 +64,14 @@ export class TransferRequisitionController{
   const parsed=transferDiscrepancyCommandSchema.safeParse(raw);
   if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed discrepancy evidence and Idempotency-Key required.");
   return {ok:true,data:await this.service.discrepancyCommand(req,id,parsed.data,key)};
+ }
+ @Get(":id/custody") @Header("Cache-Control","private, no-store")
+ async custody(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.custody(req,id)};}
+ @Post(":id/custody") @HttpCode(200) @Header("Cache-Control","private, no-store")
+ async custodyCommand(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){
+  const parsed=transferCustodyCommandSchema.safeParse(raw);
+  if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed custody evidence and Idempotency-Key required.");
+  return {ok:true,data:await this.service.custodyCommand(req,id,parsed.data,key)};
  }
  @Get(":id/journal") @Header("Cache-Control","private, no-store")
  async journal(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.journal(req,id)};}

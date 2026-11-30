@@ -11,6 +11,7 @@ import {normalizeAllocationQuantity} from "../inventory/allocation.values";
 import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
 import {previewTransferReceipt} from "./transfer-receipt-preview";
 import {planTransferDiscrepancy,mayResolveLocatedMissing,type DiscrepancyKind} from "./transfer-discrepancy-policy";
+import {transferCustodyWorkspaceSchema,type TransferCustodyCommand} from "@variety/contracts";
 import {planFinalTransferDisposition} from "./transfer-disposition-policy";
 import {internalTransferListSchema,reconcileTransferCarryingValues,transferJournalLineSchema,transferJournalWorkspaceSchema,type TransferJournalCommand} from "@variety/contracts";
 import {planClosedTransferJournal,reverseTransferJournal,validateTransferAccountMapping,type ApprovedTransferPeriod,type TransferJournalLine} from "./transfer-journal-policy";
@@ -382,6 +383,78 @@ export class TransferRequisitionService{
   const decided=await tx.internalTransferDispositionDecision.create({data:{requestId:p.id,outcome:input.outcome,approvedDispatchLotId:input.outcome==="approved"?lot.id:null,stockReceiptId,quarantineLotId,reviewedBy:actor.id,reference:input.reference,note:input.note,requestKey:key,requestHash:hash}});
   await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.disposition_"+input.outcome,entityId:row.id,details:{dispositionRequestId:p.id,decisionId:decided.id,kind:p.kind,quantity:p.quantity.toString(),valueMinor:p.valueMinor.toString(),quarantineLotId,financialPostingCreated:false}}});
   if(quarantineLotId)await tx.outboxEvent.create({data:{type:"inventory.transfer_quarantined",aggregateId:row.id,payload:{quarantineLotId,destinationId:row.destinationId}}});
+ }
+
+
+ private async custodyScope(tx:Prisma.TransactionClient,req:AuthRequest,id:string){
+  const actor=await this.actor(tx,req);
+  await tx.$queryRaw`SELECT id FROM "InternalTransferRequest" WHERE id=${id} FOR UPDATE`;
+  const row=await tx.internalTransferRequest.findUnique({where:{id},include});
+  if(!row?.dispatch||(actor.role!=="admin"&&!actor.locationIds.includes(row.destinationId)))throw missing();
+  return {actor,row};
+ }
+ private async custodyRows(tx:Prisma.TransactionClient,id:string){
+  return tx.internalTransferDispositionDecision.findMany({where:{outcome:"approved",quarantineLotId:{not:null},request:{kind:"quarantine",discrepancy:{transferId:id}}},
+   include:{request:{include:{discrepancy:true}},quarantineLot:{include:{position:{include:{variant:true,location:true}}}},custodyRequests:{include:{decision:true},orderBy:[{requestedAt:"desc"},{id:"desc"}]}},orderBy:[{decidedAt:"asc"},{id:"asc"}],take:101});
+ }
+ private async custodyView(tx:Prisma.TransactionClient,ctx:Awaited<ReturnType<TransferRequisitionService["custodyScope"]>>){
+  const rows=await this.custodyRows(tx,ctx.row.id),today=new Date().toISOString().slice(0,10);
+  const raw={transferId:ctx.row.id,actorId:ctx.actor.id,commandsEnabled:process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED==="true",closed:!!ctx.row.closure,financialPostingCreated:false,items:rows.map(x=>{
+   const l=x.quarantineLot;if(!l)throw conflict();const r=x.request;
+   return {dispositionId:x.id,lotId:l.id,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,kind:r.discrepancy.kind,quantity:r.quantity.toString(),heldQuantity:l.quantity.toString(),nominalValueMinor:(r.valueMinor-r.roundingMinor).toString(),originalValueMinor:r.valueMinor.toString(),releaseEligible:r.discrepancy.kind==="quantity_mismatch"&&!!l.expiryDate&&l.expiryDate.toISOString().slice(0,10)>today&&l.position.variant.active&&l.position.location.active&&l.quarantined&&l.quantity.eq(r.quantity),
+    requests:x.custodyRequests.map(q=>({id:q.id,action:q.action,quantity:q.quantity.toString(),nominalValueMinor:q.nominalValueMinor.toString(),originalValueMinor:q.originalValueMinor.toString(),requestedBy:q.requestedBy,reference:q.reference,note:q.note,requestedAt:q.requestedAt.toISOString(),decision:q.decision?{id:q.decision.id,outcome:q.decision.outcome,reviewedBy:q.decision.reviewedBy,reference:q.decision.reference,note:q.decision.note,decidedAt:q.decision.decidedAt.toISOString(),releaseLotId:q.decision.releaseLotId}:null}))};
+  })};
+  const parsed=transferCustodyWorkspaceSchema.safeParse(raw);if(!parsed.success)throw conflict();return parsed.data;
+ }
+ async custody(req:AuthRequest,id:string){return this.db.$transaction(async tx=>this.custodyView(tx,await this.custodyScope(tx,req,id)),{timeout:20000});}
+ async custodyCommand(req:AuthRequest,id:string,input:TransferCustodyCommand,key:string){
+  if(process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Transfer custody commands are not enabled.");
+  return this.db.$transaction(async tx=>{
+   const ctx=await this.custodyScope(tx,req,id),{row,actor}=ctx;
+   const hash=tokenHash(JSON.stringify(input)),base={reference:input.reference,note:input.note,requestKey:key,requestHash:hash};
+   const items=await this.custodyRows(tx,id);
+   const x=items.find(x=>input.action==="request"?x.id===input.dispositionId:x.custodyRequests.some(q=>q.id===input.requestId));
+   if(!x||!x.quarantineLot)throw missing();
+   const l=x.quarantineLot,r=x.request;
+   if(input.action==="decide"&&actor.role!=="admin")throw deny();
+   const replay=(p:{requestKey:string;requestHash:string},who:string)=>{if(p.requestKey!==key||p.requestHash!==hash||who!==actor.id)throw conflict();};
+   const audit=async(entityId:string,action:string)=>tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.custody_"+action,entityId,details:{transferId:id,dispositionId:x.id,reference:input.reference,financialPostingCreated:false}}});
+   const q=input.action==="decide"?x.custodyRequests.find(q=>q.id===input.requestId):null;
+   if(input.action==="request"){
+    const old=x.custodyRequests.find(q=>q.requestKey===key);
+    if(old){replay(old,old.requestedBy);return this.custodyView(tx,ctx);}
+   }else if(q?.decision){replay(q.decision,q.decision.reviewedBy);return this.custodyView(tx,ctx);}
+   if(!row.closure||!l.position.location.active||!l.quarantined||l.kind!=="regular"||!l.quantity.eq(r.quantity)||l.quantity.lte(0))throw conflict();
+   await tx.$queryRaw`SELECT 1::int FROM lock_transfer_custody(${x.id})`;
+   const today=new Date().toISOString().slice(0,10);
+   const releaseEligible=r.discrepancy.kind==="quantity_mismatch"&&l.position.variant.active&&!!l.expiryDate&&l.expiryDate.toISOString().slice(0,10)>today;
+   if(await tx.reservation.findFirst({where:{lotId:l.id,state:"active",expiresAt:{gt:new Date()}},select:{id:true}}))throw conflict();
+   if(input.action==="request"){
+    if(x.custodyRequests.length>=20||x.custodyRequests.some(q=>!q.decision||q.decision.outcome==="approved")||(input.resolution==="release"&&!releaseEligible))throw conflict();
+    const created=await tx.transferCustodyRequest.create({data:{dispositionId:x.id,action:input.resolution,quantity:l.quantity,nominalValueMinor:r.valueMinor-r.roundingMinor,originalValueMinor:r.valueMinor,requestedBy:actor.id,...base}});
+    await audit(created.id,"requested");
+   }else{
+    if(!q||[q.requestedBy,r.discrepancy.observedBy,r.requestedBy,x.reviewedBy].includes(actor.id))throw deny();
+    if(input.outcome==="approved"&&q.action==="release"&&!releaseEligible)throw conflict();
+    let receiptId:string|null=null,releaseLotId:string|null=null;
+    if(input.outcome==="approved"){
+     const receipt=await tx.stockReceipt.create({data:{receivedBy:actor.id,note:"Verified post-closure quarantine custody "+q.action}});receiptId=receipt.id;
+     if(q.action==="release"){
+      const released=await tx.stockLot.create({data:{positionId:l.positionId,receiptId,lotNumber:l.lotNumber,expiryDate:l.expiryDate,unitCostMinor:l.unitCostMinor,quantity:q.quantity,kind:"regular",quarantined:false}});
+      releaseLotId=released.id;
+     }
+    }
+    const d=await tx.transferCustodyDecision.create({data:{requestId:q.id,outcome:input.outcome,approvedDispositionId:input.outcome==="approved"?x.id:null,receiptId,releaseLotId,reviewedBy:actor.id,...base}});
+    if(receiptId){
+     await tx.stockLot.update({where:{id:l.id},data:{quantity:"0"}});
+     await tx.stockMovement.create({data:{lotId:l.id,receiptId,delta:q.quantity.neg(),resultingQty:"0",actorId:actor.id,reason:q.action==="release"?"transfer_custody_release_out":"transfer_custody_dispose"}});
+     if(releaseLotId)await tx.stockMovement.create({data:{lotId:releaseLotId,receiptId,delta:q.quantity,resultingQty:q.quantity,actorId:actor.id,reason:"transfer_custody_release_in"}});
+     await tx.outboxEvent.create({data:{type:"inventory.transfer_custody_resolved",aggregateId:id,payload:{dispositionId:x.id,lotId:l.id,releaseLotId,action:q.action}}});
+    }
+    await audit(d.id,input.outcome);
+   }
+   return this.custodyView(tx,ctx);
+  },{timeout:20000});
  }
 
  private async journalScope(tx:Prisma.TransactionClient,req:AuthRequest,id:string){

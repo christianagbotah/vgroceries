@@ -446,3 +446,67 @@ test("closed transfer accounting is balanced, independently approved, immutable 
   assert.equal(reversed.payload.data.externalPostingCreated,false);assert.equal(reversed.payload.data.fundsMoved,false);
  }finally{if(old===undefined)delete process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED;else process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED=old;}
 });
+
+test("post-closure custody disposal retains immutable original admission and creates one exact movement",async()=>{
+ const a=await login("requester"),source=await login("source"),admin=await login("admin-commerce"),reviewer=await login("finance-review");
+ const x=await db.internalTransferDispositionDecision.findFirstOrThrow({where:{outcome:"approved",request:{discrepancy:{kind:"damaged"}}},include:{request:{include:{discrepancy:true}},quarantineLot:true}});
+ assert.ok(x.quarantineLot);const lotId=x.quarantineLot.id,id=x.request.discrepancy.transferId,url=route+"/"+id+"/custody";
+ const old=process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED;
+ const evidence={reference:"DISPOSAL-TEST",note:"Synthetic witnessed disposal evidence",confirmed:true};
+ const request={action:"request",dispositionId:x.id,resolution:"dispose",...evidence};
+ try{
+  process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED="false";
+  assert.equal((await call(url,"GET",undefined,source)).status,404);
+  assert.equal((await call(url,"POST",request,a,"custody-dispose-1")).status,503);
+  process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED="true";
+  assert.equal((await call(url,"POST",{...request,resolution:"release"},a,"custody-release-no")).status,409);
+  const count=await db.stockMovement.count(),lots=await db.stockLot.count(),journals=await db.transferJournalRequest.count();
+  const req=await call(url,"POST",request,a,"custody-dispose-1");assert.equal(req.status,200,JSON.stringify(req.payload));
+  const q=req.payload.data.items[0].requests[0];assert.equal(q.quantity,"0.5");
+  assert.equal((await call(url,"POST",request,a,"custody-dispose-1")).payload.data.items[0].requests[0].id,q.id);
+  assert.equal((await call(url,"POST",request,a,"custody-dispose-2")).status,409);
+  const decision={action:"decide",requestId:q.id,outcome:"approved",...evidence};
+  assert.equal((await call(url,"POST",decision,admin,"custody-approve-1")).status,403);
+  assert.equal((await call(url,"POST",decision,a,"custody-approve-1")).status,403);
+  await assert.rejects(db.stockLot.update({where:{id:lotId},data:{quantity:0}}));
+  const results=await Promise.all([call(url,"POST",decision,reviewer,"custody-approve-1"),call(url,"POST",decision,reviewer,"custody-approve-1")]);assert.ok(results.every(r=>r.status===200),JSON.stringify(results));
+  const result=results[0].payload.data;assert.equal(result.items[0].heldQuantity,"0");assert.equal(result.items[0].requests[0].decision.releaseLotId,null);
+  assert.equal(result.financialPostingCreated,false);assert.equal(await db.stockMovement.count(),count+1);assert.equal(await db.stockLot.count(),lots);assert.equal(await db.transferJournalRequest.count(),journals);
+  assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:lotId}})).quarantined,true);
+  assert.equal(await db.stockMovement.count({where:{lotId,reason:"internal_transfer_quarantine"}}),1);
+  assert.equal(await db.stockMovement.count({where:{lotId,reason:"transfer_custody_dispose"}}),1);
+  assert.equal((await db.internalTransferClosure.findUniqueOrThrow({where:{transferId:id}})).quarantinedValueMinor,x.request.valueMinor);
+  await assert.rejects(db.stockLot.update({where:{id:lotId},data:{quarantined:false}}));
+  await assert.rejects(db.transferCustodyDecision.update({where:{id:result.items[0].requests[0].decision.id},data:{note:"Tampered"}}));
+ }finally{if(old===undefined)delete process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED;else process.env.INTERNAL_TRANSFER_CUSTODY_ENABLED=old;}
+});
+test("verified quantity mismatch release creates linked fresh saleable lot without altering admission or original value",async()=>{
+ const a=await login("requester"),source=await login("other"),admin=await login("admin-commerce"),closer=await login("admin-close"),reviewer=await login("finance-review");
+ const pos=await db.stockPosition.create({data:{variantId:"var-rice",locationId:"loc_c"}});
+ await db.stockLot.create({data:{positionId:pos.id,lotNumber:"C-CUSTODY-TEST",expiryDate:new Date("2099-01-01T00:00:00Z"),quantity:"1",unitCostMinor:333}});
+ const created=await call(route,"POST",{destinationId:"loc_accra",note:"Synthetic mismatch fixture",lines:[{variantId:"var-rice",quantity:"1"}]},a,"custody-mismatch-transfer");
+ assert.equal(created.status,201,JSON.stringify(created.payload));const id=created.payload.data.id;
+ assert.equal((await call(route+"/"+id+"/decision","POST",{action:"authorize",version:1,sourceId:"loc_c",note:"Authorized"},admin)).status,200);
+ assert.equal((await call(route+"/"+id+"/reserve","POST",{version:2},source)).status,200);
+ const dispatch=await call(route+"/"+id+"/dispatch","POST",{version:3,handoverReference:"C-MISMATCH"},source);
+ assert.equal(dispatch.status,200,JSON.stringify(dispatch.payload));const lot=dispatch.payload.data.dispatch.lots[0],u=route+"/"+id+"/discrepancies",url=route+"/"+id+"/custody";
+ const keys=["INTERNAL_TRANSFER_DISCREPANCIES_ENABLED","INTERNAL_TRANSFER_DISPOSITIONS_ENABLED","INTERNAL_TRANSFER_CLOSE_ENABLED","INTERNAL_TRANSFER_CUSTODY_ENABLED"] as const,old=keys.map(k=>process.env[k]);
+ keys.forEach(k=>process.env[k]="true");
+ const evidence={reference:"MISMATCH-CHECK",note:"Synthetic verified physical identity and safe handling",confirmed:true};
+ try{
+  const obs=await call(u,"POST",{action:"observe",dispatchLotId:lot.id,kind:"quantity_mismatch",quantity:"1",...evidence},a,"custody-obs-2");assert.equal(obs.status,200,JSON.stringify(obs.payload));
+  const req=await call(u,"POST",{action:"request_disposition",discrepancyId:obs.payload.data.items[0].id,kind:"quarantine",...evidence},a,"custody-q-2");assert.equal(req.status,200,JSON.stringify(req.payload));
+  const dec=await call(u,"POST",{action:"decide_disposition",requestId:req.payload.data.items[0].dispositionRequests[0].id,outcome:"approved",...evidence},admin,"custody-q-approve-2");assert.equal(dec.status,200,JSON.stringify(dec.payload));
+  const d=dec.payload.data.items[0].dispositionRequests[0].decision,request={action:"request",dispositionId:d.id,resolution:"release",...evidence};
+  assert.equal((await call(url,"POST",request,a,"custody-release-2")).status,409);
+  const closed=await call(route+"/"+id+"/close","POST",{version:4,closeReference:"MISMATCH-CLOSE",reviewNote:"Synthetic separate custody closure",confirmedReconciliation:true},closer,"custody-close-2");assert.equal(closed.status,200,JSON.stringify(closed.payload));
+  const pending=await call(url,"POST",request,a,"custody-release-2");assert.equal(pending.status,200,JSON.stringify(pending.payload));assert.equal(pending.payload.data.items[0].releaseEligible,true);
+  const q=pending.payload.data.items[0].requests[0],count=await db.stockMovement.count();
+  const decision={action:"decide",requestId:q.id,outcome:"approved",...evidence};
+  const approved=await call(url,"POST",decision,reviewer,"custody-release-approve-2");assert.equal(approved.status,200,JSON.stringify(approved.payload));
+  const result=approved.payload.data.items[0],released=await db.stockLot.findUniqueOrThrow({where:{id:result.requests[0].decision.releaseLotId}}),held=await db.stockLot.findUniqueOrThrow({where:{id:d.quarantineLotId}});
+  assert.equal(result.heldQuantity,"0");assert.equal(released.quantity.toString(),"1");assert.equal(released.quarantined,false);assert.equal(held.quarantined,true);assert.equal(released.lotNumber,held.lotNumber);assert.equal(released.unitCostMinor,held.unitCostMinor);assert.equal(released.positionId,held.positionId);assert.deepEqual(released.expiryDate,held.expiryDate);assert.equal(await db.stockMovement.count(),count+2);
+  assert.equal((await call(url,"POST",decision,reviewer,"custody-release-approve-2")).status,200);
+  assert.equal(await db.stockMovement.count(),count+2);assert.equal((await call(url,"POST",request,a,"custody-release-new")).status,409);
+ }finally{keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});}
+});
