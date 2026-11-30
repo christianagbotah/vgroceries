@@ -595,3 +595,7 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #302 exact candidate CI 46439405273/API 46439405382 passed; merged 46812a6e1ef9214b4525da498bb61efacdecfb52 with exact tree match. Pure custody accounting policy only.
 - [ ] Read-only custody source reconstruction against approved active aggregate/event journals, nominal allocation and actual approved custody evidence: candidate migration and integration regression. Exact CI/restore rehearsal required; no mutation or route activation.
 - [ ] Persistent custody journal request/decision/reversal authority, admission dependency, period closure, contract/UI/report and external GL/operational acceptance. Independent encrypted offsite recovery remains outstanding.
+
+### 2026-11-30 — custody source and journal authority
+- [x] #303 exact CI 46461587655/API 46461586709 passed; isolated rehearsal 83 restored migrations plus 076, then 077 with 133 existing table fingerprints unchanged and unknown sources rejected. Merged 51b734ec00ef1b4bd6927eb788c3e38674c1d1ec. Integrated checks and release remain separate.
+- [ ] Custody journal database authority candidate: append-only requests and decisions, exact evidence, independent review, admission reversal dependency, period close protection, schema and integration regressions. API/UI/report/idempotent audit and isolated upgrade rehearsal still required; no operational activation.

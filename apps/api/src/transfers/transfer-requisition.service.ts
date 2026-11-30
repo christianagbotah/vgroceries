@@ -510,6 +510,7 @@ export class TransferRequisitionService{
     if([j.requestedBy,row.requestedBy,row.dispatch?.dispatchedBy,row.closure?.closedBy].includes(actor.id)
       ||await tx.internalTransferReceipt.findFirst({where:{transferId:id,receivedBy:actor.id},select:{id:true}})
       ||await tx.internalTransferDiscrepancy.findFirst({where:{transferId:id,OR:[{observedBy:actor.id},{resolution:{is:{reviewedBy:actor.id}}},{dispositionRequests:{some:{decision:{is:{outcome:"approved"}},OR:[{requestedBy:actor.id},{decision:{is:{reviewedBy:actor.id}}}]}}}]},select:{id:true}}))throw deny();
+    if(input.outcome==="approved"&&j.reversalOfId)await this.ensureAdmissionReversible(tx,id,j.reversalOfId,"event");
     const d=await tx.transferEventJournalDecision.create({data:{requestId:j.id,outcome:input.outcome,reviewedBy:actor.id,...base}});await audit(d.id,input.action);
    }else{
     const old=await tx.transferEventJournalRequest.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}}});
@@ -523,7 +524,9 @@ export class TransferRequisitionService{
      const next=sources.find(s=>!s.activeJournalId);if(!next||next.eventKey!==input.eventKey)throw conflict();eventKey=next.eventKey;postingOn=next.postingOn;
     }else{
      const latest=[...sources].reverse().find(s=>s.activeJournalId);
-     if(!latest||latest.activeJournalId!==input.journalId)throw conflict();eventKey=latest.eventKey;postingOn=input.postingOn;reversalOfId=input.journalId;
+     if(!latest||latest.activeJournalId!==input.journalId)throw conflict();
+     await this.ensureAdmissionReversible(tx,id,input.journalId,"event");
+     eventKey=latest.eventKey;postingOn=input.postingOn;reversalOfId=input.journalId;
     }
     const plan=await tx.$queryRaw<Array<{expected_lines:Prisma.JsonValue;total_minor:string}>>`SELECT expected_lines,total_minor::text FROM transfer_event_plan(${id},${period.id},${eventKey},${reversalOfId}::text,${postingOn}::date)`;
     if(plan.length!==1||!Array.isArray(plan[0].expected_lines))throw conflict();
@@ -537,6 +540,10 @@ export class TransferRequisitionService{
   }
  }
 
+ private async ensureAdmissionReversible(tx:Prisma.TransactionClient,id:string,admissionId:string,mode:"aggregate"|"event"){
+  const rows=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT EXISTS(SELECT 1 FROM "TransferCustodyJournalRequest" r LEFT JOIN "TransferCustodyJournalDecision" d ON d."requestId"=r.id WHERE r."transferId"=${id} AND (CASE WHEN ${mode}='aggregate' THEN r."admissionAggregateId" ELSE r."admissionEventId" END)=${admissionId} AND (d.id IS NULL OR (r.kind='original' AND d.outcome='approved' AND EXISTS(SELECT 1 FROM transfer_custody_journal_active(r."custodyDecisionId") a WHERE a.id=r.id)))) AS blocked`;
+  if(rows[0]?.blocked)throw new ApiProblem(409,"CONFLICT","Reverse dependent custody recognition first.");
+ }
  private async journalScope(tx:Prisma.TransactionClient,req:AuthRequest,id:string){
   const actor=await this.actor(tx,req);
   if(actor.role!=="admin")throw deny();
@@ -599,6 +606,8 @@ export class TransferRequisitionService{
      if(p.requestedBy===actor.id)throw deny();
      if(p.decision?.outcome!=="approved"||await tx.transferJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}})||await tx.transferEventJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}}))throw conflict();
      if(p.inventoryInTransit){const blocked=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT EXISTS(SELECT 1 FROM "InternalTransferRequest" t CROSS JOIN LATERAL transfer_event_sources(t.id) s WHERE t."sourceId"=${sourceId} AND t."destinationId"=${destinationId} AND (s.occurred_at AT TIME ZONE 'UTC')::date BETWEEN ${p.from.toISOString().slice(0,10)}::date AND ${p.to.toISOString().slice(0,10)}::date AND NOT EXISTS(SELECT 1 FROM transfer_event_active(t.id) a WHERE a.event_key=s.event_key) AND NOT EXISTS(SELECT 1 FROM "TransferJournalRequest" r JOIN "TransferJournalDecision" d ON d."requestId"=r.id AND d.outcome='approved' WHERE r."transferId"=t.id AND r.kind='original' AND NOT EXISTS(SELECT 1 FROM "TransferJournalRequest" v JOIN "TransferJournalDecision" x ON x."requestId"=v.id AND x.outcome='approved' WHERE v."reversalOfId"=r.id))) AS blocked`;if(blocked[0]?.blocked||p.to.toISOString().slice(0,10)>=new Date().toISOString().slice(0,10))throw conflict();}
+     const custodyBlocked=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT EXISTS(SELECT 1 FROM "TransferCustodyJournalRequest" r LEFT JOIN "TransferCustodyJournalDecision" d ON d."requestId"=r.id WHERE r."periodId"=${p.id} AND d.id IS NULL) OR EXISTS(SELECT 1 FROM "TransferCustodyDecision" d JOIN "TransferCustodyRequest" q ON q.id=d."requestId" JOIN "InternalTransferDispositionDecision" x ON x.id=q."dispositionId" JOIN "InternalTransferDispositionRequest" z ON z.id=x."requestId" JOIN "InternalTransferDiscrepancy" o ON o.id=z."discrepancyId" JOIN "InternalTransferRequest" t ON t.id=o."transferId" WHERE d.outcome='approved' AND t."sourceId"=${sourceId} AND t."destinationId"=${destinationId} AND (d."decidedAt" AT TIME ZONE 'UTC')::date BETWEEN ${p.from.toISOString().slice(0,10)}::date AND ${p.to.toISOString().slice(0,10)}::date AND NOT EXISTS(SELECT 1 FROM transfer_custody_journal_active(d.id))) AS blocked`;
+     if(custodyBlocked[0]?.blocked)throw new ApiProblem(409,"CONFLICT","Pending or unrecognized custody accounting prevents period closure.");
      const c=await tx.transferAccountingClosure.create({data:{periodId:p.id,closedBy:actor.id,...base}});
      await audit(c.id,input.action);
     }
@@ -626,6 +635,7 @@ export class TransferRequisitionService{
     }else{
      const original=await tx.transferJournalRequest.findFirst({where:{id:input.originalId,transferId:id,kind:"original",decision:{is:{outcome:"approved"}}}});
      if(!original||original.totalMinor===0n||original.postingOn.toISOString().slice(0,10)>input.postingOn||await tx.transferJournalRequest.findFirst({where:{reversalOfId:original.id,decision:{is:{outcome:"approved"}}},select:{id:true}}))throw conflict();
+     await this.ensureAdmissionReversible(tx,id,original.id,"aggregate");
      if(!Array.isArray(original.lines))throw conflict();
      try{lines=reverseTransferJournal(original.lines.map(l=>transferJournalLineSchema.parse(l)));}catch{throw conflict();}
      totalMinor=original.totalMinor;reversalOfId=original.id;
@@ -640,6 +650,7 @@ export class TransferRequisitionService{
     if([j.requestedBy,row.requestedBy,row.dispatch.dispatchedBy,row.closure.closedBy].includes(actor.id)
       ||await tx.internalTransferReceipt.findFirst({where:{transferId:id,receivedBy:actor.id},select:{id:true}})
       ||await tx.internalTransferDiscrepancy.findFirst({where:{transferId:id,OR:[{observedBy:actor.id},{resolution:{is:{reviewedBy:actor.id}}},{dispositionRequests:{some:{decision:{is:{outcome:"approved"}},OR:[{requestedBy:actor.id},{decision:{is:{reviewedBy:actor.id}}}]}}}]},select:{id:true}}))throw deny();
+    if(input.outcome==="approved"&&j.reversalOfId)await this.ensureAdmissionReversible(tx,id,j.reversalOfId,"aggregate");
     const d=await tx.transferJournalDecision.create({data:{requestId:j.id,outcome:input.outcome,reviewedBy:actor.id,...base}});
     await audit(d.id,input.action);
    }
