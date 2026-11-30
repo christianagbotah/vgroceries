@@ -1,7 +1,7 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {reconcileTransferCarryingValues} from "../../../packages/contracts/src/transfer-financial-reconciliation";
-import type {InternalTransferRow} from "../../../packages/contracts/src/internal-transfers";
+import {reconcileTransferCarryingValues} from "@variety/contracts";
+import type {InternalTransferRow} from "@variety/contracts";
 function evidence(){
  return {id:"t1",sourceId:"s",destinationId:"d",dispatch:{totalValueMinor:"100",lots:[{id:"l",lotNumber:"B1",quantity:"1",valueMinor:"100"}]},receiptProgress:{state:"closed",acceptedValueMinor:"60",quarantinedValueMinor:"30",lossValueMinor:"10",outstandingValueMinor:"0",lots:[{dispatchLotId:"l",acceptedQuantity:"0.6",quarantinedQuantity:"0.3",lostQuantity:"0.1",remainingQuantity:"0",acceptedValueMinor:"60",quarantinedValueMinor:"30",lossValueMinor:"10",outstandingValueMinor:"0"}]},closure:{acceptedValueMinor:"60",quarantinedValueMinor:"30",lossValueMinor:"10"}} as unknown as InternalTransferRow;
 }
