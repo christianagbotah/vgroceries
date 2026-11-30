@@ -25,3 +25,6 @@ export const transferReceiptSchema=z.strictObject({
  .refine(lines=>new Set(lines.map(l=>l.dispatchLotId)).size===lines.length),
 });
 export type TransferReceiptInput=z.infer<typeof transferReceiptSchema>;
+
+export const transferCloseSchema=z.strictObject({version:z.literal(4),closeReference:id.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),reviewNote:note.refine(s=>s.length>=8),confirmedReconciliation:z.literal(true)});
+export type TransferCloseInput=z.infer<typeof transferCloseSchema>;

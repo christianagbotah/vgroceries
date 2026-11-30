@@ -10,7 +10,7 @@ export function TransferReceiptAction({row,options,onReload}:{row:InternalTransf
  const [open,setOpen]=useState(false),[quantities,setQuantities]=useState<Record<string,string>>({}),[reference,setReference]=useState(""),[note,setNote]=useState(""),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
  const lock=useRef(false),retry=useRef<{body:unknown;key:string}|null>(null);
  const [uncertain,setUncertain]=useState(false);
- const eligible=!!row.receiptCommandsEnabled&&row.status==="in_transit"&&!!row.receiptProgress&&row.receiptProgress.state!=="fully_received_pending_close"&&(options.role==="admin"||options.locations.some(l=>l.id===row.destinationId));
+ const eligible=!!row.receiptCommandsEnabled&&row.status==="in_transit"&&!!row.receiptProgress&&row.receiptProgress.state!=="fully_received_pending_close"&&row.receiptProgress.state!=="closed"&&(options.role==="admin"||options.locations.some(l=>l.id===row.destinationId));
  if(!eligible&&!open)return null;
  const lots=row.dispatch?.lots.filter(l=>row.receiptProgress?.lots.some(p=>p.dispatchLotId===l.id&&Number(p.remainingQuantity)>0))??[];
  function begin(){setQuantities({});setReference("");setNote("");setConfirmed(false);setError("");retry.current=null;setUncertain(false);setOpen(true);}

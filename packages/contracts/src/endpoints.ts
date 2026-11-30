@@ -96,6 +96,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "inventory.verified.transfers.decision": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/decision"},
   "inventory.verified.transfers.reserve": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/reserve"},
   "inventory.verified.transfers.cancel": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/cancel-reservation"},
+  "inventory.verified.transfers.close": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/close","replayTransport":"headerOnly"},
   "inventory.verified.transfers.receive": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/receive","replayTransport":"headerOnly"},
   "inventory.verified.transfers.dispatch": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/dispatch"},
   "inventory.verified.transfers": {"method": "GET", "path": "/inventory/transfer-requisitions"},

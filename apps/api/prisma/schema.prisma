@@ -1828,6 +1828,21 @@ model InternalTransferRequest {
   @@index([sourceId, status, createdAt])
   dispatch InternalTransferDispatch?
   receipts InternalTransferReceipt[]
+  closure InternalTransferClosure?
+}
+
+model InternalTransferClosure {
+  id String @id @default(uuid())
+  transferId String @unique
+  transfer InternalTransferRequest @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  closedBy String
+  requestKey String
+  requestHash String
+  closeReference String
+  reviewNote String
+  acceptedValueMinor BigInt
+  receiptCount Int
+  closedAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
 model InternalTransferRequestLine {

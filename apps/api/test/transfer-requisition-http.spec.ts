@@ -188,7 +188,7 @@ test("disabled transfer authority refuses reads and writes even for administrato
 });
 
 test("destination receipts are scoped, idempotent, partial and conserve original dispatched value",async()=>{
- const a=await login("requester"),b=await login("source");
+ const a=await login("requester"),b=await login("source"),admin=await login("admin-commerce");
  const row=await db.internalTransferRequest.findFirstOrThrow({where:{status:"in_transit"},include:{dispatch:{include:{lots:true}}}});
  const lot=row.dispatch!.lots[0],url=route+"/"+row.id+"/receive";
  const evidence={inspectionNote:"Synthetic independent physical inspection",confirmedPhysicalInspection:true};
@@ -207,6 +207,15 @@ test("destination receipts are scoped, idempotent, partial and conserve original
   assert.equal((await call(url,"POST",first,a,"receive-1")).payload.data.id,one.payload.data.id);
   assert.equal((await call(url,"POST",{...first,receiptReference:"receipt-1"},a,"duplicate-reference")).status,409);
   const partial=(await call(route,"GET",undefined,a)).payload.data.items.find((r:{id:string})=>r.id===row.id);assert.equal(partial.receiptProgress.state,"partial");
+  const closeUrl=route+"/"+row.id+"/close",closeBody={version:4,closeReference:"RECONCILED-1",reviewNote:"Synthetic independent reconciliation",confirmedReconciliation:true};
+  const oldClose=process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;
+  process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="false";
+  try{
+   assert.equal((await call(closeUrl,"POST",closeBody,admin,"close-1")).status,503);
+   process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="true";
+   assert.equal((await call(closeUrl,"POST",closeBody,a,"close-1")).status,403);
+   assert.equal((await call(closeUrl,"POST",closeBody,admin,"close-1")).status,409);
+  }finally{if(oldClose===undefined)delete process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;else process.env.INTERNAL_TRANSFER_CLOSE_ENABLED=oldClose;}
   assert.equal((await call(url,"POST",{...first,receiptReference:"DIFFERENT"},a,"receive-1")).status,409);
   assert.equal((await call(url,"POST",{...evidence,receiptReference:"OVER",lines:[{dispatchLotId:lot.id,quantity:"2"}]},a,"receive-over")).status,409);
   const final=await Promise.all([call(url,"POST",{...evidence,receiptReference:"FINAL",lines:[{dispatchLotId:lot.id,quantity:"1.5"}]},a,"receive-2"),call(url,"POST",{...evidence,receiptReference:"FINAL",lines:[{dispatchLotId:lot.id,quantity:"1.5"}]},a,"receive-2")]);
@@ -221,6 +230,25 @@ test("destination receipts are scoped, idempotent, partial and conserve original
   assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"branch-b-lot"}})).quantity.toString(),"7.5");
   assert.equal(await db.stockMovement.count({where:{reason:"internal_transfer_receipt"}}),2);
   await assert.rejects(db.internalTransferReceiptLine.update({where:{id:ledger[0].id},data:{valueMinor:0n}}));
+  process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="true";
+  try{
+   assert.equal((await call(closeUrl,"POST",{...closeBody,confirmedReconciliation:false},admin,"close-1")).status,400);
+   const results=await Promise.all([call(closeUrl,"POST",closeBody,admin,"close-1"),call(closeUrl,"POST",closeBody,admin,"close-1")]);
+   assert.ok(results.every(r=>r.status===200),JSON.stringify(results));
+   assert.equal(results[0].payload.data.closure.id,results[1].payload.data.closure.id);
+   assert.equal(results[0].payload.data.receiptProgress.state,"closed");
+   assert.equal(results[0].payload.data.closure.acceptedValueMinor,"6250");
+   assert.equal(results[0].payload.data.closure.receiptCount,2);
+   assert.equal(results[0].payload.data.financialPostingCreated,false);
+   assert.equal((await call(closeUrl,"POST",{...closeBody,reviewNote:"Different evidence"},admin,"close-1")).status,409);
+   assert.equal((await call(closeUrl,"POST",closeBody,admin,"close-2")).status,409);
+   assert.equal((await call(url,"POST",first,a,"receive-1")).payload.data.id,one.payload.data.id);
+   assert.equal((await call(url,"POST",{...first,receiptReference:"AFTER-CLOSE"},a,"after-close")).status,409);
+   assert.equal(await db.internalTransferClosure.count({where:{transferId:row.id}}),1);
+   assert.equal(await db.auditEvent.count({where:{entityId:row.id,action:"transfer.closed"}}),1);
+   assert.equal(await db.stockMovement.count({where:{reason:"internal_transfer_receipt"}}),2);
+   await assert.rejects(db.internalTransferClosure.update({where:{transferId:row.id},data:{reviewNote:"Altered"}}));
+  }finally{if(oldClose===undefined)delete process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;else process.env.INTERNAL_TRANSFER_CLOSE_ENABLED=oldClose;}
  }finally{if(old===undefined)delete process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;else process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED=old;}
 });
 

@@ -17,13 +17,16 @@ export const internalTransferListSchema=z.object({
   reservationStatus:z.enum(["consumed","released","none","expired","active","inconsistent"]),
   stockReserved:z.boolean(),stockMoved:z.boolean(),financialPostingCreated:z.literal(false),
   receiptCommandsEnabled:z.boolean().optional(),
-  receiptProgress:z.object({state:z.enum(["not_received","partial","fully_received_pending_close"]),acceptedValueMinor:minor,outstandingValueMinor:minor,lots:z.array(z.object({dispatchLotId:id,acceptedQuantity:quantity,remainingQuantity:quantity,acceptedValueMinor:minor,outstandingValueMinor:minor}))}).nullable().optional(),
+  closureCommandsEnabled:z.boolean().optional(),
+  closure:z.object({id,closedBy:id,closeReference:z.string(),reviewNote:z.string(),acceptedValueMinor:minor,receiptCount:z.number().int().positive(),closedAt:timestamp}).nullable().optional(),
+  receiptProgress:z.object({state:z.enum(["not_received","partial","fully_received_pending_close","closed"]),acceptedValueMinor:minor,outstandingValueMinor:minor,lots:z.array(z.object({dispatchLotId:id,acceptedQuantity:quantity,remainingQuantity:quantity,acceptedValueMinor:minor,outstandingValueMinor:minor}))}).nullable().optional(),
   dispatch:z.object({
    id,dispatchedAt:timestamp,dispatchedBy:id,handoverReference:z.string().min(1),
    currency:z.literal("GHS"),totalValueMinor:minor,
    lots:z.array(z.object({id,lotId:id,variantId:id,quantity,lotNumber:z.string(),expiryDate:z.iso.date().nullable(),unitCostMinor:z.number().int().min(0).max(2147483647),valueMinor:minor})).min(1),
   }).nullable(),
  }).refine(row=>(row.status==="in_transit")===Boolean(row.dispatch)&&row.stockMoved===Boolean(row.dispatch)
+    && (!row.closure||(row.receiptProgress?.state==="closed"&&row.receiptProgress.outstandingValueMinor==="0"&&row.dispatch?.totalValueMinor===row.closure.acceptedValueMinor&&row.receiptProgress.lots.every(l=>l.remainingQuantity==="0"&&l.outstandingValueMinor==="0")))
     && (!row.stockReserved||(row.status==="reserved"&&row.reservationStatus==="active"))
     && (!row.dispatch||(/^\d{1,19}$/.test(row.dispatch.totalValueMinor)&&row.dispatch.lots.every(l=>/^\d{1,19}$/.test(l.valueMinor))&&row.dispatch.lots.reduce((sum,lot)=>sum+BigInt(lot.valueMinor),BigInt(0))===BigInt(row.dispatch.totalValueMinor))),
     {message:"Transfer evidence does not reconcile"})).max(100),
@@ -66,3 +69,5 @@ export function availableTransferActions(row:InternalTransferRow,options:Transfe
 
 export const receiveInternalTransferSchema=z.strictObject({receiptReference:boundedId.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),inspectionNote:safeNote.refine(s=>s.length>=8),confirmedPhysicalInspection:z.literal(true),lines:z.array(z.strictObject({dispatchLotId:boundedId,quantity:quantity.refine(s=>Number(s)>0)})).min(1).max(100).refine(rows=>new Set(rows.map(r=>r.dispatchLotId)).size===rows.length)});
 export const internalTransferReceiptSchema=z.object({id,transferId:id,receiptReference:z.string(),inspectionNote:z.string(),receivedBy:id,createdAt:timestamp,lines:z.array(z.object({dispatchLotId:id,destinationLotId:id,quantity,valueMinor:minor,roundingMinor:z.string().regex(/^-?\d+$/)})).min(1).max(100),financialPostingCreated:z.literal(false)});
+
+export const closeInternalTransferSchema=z.strictObject({version:z.literal(4),closeReference:boundedId.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),reviewNote:safeNote.refine(s=>s.length>=8),confirmedReconciliation:z.literal(true)});
