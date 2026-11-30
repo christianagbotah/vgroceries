@@ -582,3 +582,10 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] RC47 deployed from 6bf77b83e461757ce091e7e75174ee614da6bd79; main CI 46377254383/API 46377254390, release 46387658219, 83 migrations unchanged, protected routes and report bundles verified.
 - [x] #299 exact CI 46387781420/API 46387781430 passed; merged 7dd45db0ad13bbb5f0a79eea761f444c9ab9dacc. Manual and retention diagnostics; no deletion authorized.
 - [ ] Persistent cross-period event authority, incorporating #298: API, contract, UI, migration and integration candidate. Require exact CI, restore rehearsal and release. Unified reporting, subsequent custody accounting and independent external GL evidence remain open.
+
+### 2026-11-30 — cross-period accounting integration
+- [x] #300 exact CI 46408556749/API 46408556780 passed, isolated rehearsal preserved 131 existing table fingerprints, two new tables empty; exact migration checksum matched. Merged 09d10b7b277a4c618c518a69aebc9f2006f6ecc1. #298 incorporated with exact blob match.
+- [x] #301 exact CI 46431618888/API 46431624608 passed; merged 4a57e2fb5d481c3af757fd0e04f8e806263669ca, exact tested tree match.
+- [ ] RC49 integrated CI 46438687468/API 46438687502, package verified release with RC48 operator manual, fresh checksum backup, 83-to-84 migration and rollback-safe deploy. RC47 remains active; no stock/financial activation.
+- [ ] Post-closure quarantine custody accounting: pure nominal-value policy and regressions, then immutable admission allocation, custody source recognition, dependent reversal/period closure safeguards, independent approval, combined reporting and operational acceptance.
+- [ ] Independent encrypted offsite recovery and external GL reconciliation remain outstanding.
