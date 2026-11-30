@@ -35,5 +35,7 @@ const discrepancyNote=note.refine(s=>s.length>=8);
 export const transferDiscrepancyCommandSchema=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("observe"),dispatchLotId:id,kind:discrepancyKindSchema,quantity:z.string().regex(/^\d{1,12}(\.\d{1,3})?$/).refine(s=>Number(s)>0),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
  z.strictObject({action:z.literal("resolve_missing"),discrepancyId:id,reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("request_disposition"),discrepancyId:id,kind:z.enum(["quarantine","loss"]),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("decide_disposition"),requestId:id,outcome:z.enum(["approved","rejected"]),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
 ]);
 export type TransferDiscrepancyCommand=z.infer<typeof transferDiscrepancyCommandSchema>;

@@ -35,6 +35,7 @@ before(async()=>{
  await seedCommerceFixtures(db);
  await db.location.createMany({data:[{id:"loc_b",name:"Branch B"},{id:"loc_c",name:"Branch C"}]});
  const passwordHash=await hashPassword(commerceTestPassword);
+ await db.user.create({data:{id:"admin-close",email:"admin-close@example.test",name:"Independent closer",role:"admin",passwordHash}});
  for(const [id,locationId] of [["requester","loc_accra"],["source","loc_b"],["other","loc_c"]]){
   await db.user.create({data:{id,email:id+"@example.test",name:id,role:"inventory_manager",passwordHash,locations:{create:{locationId}}}});
  }
@@ -306,7 +307,7 @@ test("damaged observed goods cannot enter saleable stock or be resolved as locat
  assert.equal(dispatched.status,200,JSON.stringify(dispatched.payload));
  const lot=dispatched.payload.data.dispatch.lots[0].id;
  const u=route+"/"+id+"/discrepancies";
- const oldD=process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED,oldR=process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;
+ const oldD=process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED,oldR=process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED,oldP=process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED,oldC=process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;
  process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="true";process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED="true";
  try{
   const body={action:"observe",dispatchLotId:lot,kind:"damaged",quantity:"0.5",reference:"DAMAGED-1",note:"Synthetic visibly damaged lot",confirmed:true};
@@ -322,8 +323,80 @@ test("damaged observed goods cannot enter saleable stock or be resolved as locat
   assert.equal(await db.stockMovement.count(),movements);
   assert.equal(await db.internalTransferReceipt.count({where:{transferId:id}}),0);
   assert.equal(await db.internalTransferDiscrepancyResolution.count({where:{discrepancyId:observation.id}}),0);
+  const disposition={action:"request_disposition",discrepancyId:observation.id,kind:"quarantine",reference:"QUARANTINE-REQUEST",note:"Synthetic signed physical custody evidence",confirmed:true};
+  process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED="false";
+  assert.equal((await call(u,"POST",disposition,a,"quarantine-request-1")).status,503);
+  process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED="true";
+  assert.equal((await call(u,"POST",disposition,b,"quarantine-request-1")).status,404);
+  assert.equal((await call(u,"POST",{...disposition,kind:"loss"},a,"quarantine-request-1")).status,409);
+  const requested=await call(u,"POST",disposition,a,"quarantine-request-1");
+  assert.equal(requested.status,200,JSON.stringify(requested.payload));
+  const p=requested.payload.data.items[0].dispositionRequests[0];
+  assert.equal(p.quantity,"0.5");assert.equal(p.valueMinor,"1250");
+  assert.equal((await call(u,"POST",disposition,a,"quarantine-request-1")).payload.data.items[0].dispositionRequests[0].id,p.id);
+  assert.equal((await call(u,"POST",disposition,a,"quarantine-request-2")).status,409);
+  const decision={action:"decide_disposition",requestId:p.id,outcome:"approved",reference:"QUARANTINE-CHECK",note:"Synthetic independent physical custody verification",confirmed:true};
+  assert.equal((await call(u,"POST",decision,a,"quarantine-decision-1")).status,403);
+  const rejected=await call(u,"POST",{...decision,outcome:"rejected"},admin,"quarantine-reject-1");
+  assert.equal(rejected.status,200,JSON.stringify(rejected.payload));
+  assert.equal(await db.stockMovement.count(),movements);
+  const retried=await call(u,"POST",{...disposition,reference:"QUARANTINE-REQUEST-2"},a,"quarantine-request-2");
+  assert.equal(retried.status,200,JSON.stringify(retried.payload));
+  const p2=retried.payload.data.items[0].dispositionRequests.find((x:{decision:unknown})=>!x.decision);
+  const approvals=await Promise.all([call(u,"POST",{...decision,requestId:p2.id},admin,"quarantine-approve-2"),call(u,"POST",{...decision,requestId:p2.id},admin,"quarantine-approve-2")]);
+  assert.ok(approvals.every(x=>x.status===200),JSON.stringify(approvals));
+  const approved=approvals[0].payload.data.items[0].dispositionRequests.find((x:{id:string})=>x.id===p2.id).decision;
+  assert.equal(approved.outcome,"approved");assert.ok(approved.quarantineLotId);
+  const held=await db.stockLot.findUniqueOrThrow({where:{id:approved.quarantineLotId},include:{position:true}});
+  assert.equal(held.quarantined,true);assert.equal(held.quantity.toString(),"0.5");assert.equal(held.position.locationId,"loc_accra");assert.equal(held.unitCostMinor,2500);
+  assert.equal(await db.stockMovement.count(),movements+1);
+  assert.equal(await db.stockMovement.count({where:{lotId:held.id,reason:"internal_transfer_quarantine"}}),1);
+  await assert.rejects(db.stockLot.update({where:{id:held.id},data:{quarantined:false}}));
+  await assert.rejects(db.internalTransferDispositionDecision.update({where:{id:approved.id},data:{note:"Altered"}}));
+  const progress=(await call(route,"GET",undefined,a)).payload.data.items.find((x:{id:string})=>x.id===id).receiptProgress;
+  assert.equal(progress.state,"fully_accounted_pending_close");assert.equal(progress.quarantinedValueMinor,"1250");assert.equal(progress.acceptedValueMinor,"0");
+  assert.equal(progress.outstandingValueMinor,"0");
+  process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="true";
+  const close={version:4,closeReference:"QUARANTINE-CLOSURE",reviewNote:"Synthetic separate disposition closure review",confirmedReconciliation:true};
+  assert.equal((await call(route+"/"+id+"/close","POST",close,admin,"quarantine-close-1")).status,403);
+  const closed=await call(route+"/"+id+"/close","POST",close,await login("admin-close"),"quarantine-close-1");
+  assert.equal(closed.status,200,JSON.stringify(closed.payload));assert.equal(closed.payload.data.closure.receiptCount,0);
+  assert.equal(closed.payload.data.closure.dispositionCount,1);assert.equal(closed.payload.data.closure.quarantinedValueMinor,"1250");
+  assert.equal(closed.payload.data.financialPostingCreated,false);
  }finally{
   if(oldD===undefined)delete process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED;else process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED=oldD;
   if(oldR===undefined)delete process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED;else process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED=oldR;
+  if(oldP===undefined)delete process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED;else process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED=oldP;
+  if(oldC===undefined)delete process.env.INTERNAL_TRANSFER_CLOSE_ENABLED;else process.env.INTERNAL_TRANSFER_CLOSE_ENABLED=oldC;
  }
+});
+
+test("final missing-stock loss after partial physical receipt reconciles value without admitting nonexistent stock",async()=>{
+ const a=await login("requester"),b=await login("source"),admin=await login("admin-commerce"),closer=await login("admin-close");
+ await db.stockLot.create({data:{id:"branch-b-loss-fixture",positionId:"branch-b-rice",lotNumber:"B-LOSS",expiryDate:new Date("2099-01-01T00:00:00Z"),quantity:"2",unitCostMinor:333}});
+ const request=await call(route,"POST",{destinationId:"loc_accra",note:"Missing stock fixture",lines:[{variantId:"var-rice",quantity:"1.5"}]},a,"missing-transfer-2");
+ assert.equal(request.status,201,JSON.stringify(request.payload));const id=request.payload.data.id;
+ assert.equal((await call(route+"/"+id+"/decision","POST",{action:"authorize",version:1,sourceId:"loc_b",note:"Authorized"},admin)).status,200);
+ assert.equal((await call(route+"/"+id+"/reserve","POST",{version:2},b)).status,200);
+ const dispatched=await call(route+"/"+id+"/dispatch","POST",{version:3,handoverReference:"LOSS-HANDOVER"},b);
+ assert.equal(dispatched.status,200,JSON.stringify(dispatched.payload));assert.equal(dispatched.payload.data.dispatch.lots.length,1);
+ const lot=dispatched.payload.data.dispatch.lots[0],u=route+"/"+id+"/discrepancies",total=BigInt(dispatched.payload.data.dispatch.totalValueMinor);
+ const old={d:process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED,r:process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED,p:process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED,c:process.env.INTERNAL_TRANSFER_CLOSE_ENABLED};
+ process.env.INTERNAL_TRANSFER_DISCREPANCIES_ENABLED="true";process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED="true";process.env.INTERNAL_TRANSFER_DISPOSITIONS_ENABLED="true";process.env.INTERNAL_TRANSFER_CLOSE_ENABLED="true";
+ try{
+  const observed=await call(u,"POST",{action:"observe",dispatchLotId:lot.id,kind:"missing",quantity:"1.5",reference:"LOSS-OBS",note:"Synthetic initial missing-stock observation",confirmed:true},a,"loss-observe-1");
+  assert.equal(observed.status,200,JSON.stringify(observed.payload));
+  const observation=observed.payload.data.items[0];
+  const receipt=await call(route+"/"+id+"/receive","POST",{receiptReference:"LOCATED-PART",inspectionNote:"Synthetic located partial receipt",confirmedPhysicalInspection:true,lines:[{dispatchLotId:lot.id,quantity:"0.5"}]},a,"loss-partial-receipt");
+  assert.equal(receipt.status,200,JSON.stringify(receipt.payload));const accepted=BigInt(receipt.payload.data.lines[0].valueMinor);
+  const req=await call(u,"POST",{action:"request_disposition",discrepancyId:observation.id,kind:"loss",reference:"LOSS-DOCUMENT",note:"Synthetic witnessed final missing stock after search",confirmed:true},a,"loss-request-1");
+  assert.equal(req.status,200,JSON.stringify(req.payload));const p=req.payload.data.items[0].dispositionRequests[0];assert.equal(p.quantity,"1");assert.equal(BigInt(p.valueMinor),total-accepted);
+  const movements=await db.stockMovement.count();const lots=await db.stockLot.count();
+  assert.equal((await call(route+"/"+id+"/receive","POST",{receiptReference:"PENDING-LOSS",inspectionNote:"Synthetic pending loss receipt attempt",confirmedPhysicalInspection:true,lines:[{dispatchLotId:lot.id,quantity:"0.5"}]},a,"loss-pending-receipt")).status,409);
+  const approved=await call(u,"POST",{action:"decide_disposition",requestId:p.id,outcome:"approved",reference:"LOSS-CHECK",note:"Synthetic independent verified missing-stock loss",confirmed:true},admin,"loss-approval-1");
+  assert.equal(approved.status,200,JSON.stringify(approved.payload));assert.equal(approved.payload.data.items[0].dispositionRequests[0].decision.quarantineLotId,null);
+  assert.equal(approved.payload.data.stockMovementCreated,false);assert.equal(await db.stockMovement.count(),movements);assert.equal(await db.stockLot.count(),lots);
+  const closed=await call(route+"/"+id+"/close","POST",{version:4,closeReference:"LOSS-CLOSURE",reviewNote:"Synthetic independent loss reconciliation",confirmedReconciliation:true},closer,"loss-close-1");
+  assert.equal(closed.status,200,JSON.stringify(closed.payload));assert.equal(BigInt(closed.payload.data.closure.acceptedValueMinor),accepted);assert.equal(BigInt(closed.payload.data.closure.lossValueMinor),total-accepted);assert.equal(closed.payload.data.closure.dispositionCount,1);assert.equal(closed.payload.data.financialPostingCreated,false);
+ }finally{for(const [key,val] of [["INTERNAL_TRANSFER_DISCREPANCIES_ENABLED",old.d],["INTERNAL_TRANSFER_RECEIPTS_ENABLED",old.r],["INTERNAL_TRANSFER_DISPOSITIONS_ENABLED",old.p],["INTERNAL_TRANSFER_CLOSE_ENABLED",old.c]] as const){if(val===undefined)delete process.env[key];else process.env[key]=val;}}
 });
