@@ -120,6 +120,7 @@ model Location {
   posStockHolds          PosStockHold[]
   posCashSales           PosCashSale[]
   procurementOrders ProcurementPurchaseOrder[]
+  payablePeriods ProcurementPayablePeriod[]
   physicalStocktakes PhysicalStocktake[]
 }
 
@@ -2175,4 +2176,30 @@ model ProcurementSupplierInvoice {
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([supplierId,normalizedReference])
   @@index([supplierId,issuedOn])
+}
+
+model ProcurementPayablePeriod {
+  id String @id @default(uuid())
+  locationId String
+  location Location @relation(fields:[locationId],references:[id],onDelete:Restrict)
+  reference String @unique
+  from DateTime @db.Date
+  to DateTime @db.Date
+  purchaseClearing String
+  supplierPayable String
+  returnClearing String
+  bank String
+  cash String
+  status String @default("submitted")
+  version Int @default(1)
+  note String
+  requestedBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  decidedBy String?
+  decidedAt DateTime? @db.Timestamptz(3)
+  decisionNote String?
+  closedBy String?
+  closedAt DateTime? @db.Timestamptz(3)
+  closeNote String?
+  @@index([locationId,from,to,status])
 }

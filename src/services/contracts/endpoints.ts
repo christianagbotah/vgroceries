@@ -24,6 +24,8 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.procurement.returns.creditNote":{method:"POST",path:"/admin/purchases/returns/{id}/credit-notes",replayTransport:"headerOnly"},
   "admin.procurement.returns.handover":{method:"POST",path:"/admin/purchases/returns/{id}/handover",replayTransport:"headerOnly"},
   "admin.procurement.returns.action":{method:"POST",path:"/admin/purchases/returns/{id}/actions",replayTransport:"headerOnly"},
+  "admin.procurement.payablePolicy.list":{method:"GET",path:"/admin/purchases/accounting-policy"},
+  "admin.procurement.payablePolicy.command":{method:"POST",path:"/admin/purchases/accounting-policy",replayTransport:"headerOnly"},
   "admin.procurement.purchases.documents":{method:"GET",path:"/admin/purchases/documents"},
   "admin.procurement.purchases.invoice":{method:"POST",path:"/admin/purchases/receipts/{id}/invoice",replayTransport:"headerOnly"},
   "admin.procurement.purchases.receipts":{method:"GET",path:"/admin/purchases/receipts"},

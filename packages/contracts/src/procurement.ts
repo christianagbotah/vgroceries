@@ -162,3 +162,18 @@ export interface SupplierDocumentReconciliationRow {
 export interface SupplierDocumentReconciliationPage {
  locationId:string;locationName:string;q:string;page:number;pageSize:number;observedOn:string;hasNext:boolean;limitReached:boolean;rows:SupplierDocumentReconciliationRow[];
 }
+
+export const payableAccountRoles=["purchaseClearing","supplierPayable","returnClearing","bank","cash"] as const;
+const payableAccountCode=z.string().trim().toUpperCase().regex(/^[A-Z0-9][A-Z0-9._-]{0,31}$/);
+export const payablePolicyInputSchema=z.strictObject({
+ action:z.literal("submit"),from:z.iso.date(),to:z.iso.date(),
+ purchaseClearing:payableAccountCode,supplierPayable:payableAccountCode,returnClearing:payableAccountCode,bank:payableAccountCode,cash:payableAccountCode,
+ note:z.string().trim().min(8).max(500),confirmedAccountMapping:z.literal(true)
+}).refine(v=>v.from<=v.to&&new Set(payableAccountRoles.map(k=>v[k])).size===5,"Period dates and distinct verified account codes are required.");
+export const payablePolicyDecisionSchema=z.strictObject({action:z.enum(["approve","reject","cancel","close"]),id:z.string().uuid(),version:z.number().int().positive().max(2147483646),note:z.string().trim().min(3).max(500)});
+export const payablePolicyCommandSchema=z.union([payablePolicyInputSchema,payablePolicyDecisionSchema]);
+export type PayablePolicyCommand=z.infer<typeof payablePolicyCommandSchema>;
+export type PayablePolicyStatus="submitted"|"open"|"closed"|"rejected"|"cancelled";
+export interface PayablePolicyOutcome{id:string;reference:string;version:number;status:PayablePolicyStatus}
+export interface PayablePolicyRow extends PayablePolicyOutcome{from:string;to:string;purchaseClearing:string;supplierPayable:string;returnClearing:string;bank:string;cash:string;note:string;createdAt:string;decisionNote:string|null;decidedAt:string|null;closedAt:string|null;closeNote:string|null;canDecide:boolean;canCancel:boolean;canClose:boolean}
+export interface PayablePolicyPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:PayablePolicyRow[]}

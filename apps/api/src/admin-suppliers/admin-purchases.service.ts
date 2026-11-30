@@ -1,7 +1,7 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome,SupplierDocumentReconciliationPage,SupplierDocumentReconciliationRow} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome,SupplierDocumentReconciliationPage,SupplierDocumentReconciliationRow,PayablePolicyCommand,PayablePolicyOutcome,PayablePolicyPage,PayablePolicyStatus} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
@@ -103,6 +103,44 @@ export class AdminPurchasesService{
    return {locationId:location.id,locationName:location.name,q,page,pageSize,observedOn,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize)};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
+ async payablePolicies(req:AuthRequest,q:string,page:number):Promise<PayablePolicyPage>{
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required for accounting policies.");
+  return this.db.$transaction(async tx=>{
+   const loc=await this.scope(req,tx),pageSize=25;
+   const rows=await tx.procurementPayablePeriod.findMany({where:{locationId:loc.id,...(q?{OR:[{reference:{contains:q,mode:"insensitive"}},{purchaseClearing:{contains:q,mode:"insensitive"}},{supplierPayable:{contains:q,mode:"insensitive"}},{returnClearing:{contains:q,mode:"insensitive"}},{bank:{contains:q,mode:"insensitive"}},{cash:{contains:q,mode:"insensitive"}}]}:{})},orderBy:[{from:"desc"},{id:"desc"}],skip:(page-1)*pageSize,take:pageSize+1});
+   return {locationId:loc.id,locationName:loc.name,q,page,pageSize,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize).map(r=>({id:r.id,reference:r.reference,status:r.status as PayablePolicyStatus,version:r.version,from:r.from.toISOString().slice(0,10),to:r.to.toISOString().slice(0,10),purchaseClearing:r.purchaseClearing,supplierPayable:r.supplierPayable,returnClearing:r.returnClearing,bank:r.bank,cash:r.cash,note:r.note,createdAt:r.createdAt.toISOString(),decisionNote:r.decisionNote,decidedAt:r.decidedAt?.toISOString()??null,closedAt:r.closedAt?.toISOString()??null,closeNote:r.closeNote,canDecide:r.status==="submitted"&&r.requestedBy!==req.actor.id,canCancel:r.status==="submitted"&&r.requestedBy===req.actor.id,canClose:r.status==="open"&&r.requestedBy!==req.actor.id}))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+ async payablePolicy(req:AuthRequest,input:PayablePolicyCommand,key:string){
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required for accounting policies.");
+  return this.mutate<PayablePolicyOutcome>(req,"procurement.payable_policy_"+input.action,key,input,async(tx,loc)=>{
+   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["payable-policy",loc.id])},0))`;
+   if(input.action==="submit"){
+    const from=new Date(input.from+"T00:00:00Z"),to=new Date(input.to+"T00:00:00Z");
+    if(!Number.isFinite(from.getTime())||!Number.isFinite(to.getTime())||from.toISOString().slice(0,10)!==input.from||to.toISOString().slice(0,10)!==input.to||to.getTime()-from.getTime()>365*86400000)throw new ApiProblem(400,"VALIDATION_FAILED","Accounting period may not exceed 366 days.");
+    if(await tx.procurementPayablePeriod.findFirst({where:{locationId:loc.id,status:{in:["submitted","open","closed"]},from:{lte:to},to:{gte:from}}}))throw new ApiProblem(409,"CONFLICT","This accounting period overlaps an existing or proposed period.");
+    const id=randomUUID(),reference="AP-"+id.toUpperCase();
+    await tx.procurementPayablePeriod.create({data:{id,reference,locationId:loc.id,from,to,purchaseClearing:input.purchaseClearing,supplierPayable:input.supplierPayable,returnClearing:input.returnClearing,bank:input.bank,cash:input.cash,note:input.note,requestedBy:req.actor.id}});
+    return {id,reference,status:"submitted",version:1};
+   }
+   const r=await tx.procurementPayablePeriod.findFirst({where:{id:input.id,locationId:loc.id}});
+   if(!r)throw new ApiProblem(404,"NOT_FOUND","Accounting period not found in this branch.");
+   if(r.version!==input.version)throw new ApiProblem(409,"CONFLICT","Accounting policy revision changed.");
+   const maker=r.requestedBy===req.actor.id;
+   if(input.action==="close"){
+    if(maker)throw new ApiProblem(403,"FORBIDDEN","An independent administrator must close the period.");
+    if(r.status!=="open")throw new ApiProblem(409,"CONFLICT","Only an open period can be closed.");
+    await tx.procurementPayablePeriod.update({where:{id:r.id},data:{status:"closed",version:{increment:1},closedBy:req.actor.id,closedAt:new Date(),closeNote:input.note}});
+    return {id:r.id,reference:r.reference,status:"closed",version:r.version+1};
+   }
+   if(r.status!=="submitted")throw new ApiProblem(409,"CONFLICT","Only submitted accounting policies may be decided.");
+   if(input.action==="cancel"? !maker:maker)throw new ApiProblem(403,"FORBIDDEN","The maker may cancel; independent administrator approval or rejection is required.");
+   if(input.action==="approve"&&await tx.procurementPayablePeriod.findFirst({where:{id:{not:r.id},locationId:loc.id,status:{in:["open","closed"]},from:{lte:r.to},to:{gte:r.from}}}))throw new ApiProblem(409,"CONFLICT","Accounting period overlaps a previously authorized period.");
+   const status:PayablePolicyStatus=input.action==="approve"?"open":input.action==="reject"?"rejected":"cancelled";
+   await tx.procurementPayablePeriod.update({where:{id:r.id},data:{status,version:{increment:1},decidedBy:req.actor.id,decidedAt:new Date(),decisionNote:input.note}});
+   return {id:r.id,reference:r.reference,status,version:r.version+1};
+  });
+ }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{
   const location=await this.scope(req,this.db),{supplierQ,variantQ}=filters;
   const [suppliers,variants]=await Promise.all([
@@ -135,7 +173,7 @@ export class AdminPurchasesService{
   });
   return {supplierId:supplier.id,supplierName:supplier.name,supplierCode:supplier.code,expectedOn:input.expectedOn?new Date(input.expectedOn+"T00:00:00.000Z"):null,note:input.note,totalMinor,lines};
  }
- private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome|SupplierInvoiceEvidenceOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
+ private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome|SupplierInvoiceEvidenceOutcome|PayablePolicyOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx,true),actorId=req.actor.id;
    const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));

@@ -1,0 +1,43 @@
+"use client";
+import {useRef,useState} from "react";
+import Link from "next/link";
+import {api,ApiError} from "@/services/client";
+import {payableAccountRoles,payablePolicyCommandSchema,type PayablePolicyPage,type PayablePolicyRow,type PayablePolicyOutcome} from "@/services/contracts";
+import {useApiData} from "@/features/staff/admin-data";
+import {formatGhanaDate} from "@/lib/ghana-date";
+import {LoadingState,ErrorState,EmptyState} from "@/components/shared/states";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Label} from "@/components/ui/label";
+import {Textarea} from "@/components/ui/textarea";
+import {DateField} from "@/components/ui/date-field";
+import {Dialog,DialogContent,DialogHeader,DialogTitle,DialogDescription,DialogFooter} from "@/components/ui/dialog";
+import {BookOpenCheck} from "lucide-react";
+const labels={purchaseClearing:"Purchase / receipt clearing",supplierPayable:"Supplier payable",returnClearing:"Return clearing",bank:"Bank",cash:"Cash"};
+const blank={purchaseClearing:"",supplierPayable:"",returnClearing:"",bank:"",cash:""};
+type Decision={row:PayablePolicyRow;action:"approve"|"reject"|"cancel"|"close"};
+export default function AccountingPolicyPage(){
+ const [search,setSearch]=useState(""),[q,setQ]=useState(""),[page,setPage]=useState(1),[create,setCreate]=useState(false),[decision,setDecision]=useState<Decision|null>(null);
+ const [codes,setCodes]=useState(blank),[from,setFrom]=useState(""),[to,setTo]=useState(""),[note,setNote]=useState(""),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[failure,setFailure]=useState("");
+ const lock=useRef(false),retry=useRef<{hash:string;key:string}|null>(null);
+ const {data,loading,error,reload}=useApiData(async()=>{const r=await api<PayablePolicyPage>("admin.procurement.payablePolicy.list",{query:{q,page}});if(r.q!==q||r.page!==page||!Array.isArray(r.rows))throw new ApiError("BAD_RESPONSE","Accounting policy list could not be verified.");return r;},[q,page]);
+ function begin(d:Decision|null){setCodes(blank);setFrom("");setTo("");setNote("");setConfirmed(false);setFailure("");retry.current=null;setDecision(d);setCreate(!d);}
+ function close(){if(!lock.current){setCreate(false);setDecision(null)}}
+ async function save(){
+  if(lock.current)return;
+  const parsed=payablePolicyCommandSchema.safeParse(create?{action:"submit",from,to,...codes,note,confirmedAccountMapping:confirmed}:decision?{id:decision.row.id,version:decision.row.version,action:decision.action,note}:null);
+  if(!parsed.success){setFailure("Check the period dates, five distinct verified account codes and confirmation, or the decision note.");return;}
+  const hash=JSON.stringify(parsed.data);if(retry.current?.hash!==hash)retry.current={hash,key:crypto.randomUUID()};
+  lock.current=true;setBusy(true);setFailure("");
+  try{const r=await api<PayablePolicyOutcome>("admin.procurement.payablePolicy.command",{body:parsed.data,idempotencyKey:retry.current.key});const expected=create?"submitted":decision?{approve:"open",reject:"rejected",cancel:"cancelled",close:"closed"}[decision.action]:"";if(!r.id||r.status!==expected||(decision&&(r.id!==decision.row.id||r.version!==decision.row.version+1)))throw new ApiError("BAD_RESPONSE","Accounting policy outcome could not be verified.");setCreate(false);setDecision(null);await reload();}
+  catch(e){setFailure(e instanceof ApiError?e.message:"Unable to verify policy outcome. Retry the same details.");}
+  finally{lock.current=false;setBusy(false);}
+ }
+ return <section className="space-y-4"><header className="flex flex-wrap gap-3 justify-between"><div><h1 className="font-serif text-2xl font-bold">Supplier accounting policy</h1><p className="text-sm text-muted-foreground">{data?.locationName??"Configured purchasing branch"}</p></div><div className="flex flex-wrap gap-2"><Button asChild variant="outline"><Link href="/admin/purchases/documents">Supplier documents</Link></Button><Button variant="outline" disabled={loading} onClick={reload}>Refresh</Button><Button onClick={()=>begin(null)}>New accounting period</Button></div></header>
+ <p className="rounded-xl border bg-card p-3 text-sm">Record the actual approved chart-of-accounts codes and date range. An independent administrator must approve the policy. No chart accounts are invented, and this register does not post invoices, credits or payments. Closing a period is permanent in this workflow.</p>
+ <form className="flex gap-2" onSubmit={e=>{e.preventDefault();setQ(search.trim());setPage(1)}}><Input type="search" aria-label="Search accounting policy" placeholder="Period reference or account code" value={search} maxLength={100} onChange={e=>setSearch(e.target.value)}/><Button type="submit">Search</Button></form>
+ {loading?<LoadingState rows={5} label="Loading accounting policies"/>:error?<ErrorState message={error} onRetry={reload}/>:data?.rows.length?<div className="space-y-3">{data.rows.map(r=><article className="rounded-xl border bg-card p-4 space-y-2" key={r.id}><h2 className="font-semibold break-all">{r.reference}</h2><p className="text-sm capitalize">{formatGhanaDate(r.from)} – {formatGhanaDate(r.to)} · {r.status}</p><div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-3">{payableAccountRoles.map(k=><p key={k}>{labels[k]}: <strong>{r[k]}</strong></p>)}</div><p className="text-sm break-words">{r.note}</p>{r.decisionNote&&<p className="text-sm">Decision: {r.decisionNote}</p>}{r.closeNote&&<p className="text-sm">Closure: {r.closeNote}</p>}<div className="flex flex-wrap gap-2">{r.canDecide&&<><Button size="sm" onClick={()=>begin({row:r,action:"approve"})}>Approve period</Button><Button size="sm" variant="outline" onClick={()=>begin({row:r,action:"reject"})}>Reject</Button></>}{r.canCancel&&<Button size="sm" variant="outline" onClick={()=>begin({row:r,action:"cancel"})}>Cancel</Button>}{r.canClose&&<Button size="sm" variant="outline" onClick={()=>begin({row:r,action:"close"})}>Close period</Button>}</div></article>)}</div>:<EmptyState icon={BookOpenCheck} title="No approved accounting policy recorded"/>}
+ {data?.limitReached&&<p className="text-sm">Narrow the search to see more results.</p>}<nav className="flex justify-between items-center"><Button variant="outline" disabled={loading||page===1} onClick={()=>setPage(p=>p-1)}>Previous</Button><span>Page {page}</span><Button variant="outline" disabled={loading||!!error||!data?.hasNext} onClick={()=>setPage(p=>p+1)}>Next</Button></nav>
+ <Dialog open={create||!!decision} onOpenChange={v=>{if(!v)close()}}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>{create?"New accounting period":decision?.action==="close"?"Close accounting period":(decision?.action??"")+" accounting policy"}</DialogTitle><DialogDescription>{create?"Enter real accounting codes verified against your chart of accounts.":"Review the approved policy and confirm your decision. No financial posting is performed."}</DialogDescription></DialogHeader><form className="space-y-3" onSubmit={e=>{e.preventDefault();void save()}}>{create&&<><div className="grid gap-3 sm:grid-cols-2"><div><Label htmlFor="policy-from">From date</Label><DateField id="policy-from" required disabled={busy} value={from} onValueChange={setFrom}/></div><div><Label htmlFor="policy-to">To date</Label><DateField id="policy-to" required disabled={busy} min={from||undefined} value={to} onValueChange={setTo}/></div>{payableAccountRoles.map(k=><div key={k}><Label htmlFor={"policy-"+k}>{labels[k]}</Label><Input id={"policy-"+k} required maxLength={32} disabled={busy} value={codes[k]} onChange={e=>setCodes(s=>({...s,[k]:e.target.value}))}/></div>)}</div><label className="flex items-start gap-2 text-sm"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/> I verified these five distinct account codes and posting period with the business accounting policy.</label></>}<Label htmlFor="policy-note">Verification / decision note</Label><Textarea id="policy-note" required maxLength={500} value={note} disabled={busy} onChange={e=>setNote(e.target.value)}/>{failure&&<p role="alert" className="text-sm text-destructive">{failure}</p>}<DialogFooter><Button type="button" variant="outline" disabled={busy} onClick={close}>Dismiss</Button><Button type="submit" disabled={busy||(create&&!confirmed)||note.trim().length<(create?8:3)}>{busy?"Saving…":create?"Submit for approval":decision?.action==="close"?"Confirm permanent closure":"Confirm decision"}</Button></DialogFooter></form></DialogContent></Dialog>
+ </section>;
+}
