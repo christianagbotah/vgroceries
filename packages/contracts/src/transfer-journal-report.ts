@@ -1,14 +1,14 @@
 import {z} from "zod";
-import {transferJournalLineSchema} from "./transfer-journal";
+import {transferEventLineSchema} from "./transfer-event-journal";
 const id=z.string().trim().min(1).max(128),day=z.iso.date(),moneyPattern=/^(0|[1-9]\d{0,18})$/;
 const money=z.string().regex(moneyPattern),aggregate=z.string().regex(/^(0|[1-9]\d{0,23})$/);
 const sum=(values:string[])=>values.reduce((s,v)=>s+BigInt(v),BigInt(0));
 export const transferJournalReportQuerySchema=z.strictObject({from:day,to:day,sourceId:id.optional(),destinationId:id.optional()}).refine(q=>q.from<=q.to&&Date.parse(q.to)-Date.parse(q.from)<=92*86400000&&(!q.sourceId||!q.destinationId||q.sourceId!==q.destinationId));
 export type TransferJournalReportQuery=z.infer<typeof transferJournalReportQuerySchema>;
-const row=z.object({journalId:id,transferId:id,periodId:id,sourceId:id,destinationId:id,kind:z.enum(["original","reversal"]),reversalOfId:id.nullable(),postingOn:day,approvedAt:z.iso.datetime(),reference:z.string().min(1).max(128),totalMinor:money,lines:z.array(transferJournalLineSchema).max(5)}).refine(r=>{
+const row=z.object({journalId:id,transferId:id,periodId:id,sourceId:id,destinationId:id,kind:z.enum(["original","reversal","event","event_reversal"]),reversalOfId:id.nullable(),postingOn:day,approvedAt:z.iso.datetime(),reference:z.string().min(1).max(128),totalMinor:money,lines:z.array(transferEventLineSchema).max(6)}).refine(r=>{
  if(!moneyPattern.test(r.totalMinor)||r.lines.some(l=>!moneyPattern.test(l.debitMinor)||!moneyPattern.test(l.creditMinor)))return false;
  const d=sum(r.lines.map(l=>l.debitMinor)),c=sum(r.lines.map(l=>l.creditMinor));
- return d===c&&d===BigInt(r.totalMinor)&&new Set(r.lines.map(l=>l.accountCode.toUpperCase())).size===r.lines.length&&r.sourceId!==r.destinationId&&(r.kind==="original")===(r.reversalOfId===null);
+ return d===c&&d===BigInt(r.totalMinor)&&new Set(r.lines.map(l=>l.accountCode.toUpperCase())).size===r.lines.length&&r.sourceId!==r.destinationId&&new Set(r.lines.map(l=>l.role)).size===r.lines.length&&(["original","event"].includes(r.kind))===(r.reversalOfId===null)&&(!["original","reversal"].includes(r.kind)||(r.lines.length<=5&&r.lines.every(l=>l.role!=="inventoryInTransit")));
 });
 export const transferJournalReportSchema=z.object({scope:transferJournalReportQuerySchema,currency:z.literal("GHS"),items:z.array(row).max(500),debitMinor:aggregate,creditMinor:aggregate,zeroValueCount:z.number().int().nonnegative(),externalPostingCreated:z.literal(false)}).refine(r=>{
  if(!/^(0|[1-9]\d{0,23})$/.test(r.debitMinor)||!/^(0|[1-9]\d{0,23})$/.test(r.creditMinor)||r.items.some(j=>!moneyPattern.test(j.totalMinor)))return false;
@@ -34,7 +34,7 @@ function parseCsv(text:string){
  text=text.replace(/^\uFEFF/,"");
  const rows:string[][]=[];let row:string[]=[],field="",quoted=false,afterQuote=false;
  const endField=()=>{row.push(field);field="";afterQuote=false;if(row.length>6)throw Error("Unexpected statement columns");};
- const endRow=()=>{endField();if(row.length!==6)throw Error("Statement must have exactly six columns");rows.push(row);row=[];if(rows.length>2501)throw Error("Statement exceeds supported line count");};
+ const endRow=()=>{endField();if(row.length!==6)throw Error("Statement must have exactly six columns");rows.push(row);row=[];if(rows.length>3001)throw Error("Statement exceeds supported line count");};
  for(let i=0;i<text.length;i++){
   const c=text[i];
   if(quoted){if(c==='"'){if(text[i+1]==='"'){field+='"';i++;}else{quoted=false;afterQuote=true;}}else field+=c;}

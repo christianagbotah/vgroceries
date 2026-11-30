@@ -462,8 +462,11 @@ export class TransferRequisitionService{
  async accountingReport(req:AuthRequest,scope:TransferJournalReportQuery){
   return this.db.$transaction(async tx=>{
    const actor=await this.actor(tx,req);if(actor.role!=="admin")throw deny();
-   const rows=await tx.transferJournalRequest.findMany({where:{postingOn:{gte:new Date(scope.from+"T00:00:00Z"),lte:new Date(scope.to+"T00:00:00Z")},decision:{is:{outcome:"approved"}},period:{...(scope.sourceId?{sourceId:scope.sourceId}:{}),...(scope.destinationId?{destinationId:scope.destinationId}:{})}},include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
-   if(rows.length>500)throw new ApiProblem(409,"CONFLICT","Narrow report filters to at most 500 approved journals.");
+   const where={postingOn:{gte:new Date(scope.from+"T00:00:00Z"),lte:new Date(scope.to+"T00:00:00Z")},decision:{is:{outcome:"approved"}},period:{...(scope.sourceId?{sourceId:scope.sourceId}:{}),...(scope.destinationId?{destinationId:scope.destinationId}:{})}};
+   const legacy=await tx.transferJournalRequest.findMany({where,include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
+   const events=await tx.transferEventJournalRequest.findMany({where,include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
+   if(legacy.length+events.length>500)throw new ApiProblem(409,"CONFLICT","Narrow report filters to at most 500 approved journals across both accounting modes.");
+   const rows=[...legacy,...events.map(r=>({...r,kind:r.kind==="reversal"?"event_reversal":"event"}))].sort((a,b)=>a.postingOn.getTime()-b.postingOn.getTime()||a.id.localeCompare(b.id));
    const items=rows.map(r=>({journalId:r.id,transferId:r.transferId,periodId:r.periodId,sourceId:r.period.sourceId,destinationId:r.period.destinationId,kind:r.kind,reversalOfId:r.reversalOfId,postingOn:r.postingOn.toISOString().slice(0,10),approvedAt:r.decision?.decidedAt.toISOString(),reference:r.reference,totalMinor:r.totalMinor.toString(),lines:r.lines}));
    const total=rows.reduce((v,r)=>v+r.totalMinor,0n).toString();
    const parsed=transferJournalReportSchema.safeParse({scope,currency:"GHS",items,debitMinor:total,creditMinor:total,zeroValueCount:rows.filter(r=>r.totalMinor===0n).length,externalPostingCreated:false});

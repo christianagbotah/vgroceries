@@ -20,3 +20,13 @@ test("reject duplicates, forged totals, wrong scope and malformed CSV",()=>{
  assert.equal(transferJournalReportSchema.safeParse({...report,debitMinor:"122"}).success,false);
  assert.equal(transferJournalReportSchema.safeParse({...report,scope:{...report.scope,sourceId:"other"}}).success,false);
 });
+
+test("combined report includes in-transit event lines and preserves gross reversal history",()=>{
+ const event={...report.items[0],journalId:"event-1",kind:"event" as const,lines:[{role:"sourceInventory" as const,accountCode:"S",debitMinor:"0",creditMinor:"123"},{role:"inventoryInTransit" as const,accountCode:"T",debitMinor:"123",creditMinor:"0"}]};
+ const reversal={...event,journalId:"event-2",kind:"event_reversal" as const,reversalOfId:"event-1",lines:event.lines.map(l=>({...l,debitMinor:l.creditMinor,creditMinor:l.debitMinor}))};
+ const combined={...report,items:[...report.items,event,reversal],debitMinor:"369",creditMinor:"369"};
+ assert.equal(transferJournalReportSchema.safeParse(combined).success,true);
+ assert.match(serializeTransferJournalCsv(combined),/"event-1","2026-11-03","T","123","0",""/);
+ assert.equal(transferJournalReportSchema.safeParse({...combined,items:[report.items[0],{...event,kind:"original"},reversal]}).success,false);
+ assert.equal(transferJournalReportSchema.safeParse({...combined,items:[report.items[0],event,{...reversal,journalId:event.journalId}]}).success,false);
+});
