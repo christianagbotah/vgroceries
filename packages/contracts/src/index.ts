@@ -70,3 +70,6 @@ export * from "./procurement";
 
 export * from './transfer-financial-reconciliation';
 export type {InternalTransferRow} from './internal-transfers';
+
+export * from "./transfer-journal";
+export {internalTransferListSchema} from "./internal-transfers";

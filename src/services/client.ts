@@ -236,6 +236,21 @@ export const apiOps = {
     if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Discrepancy outcome unknown; refresh or retry the same request.");
     return p.data;
   },
+  transferJournal:async(id:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-journal");
+    const p=transferJournalWorkspaceSchema.safeParse(await api("inventory.verified.transfers.journal",{query:{id}}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Journal evidence could not be verified.");
+    return p.data;
+  },
+  transferJournalCommand:async(id:string,raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferJournalCommandSchema,transferJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-journal");
+    const body=transferJournalCommandSchema.parse(raw);
+    const p=transferJournalWorkspaceSchema.safeParse(await api("inventory.verified.transfers.journal-command",{query:{id},body,idempotencyKey:key}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Journal outcome unknown; refresh or retry unchanged request.");
+    return p.data;
+  },
   closeInternalTransfer:async(id:string,raw:unknown,key:string)=>{
     if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN","Real staff session required.");
     const {closeInternalTransferSchema,internalTransferListSchema}=await import("../../packages/contracts/src/internal-transfers");

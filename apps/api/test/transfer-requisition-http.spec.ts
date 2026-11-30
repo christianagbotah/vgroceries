@@ -36,6 +36,7 @@ before(async()=>{
  await db.location.createMany({data:[{id:"loc_b",name:"Branch B"},{id:"loc_c",name:"Branch C"}]});
  const passwordHash=await hashPassword(commerceTestPassword);
  await db.user.create({data:{id:"admin-close",email:"admin-close@example.test",name:"Independent closer",role:"admin",passwordHash}});
+ await db.user.create({data:{id:"finance-review",email:"finance-review@example.test",name:"Independent accounting reviewer",role:"admin",passwordHash}});
  for(const [id,locationId] of [["requester","loc_accra"],["source","loc_b"],["other","loc_c"]]){
   await db.user.create({data:{id,email:id+"@example.test",name:id,role:"inventory_manager",passwordHash,locations:{create:{locationId}}}});
  }
@@ -399,4 +400,49 @@ test("final missing-stock loss after partial physical receipt reconciles value w
   const closed=await call(route+"/"+id+"/close","POST",{version:4,closeReference:"LOSS-CLOSURE",reviewNote:"Synthetic independent loss reconciliation",confirmedReconciliation:true},closer,"loss-close-1");
   assert.equal(closed.status,200,JSON.stringify(closed.payload));assert.equal(BigInt(closed.payload.data.closure.acceptedValueMinor),accepted);assert.equal(BigInt(closed.payload.data.closure.lossValueMinor),total-accepted);assert.equal(closed.payload.data.closure.dispositionCount,1);assert.equal(closed.payload.data.financialPostingCreated,false);
  }finally{for(const [key,val] of [["INTERNAL_TRANSFER_DISCREPANCIES_ENABLED",old.d],["INTERNAL_TRANSFER_RECEIPTS_ENABLED",old.r],["INTERNAL_TRANSFER_DISPOSITIONS_ENABLED",old.p],["INTERNAL_TRANSFER_CLOSE_ENABLED",old.c]] as const){if(val===undefined)delete process.env[key];else process.env[key]=val;}}
+});
+
+test("closed transfer accounting is balanced, independently approved, immutable and reverses original account lines",async()=>{
+ const a=await login("requester"),maker=await login("admin-commerce"),reviewer=await login("finance-review");
+ const closed=await db.internalTransferClosure.findFirst({where:{quarantinedValueMinor:{gt:0n}},include:{transfer:{include:{dispatch:true}}}});
+ assert.ok(closed?.transfer.dispatch);
+ const id=closed.transferId,url=route+"/"+id+"/journal",day=closed.closedAt.toISOString().slice(0,10);
+ const from=closed.transfer.dispatch.dispatchedAt.toISOString().slice(0,10),to=day;
+ const old=process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED;
+ const evidence={reference:"ACCOUNTING-TEST",note:"Synthetic independent accounting evidence",confirmed:true};
+ const mapping={action:"submit_period",from,to,accounts:{sourceInventory:"TEST-S",destinationInventory:"TEST-D",quarantineInventory:"TEST-Q",inventoryLoss:"TEST-L",inventoryRounding:"TEST-R"},...evidence};
+ try{
+  process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED="false";
+  assert.equal((await call(url,"GET",undefined,a)).status,403);
+  assert.equal((await call(url,"POST",mapping,maker,"journal-period-1")).status,503);
+  process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED="true";
+  const submitted=await call(url,"POST",mapping,maker,"journal-period-1");assert.equal(submitted.status,200,JSON.stringify(submitted.payload));
+  const p=submitted.payload.data.periods[0];assert.equal(p.decision,null);
+  assert.equal((await call(url,"POST",mapping,maker,"journal-period-1")).payload.data.periods[0].id,p.id);
+  assert.equal((await call(url,"POST",mapping,maker,"journal-period-2")).status,409);
+  const approve={action:"decide_period",periodId:p.id,outcome:"approved",...evidence};
+  assert.equal((await call(url,"POST",approve,maker,"journal-policy-approve")).status,403);
+  const approved=await call(url,"POST",approve,reviewer,"journal-policy-approve");assert.equal(approved.status,200,JSON.stringify(approved.payload));
+  const post={action:"submit_journal",periodId:p.id,postingOn:day,...evidence};
+  const moves=await db.stockMovement.count();
+  const request=await call(url,"POST",post,maker,"journal-post-request");assert.equal(request.status,200,JSON.stringify(request.payload));
+  const j=request.payload.data.journals[0];assert.equal(j.totalMinor,closed.quarantinedValueMinor.toString());assert.equal(j.lines.length,2);
+  assert.equal((await call(url,"POST",post,maker,"journal-post-request")).payload.data.journals[0].id,j.id);
+  const decide={action:"decide_journal",journalId:j.id,outcome:"approved",...evidence};
+  assert.equal((await call(url,"POST",decide,maker,"journal-post-review")).status,403);
+  assert.equal((await call(url,"POST",{action:"close_period",periodId:p.id,...evidence},reviewer,"journal-period-close")).status,409);
+  const posted=await call(url,"POST",decide,reviewer,"journal-post-review");assert.equal(posted.status,200,JSON.stringify(posted.payload));assert.equal(posted.payload.data.journals[0].decision.outcome,"approved");
+  assert.equal((await call(url,"POST",post,maker,"journal-post-duplicate")).status,409);
+  await assert.rejects(db.transferJournalRequest.update({where:{id:j.id},data:{note:"Tampered"}}));
+  const reverse=await call(url,"POST",{action:"submit_reversal",periodId:p.id,originalId:j.id,postingOn:day,...evidence},maker,"journal-reverse-request");
+  assert.equal(reverse.status,200,JSON.stringify(reverse.payload));
+  const r=reverse.payload.data.journals.find((x:{kind:string})=>x.kind==="reversal");assert.deepEqual(r.lines,j.lines.map((l:{debitMinor:string;creditMinor:string})=>({...l,debitMinor:l.creditMinor,creditMinor:l.debitMinor})));
+  const reversed=await call(url,"POST",{...decide,journalId:r.id},reviewer,"journal-reverse-review");assert.equal(reversed.status,200,JSON.stringify(reversed.payload));
+  assert.equal((await call(url,"POST",{action:"submit_reversal",periodId:p.id,originalId:j.id,postingOn:day,...evidence},maker,"journal-reverse-duplicate")).status,409);
+  assert.equal((await call(url,"POST",{action:"close_period",periodId:p.id,...evidence},reviewer,"journal-period-close")).status,200);
+  assert.equal((await call(url,"POST",post,maker,"journal-after-close")).status,409);
+  assert.equal((await call(url,"GET",undefined,reviewer)).payload.data.journals.length,2);
+  assert.equal(await db.stockMovement.count(),moves);
+  assert.equal(reversed.payload.data.externalPostingCreated,false);assert.equal(reversed.payload.data.fundsMoved,false);
+ }finally{if(old===undefined)delete process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED;else process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED=old;}
 });

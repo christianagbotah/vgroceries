@@ -12,6 +12,8 @@ import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
 import {previewTransferReceipt} from "./transfer-receipt-preview";
 import {planTransferDiscrepancy,mayResolveLocatedMissing,type DiscrepancyKind} from "./transfer-discrepancy-policy";
 import {planFinalTransferDisposition} from "./transfer-disposition-policy";
+import {internalTransferListSchema,reconcileTransferCarryingValues,transferJournalLineSchema,transferJournalWorkspaceSchema,type TransferJournalCommand} from "@variety/contracts";
+import {planClosedTransferJournal,reverseTransferJournal,validateTransferAccountMapping,type ApprovedTransferPeriod,type TransferJournalLine} from "./transfer-journal-policy";
 import type {TransferRequestInput,TransferDecisionInput,TransferReceiptInput,TransferCloseInput,TransferDiscrepancyCommand} from "./transfer-requisition.schemas";
 
 const include={closure:true,discrepancies:{where:{resolution:{is:null},dispositionRequests:{none:{decision:{is:{outcome:"approved"}}}}},select:{id:true}},lines:{orderBy:{variantId:"asc" as const}},dispatch:{include:{lots:{include:{depletionLine:true,approvedDisposition:{include:{request:{include:{discrepancy:{select:{observedBy:true}}}}}}},orderBy:{id:"asc" as const}}}}};
@@ -380,6 +382,114 @@ export class TransferRequisitionService{
   const decided=await tx.internalTransferDispositionDecision.create({data:{requestId:p.id,outcome:input.outcome,approvedDispatchLotId:input.outcome==="approved"?lot.id:null,stockReceiptId,quarantineLotId,reviewedBy:actor.id,reference:input.reference,note:input.note,requestKey:key,requestHash:hash}});
   await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.disposition_"+input.outcome,entityId:row.id,details:{dispositionRequestId:p.id,decisionId:decided.id,kind:p.kind,quantity:p.quantity.toString(),valueMinor:p.valueMinor.toString(),quarantineLotId,financialPostingCreated:false}}});
   if(quarantineLotId)await tx.outboxEvent.create({data:{type:"inventory.transfer_quarantined",aggregateId:row.id,payload:{quarantineLotId,destinationId:row.destinationId}}});
+ }
+
+ private async journalScope(tx:Prisma.TransactionClient,req:AuthRequest,id:string){
+  const actor=await this.actor(tx,req);
+  if(actor.role!=="admin")throw deny();
+  const first=await tx.internalTransferRequest.findUnique({where:{id},select:{sourceId:true,destinationId:true}});
+  if(!first?.sourceId)throw missing();
+  const sourceId=first.sourceId,destinationId=first.destinationId;
+  await tx.$executeRaw`SELECT transfer_accounting_lock(${sourceId},${destinationId})`;
+  await tx.$queryRaw`SELECT id FROM "InternalTransferRequest" WHERE id=${id} FOR UPDATE`;
+  const row=await tx.internalTransferRequest.findUnique({where:{id},include});
+  if(!row?.dispatch||row.sourceId!==sourceId||row.destinationId!==destinationId)throw missing();
+  return {actor,row,sourceId,destinationId};
+ }
+ private journalAccounts(p:Prisma.TransferAccountingPeriodGetPayload<object>){
+  return {sourceInventory:p.sourceInventory,destinationInventory:p.destinationInventory,quarantineInventory:p.quarantineInventory,inventoryLoss:p.inventoryLoss,inventoryRounding:p.inventoryRounding};
+ }
+ private async journalView(tx:Prisma.TransactionClient,ctx:Awaited<ReturnType<TransferRequisitionService["journalScope"]>>){
+  const periods=await tx.transferAccountingPeriod.findMany({where:{sourceId:ctx.sourceId,destinationId:ctx.destinationId},include:{decision:true,closure:true},orderBy:[{from:"desc"},{id:"desc"}],take:101});
+  const journals=await tx.transferJournalRequest.findMany({where:{transferId:ctx.row.id},include:{decision:true},orderBy:[{requestedAt:"desc"},{id:"desc"}],take:101});
+  if(periods.length>100||journals.length>100)throw new ApiProblem(409,"CONFLICT","Accounting evidence exceeds the supported review limit.");
+  const decision=(d:{id:string;outcome:string;reviewedBy:string;reference:string;note:string;decidedAt:Date}|null)=>d?{id:d.id,outcome:d.outcome,reviewedBy:d.reviewedBy,reference:d.reference,note:d.note,decidedAt:d.decidedAt.toISOString()}:null;
+  const raw={transferId:ctx.row.id,sourceId:ctx.sourceId,destinationId:ctx.destinationId,actorId:ctx.actor.id,commandsEnabled:process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED==="true",closed:!!ctx.row.closure,
+   periods:periods.map(p=>({id:p.id,from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),accounts:this.journalAccounts(p),reference:p.reference,note:p.note,requestedBy:p.requestedBy,requestedAt:p.requestedAt.toISOString(),decision:decision(p.decision),closure:p.closure?{id:p.closure.id,closedBy:p.closure.closedBy,reference:p.closure.reference,note:p.closure.note,closedAt:p.closure.closedAt.toISOString()}:null})),
+   journals:journals.map(j=>({id:j.id,periodId:j.periodId,kind:j.kind,reversalOfId:j.reversalOfId,postingOn:j.postingOn.toISOString().slice(0,10),lines:j.lines,totalMinor:j.totalMinor.toString(),reference:j.reference,note:j.note,requestedBy:j.requestedBy,requestedAt:j.requestedAt.toISOString(),decision:decision(j.decision)})),
+   externalPostingCreated:false,fundsMoved:false};
+  const parsed=transferJournalWorkspaceSchema.safeParse(raw);
+  if(!parsed.success)throw new ApiProblem(409,"CONFLICT","Stored journal evidence could not be reconciled.");
+  return parsed.data;
+ }
+ async journal(req:AuthRequest,id:string){
+  return this.db.$transaction(async tx=>this.journalView(tx,await this.journalScope(tx,req,id)),{timeout:20000});
+ }
+ async journalCommand(req:AuthRequest,id:string,input:TransferJournalCommand,key:string){
+  if(process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Transfer journal commands are not enabled.");
+  return this.db.$transaction(async tx=>{
+   const ctx=await this.journalScope(tx,req,id),{actor,row,sourceId,destinationId}=ctx;
+   const hash=tokenHash(JSON.stringify(input));
+   const base={reference:input.reference,note:input.note,requestKey:key,requestHash:hash};
+   const replay=(r:{requestKey:string;requestHash:string},who:string)=>{if(r.requestKey!==key||r.requestHash!==hash||who!==actor.id)throw conflict();};
+   const audit=async(entityId:string,action:string)=>tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.accounting_"+action,entityId,details:{transferId:id,reference:input.reference,externalPostingCreated:false,fundsMoved:false}}});
+   if(input.action==="submit_period"){
+    const old=await tx.transferAccountingPeriod.findUnique({where:{sourceId_destinationId_requestKey:{sourceId,destinationId,requestKey:key}}});
+    if(old){replay(old,old.requestedBy);return this.journalView(tx,ctx);}
+    const from=new Date(input.from+"T00:00:00Z"),to=new Date(input.to+"T00:00:00Z");
+    try{validateTransferAccountMapping(input.accounts);}catch{throw new ApiProblem(400,"VALIDATION_FAILED","Five distinct real chart account codes required.");}
+    if(from>to||to.getTime()-from.getTime()>365*86400000)throw new ApiProblem(400,"VALIDATION_FAILED","Accounting period may not exceed 366 days.");
+    if(await tx.transferAccountingPeriod.count({where:{sourceId,destinationId}})>=100||await tx.transferAccountingPeriod.findFirst({where:{sourceId,destinationId,from:{lte:to},to:{gte:from},OR:[{decision:{is:null}},{decision:{is:{outcome:"approved"}}}]}}))throw conflict();
+    if(await tx.location.count({where:{id:{in:[sourceId,destinationId]},active:true}})!==2)throw conflict();
+    const p=await tx.transferAccountingPeriod.create({data:{sourceId,destinationId,from,to,...input.accounts,...base,requestedBy:actor.id}});
+    await audit(p.id,input.action);
+   }else if(input.action==="decide_period"||input.action==="close_period"){
+    const p=await tx.transferAccountingPeriod.findFirst({where:{id:input.periodId,sourceId,destinationId},include:{decision:true,closure:true}});
+    if(!p)throw missing();
+    if(input.action==="decide_period"){
+     if(p.decision){replay(p.decision,p.decision.reviewedBy);return this.journalView(tx,ctx);}
+     if(p.requestedBy===actor.id)throw deny();
+     const d=await tx.transferAccountingDecision.create({data:{periodId:p.id,outcome:input.outcome,reviewedBy:actor.id,...base}});
+     await audit(d.id,input.action);
+    }else{
+     if(p.closure){replay(p.closure,p.closure.closedBy);return this.journalView(tx,ctx);}
+     if(p.requestedBy===actor.id)throw deny();
+     if(p.decision?.outcome!=="approved"||await tx.transferJournalRequest.findFirst({where:{periodId:p.id,decision:{is:null}},select:{id:true}}))throw conflict();
+     const c=await tx.transferAccountingClosure.create({data:{periodId:p.id,closedBy:actor.id,...base}});
+     await audit(c.id,input.action);
+    }
+   }else if(input.action==="submit_journal"||input.action==="submit_reversal"){
+    const old=await tx.transferJournalRequest.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}}});
+    if(old){replay(old,old.requestedBy);return this.journalView(tx,ctx);}
+    const p=await tx.transferAccountingPeriod.findFirst({where:{id:input.periodId,sourceId,destinationId},include:{decision:true,closure:true}});
+    if(!p||p.decision?.outcome!=="approved"||p.closure||!row.closure||!row.dispatch||row.discrepancies.length)throw conflict();
+    const today=new Date().toISOString().slice(0,10),from=p.from.toISOString().slice(0,10),to=p.to.toISOString().slice(0,10);
+    if(input.postingOn<from||input.postingOn>to||input.postingOn>today||await tx.transferJournalRequest.count({where:{transferId:id}})>=100||await tx.transferJournalRequest.findFirst({where:{transferId:id,decision:{is:null}},select:{id:true}}))throw conflict();
+    let lines:TransferJournalLine[],totalMinor:bigint,reversalOfId:string|null=null;
+    if(input.action==="submit_journal"){
+     if(await tx.transferJournalRequest.findFirst({where:{transferId:id,kind:"original",decision:{is:{outcome:"approved"}}},select:{id:true}}))throw conflict();
+     const [view]=await this.views(tx,[row]);
+     const parsed=internalTransferListSchema.safeParse({items:[view],capped:false});
+     if(!parsed.success)throw conflict();
+     try{
+      const r=reconcileTransferCarryingValues(parsed.data.items[0]);
+      if(!r.closed||!r.rounding)throw Error("Missing closed valuation evidence");
+      const period:ApprovedTransferPeriod={id:p.id,sourceId,destinationId,from,to,status:"approved",accounts:this.journalAccounts(p),approvedBy:p.decision.reviewedBy,requestedBy:p.requestedBy};
+      const plan=planClosedTransferJournal({...r,...r.rounding,dispatchedOn:row.dispatch.dispatchedAt.toISOString().slice(0,10),closedOn:row.closure.closedAt.toISOString().slice(0,10)},period,input.postingOn,today);
+      lines=plan.lines;totalMinor=BigInt(plan.totalMinor);
+     }catch(e){throw new ApiProblem(409,"CONFLICT",e instanceof Error?e.message:"Unreconciled journal evidence.");}
+    }else{
+     const original=await tx.transferJournalRequest.findFirst({where:{id:input.originalId,transferId:id,kind:"original",decision:{is:{outcome:"approved"}}}});
+     if(!original||original.totalMinor===0n||original.postingOn.toISOString().slice(0,10)>input.postingOn||await tx.transferJournalRequest.findFirst({where:{reversalOfId:original.id,decision:{is:{outcome:"approved"}}},select:{id:true}}))throw conflict();
+     if(!Array.isArray(original.lines))throw conflict();
+     try{lines=reverseTransferJournal(original.lines.map(l=>transferJournalLineSchema.parse(l)));}catch{throw conflict();}
+     totalMinor=original.totalMinor;reversalOfId=original.id;
+    }
+    const j=await tx.transferJournalRequest.create({data:{transferId:id,periodId:p.id,kind:input.action==="submit_journal"?"original":"reversal",reversalOfId,postingOn:new Date(input.postingOn+"T00:00:00Z"),lines:lines as unknown as Prisma.InputJsonValue,totalMinor,requestedBy:actor.id,...base}});
+    await audit(j.id,input.action);
+   }else{
+    const j=await tx.transferJournalRequest.findFirst({where:{id:input.journalId,transferId:id},include:{decision:true,period:{include:{closure:true,decision:true}}}});
+    if(!j)throw missing();
+    if(j.decision){replay(j.decision,j.decision.reviewedBy);return this.journalView(tx,ctx);}
+    if(j.period.closure||j.period.decision?.outcome!=="approved"||!row.closure||!row.dispatch)throw conflict();
+    if([j.requestedBy,row.requestedBy,row.dispatch.dispatchedBy,row.closure.closedBy].includes(actor.id)
+      ||await tx.internalTransferReceipt.findFirst({where:{transferId:id,receivedBy:actor.id},select:{id:true}})
+      ||await tx.internalTransferDiscrepancy.findFirst({where:{transferId:id,OR:[{observedBy:actor.id},{resolution:{is:{reviewedBy:actor.id}}},{dispositionRequests:{some:{decision:{is:{outcome:"approved"}},OR:[{requestedBy:actor.id},{decision:{is:{reviewedBy:actor.id}}}]}}}]},select:{id:true}}))throw deny();
+    const d=await tx.transferJournalDecision.create({data:{requestId:j.id,outcome:input.outcome,reviewedBy:actor.id,...base}});
+    await audit(d.id,input.action);
+   }
+   return this.journalView(tx,ctx);
+  },{timeout:20000});
  }
 
  /** Independent head-office close only after immutable receipt and disposition evidence reconciles. */
