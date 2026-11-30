@@ -5,6 +5,7 @@ const minor=z.string().regex(/^\d{1,19}$/).refine(s=>/^\d{1,19}$/.test(s)&&BigIn
 const id=z.string().min(1);
 const timestamp=z.iso.datetime();
 export const internalTransferStatuses=["requested","authorized","reserved","cancelled","rejected","in_transit"] as const;
+function sumTransferMinor(values:string[],total:string|undefined){return !!total&&[...values,total].every(x=>/^\d{1,19}$/.test(x))&&values.reduce((s,v)=>s+BigInt(v),BigInt(0))===BigInt(total);}
 export const internalTransferListSchema=z.object({
  capped:z.boolean(),
  items:z.array(z.object({
@@ -18,15 +19,15 @@ export const internalTransferListSchema=z.object({
   stockReserved:z.boolean(),stockMoved:z.boolean(),financialPostingCreated:z.literal(false),
   receiptCommandsEnabled:z.boolean().optional(),
   closureCommandsEnabled:z.boolean().optional(),
-  closure:z.object({id,closedBy:id,closeReference:z.string(),reviewNote:z.string(),acceptedValueMinor:minor,receiptCount:z.number().int().positive(),closedAt:timestamp}).nullable().optional(),
-  receiptProgress:z.object({state:z.enum(["not_received","partial","fully_received_pending_close","closed"]),acceptedValueMinor:minor,outstandingValueMinor:minor,lots:z.array(z.object({dispatchLotId:id,acceptedQuantity:quantity,remainingQuantity:quantity,acceptedValueMinor:minor,outstandingValueMinor:minor}))}).nullable().optional(),
+  closure:z.object({id,closedBy:id,closeReference:z.string(),reviewNote:z.string(),acceptedValueMinor:minor,receiptCount:z.number().int().nonnegative(),quarantinedValueMinor:minor.optional(),lossValueMinor:minor.optional(),dispositionCount:z.number().int().nonnegative().optional(),closedAt:timestamp}).nullable().optional(),
+  receiptProgress:z.object({state:z.enum(["not_received","partial","fully_received_pending_close","fully_accounted_pending_close","closed"]),acceptedValueMinor:minor,outstandingValueMinor:minor,quarantinedValueMinor:minor.optional(),lossValueMinor:minor.optional(),dispositionCount:z.number().int().nonnegative().optional(),lots:z.array(z.object({dispatchLotId:id,acceptedQuantity:quantity,remainingQuantity:quantity,acceptedValueMinor:minor,outstandingValueMinor:minor,quarantinedQuantity:quantity.optional(),lostQuantity:quantity.optional(),quarantinedValueMinor:minor.optional(),lossValueMinor:minor.optional()}))}).nullable().optional(),
   dispatch:z.object({
    id,dispatchedAt:timestamp,dispatchedBy:id,handoverReference:z.string().min(1),
    currency:z.literal("GHS"),totalValueMinor:minor,
    lots:z.array(z.object({id,lotId:id,variantId:id,quantity,lotNumber:z.string(),expiryDate:z.iso.date().nullable(),unitCostMinor:z.number().int().min(0).max(2147483647),valueMinor:minor})).min(1),
   }).nullable(),
  }).refine(row=>(row.status==="in_transit")===Boolean(row.dispatch)&&row.stockMoved===Boolean(row.dispatch)
-    && (!row.closure||(row.receiptProgress?.state==="closed"&&row.receiptProgress.outstandingValueMinor==="0"&&row.dispatch?.totalValueMinor===row.closure.acceptedValueMinor&&row.receiptProgress.lots.every(l=>l.remainingQuantity==="0"&&l.outstandingValueMinor==="0")))
+    && (!row.closure||(row.receiptProgress?.state==="closed"&&row.receiptProgress.outstandingValueMinor==="0"&&row.closure.receiptCount+(row.closure.dispositionCount??0)>0&&sumTransferMinor([row.closure.acceptedValueMinor,row.closure.quarantinedValueMinor??"0",row.closure.lossValueMinor??"0"],row.dispatch?.totalValueMinor)&&row.receiptProgress.lots.every(l=>l.remainingQuantity==="0"&&l.outstandingValueMinor==="0")))
     && (!row.stockReserved||(row.status==="reserved"&&row.reservationStatus==="active"))
     && (!row.dispatch||(/^\d{1,19}$/.test(row.dispatch.totalValueMinor)&&row.dispatch.lots.every(l=>/^\d{1,19}$/.test(l.valueMinor))&&row.dispatch.lots.reduce((sum,lot)=>sum+BigInt(lot.valueMinor),BigInt(0))===BigInt(row.dispatch.totalValueMinor))),
     {message:"Transfer evidence does not reconcile"})).max(100),
@@ -78,10 +79,13 @@ const discrepancyNote=z.string().trim().min(8).max(500).refine(s=>!/[\u0000-\u00
 export const transferDiscrepancyCommandSchema=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("observe"),dispatchLotId:boundedId,kind:discrepancyKindSchema,quantity:quantity.refine(s=>Number(s)>0),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
  z.strictObject({action:z.literal("resolve_missing"),discrepancyId:boundedId,reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("request_disposition"),discrepancyId:boundedId,kind:z.enum(["quarantine","loss"]),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("decide_disposition"),requestId:boundedId,outcome:z.enum(["approved","rejected"]),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
 ]);
 export type TransferDiscrepancyCommand=z.infer<typeof transferDiscrepancyCommandSchema>;
-export const transferDiscrepancyRegisterSchema=z.object({transferId:id,commandsEnabled:z.boolean(),items:z.array(z.object({
+export const transferDiscrepancyRegisterSchema=z.object({transferId:id,commandsEnabled:z.boolean(),dispositionCommandsEnabled:z.boolean().optional(),items:z.array(z.object({
  id,dispatchLotId:id,kind:discrepancyKindSchema,quantity,acceptedAtObservation:quantity,observedValueMinor:minor,observedBy:id,reference:z.string(),note:z.string(),observedAt:timestamp,
  resolution:z.object({id,reviewedBy:id,reference:z.string(),note:z.string(),acceptedAtResolution:quantity,resolvedAt:timestamp}).nullable(),
-})).max(100),stockMovementCreated:z.literal(false),financialPostingCreated:z.literal(false)});
+ dispositionRequests:z.array(z.object({id,kind:z.enum(["quarantine","loss"]),quantity,acceptedQuantity:quantity,valueMinor:minor,roundingMinor:z.string().regex(/^-?\d+$/),requestedBy:id,reference:z.string(),note:z.string(),requestedAt:timestamp,decision:z.object({id,outcome:z.enum(["approved","rejected"]),reviewedBy:id,reference:z.string(),note:z.string(),decidedAt:timestamp,quarantineLotId:id.nullable()}).nullable()})).max(20).optional(),
+})).max(100),stockMovementCreated:z.boolean(),financialPostingCreated:z.literal(false)});
 export type TransferDiscrepancyRegister=z.infer<typeof transferDiscrepancyRegisterSchema>;

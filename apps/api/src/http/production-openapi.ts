@@ -15931,5 +15931,1840 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "InternalTransferListEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "destinationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "requested",
+                    "authorized",
+                    "reserved",
+                    "cancelled",
+                    "rejected",
+                    "in_transit"
+                  ]
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "requestedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "note": {
+                  "type": "string"
+                },
+                "decidedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "decisionNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "decidedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "variantId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "quantity": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "variantId",
+                      "quantity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100
+                },
+                "reservedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "reservedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reservationExpiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "cancelledBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "cancelledAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "cancellationNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "dispatch": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "dispatchedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "dispatchedBy": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "handoverReference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "GHS"
+                      ]
+                    },
+                    "totalValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "lotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "variantId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "lotNumber": {
+                            "type": "string"
+                          },
+                          "expiryDate": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          },
+                          "unitCostMinor": {
+                            "type": "integer"
+                          },
+                          "valueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "lotId",
+                          "variantId",
+                          "quantity",
+                          "lotNumber",
+                          "expiryDate",
+                          "unitCostMinor",
+                          "valueMinor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "dispatchedAt",
+                    "dispatchedBy",
+                    "handoverReference",
+                    "currency",
+                    "totalValueMinor",
+                    "lots"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "receiptCommandsEnabled": {
+                  "type": "boolean"
+                },
+                "receiptProgress": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "not_received",
+                        "partial",
+                        "fully_received_pending_close",
+                        "fully_accounted_pending_close",
+                        "closed"
+                      ]
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "outstandingValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dispatchLotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "acceptedQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "remainingQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "acceptedValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          },
+                          "outstandingValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          },
+                          "quarantinedQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "lostQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "quarantinedValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          },
+                          "lossValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          }
+                        },
+                        "required": [
+                          "dispatchLotId",
+                          "acceptedQuantity",
+                          "remainingQuantity",
+                          "acceptedValueMinor",
+                          "outstandingValueMinor",
+                          "quarantinedQuantity",
+                          "lostQuantity",
+                          "quarantinedValueMinor",
+                          "lossValueMinor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    },
+                    "quarantinedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lossValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "dispositionCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "acceptedValueMinor",
+                    "outstandingValueMinor",
+                    "lots",
+                    "quarantinedValueMinor",
+                    "lossValueMinor",
+                    "dispositionCount"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "reservationStatus": {
+                  "type": "string",
+                  "enum": [
+                    "consumed",
+                    "released",
+                    "none",
+                    "expired",
+                    "active",
+                    "inconsistent"
+                  ]
+                },
+                "stockReserved": {
+                  "type": "boolean"
+                },
+                "stockMoved": {
+                  "type": "boolean"
+                },
+                "financialPostingCreated": {
+                  "type": "boolean",
+                  "enum": [
+                    false
+                  ]
+                },
+                "closureCommandsEnabled": {
+                  "type": "boolean"
+                },
+                "closure": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "closedBy": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "closeReference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "reviewNote": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 500
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "receiptCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "closedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "quarantinedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lossValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "dispositionCount": {
+                      "type": "integer",
+                      "minimum": 0
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "closedBy",
+                    "closeReference",
+                    "reviewNote",
+                    "acceptedValueMinor",
+                    "receiptCount",
+                    "closedAt",
+                    "quarantinedValueMinor",
+                    "lossValueMinor",
+                    "dispositionCount"
+                  ],
+                  "nullable": true
+                }
+              },
+              "required": [
+                "id",
+                "destinationId",
+                "sourceId",
+                "status",
+                "version",
+                "requestedBy",
+                "note",
+                "decidedBy",
+                "decisionNote",
+                "createdAt",
+                "decidedAt",
+                "lines",
+                "reservedBy",
+                "reservedAt",
+                "reservationExpiresAt",
+                "cancelledBy",
+                "cancelledAt",
+                "cancellationNote",
+                "dispatch",
+                "receiptCommandsEnabled",
+                "receiptProgress",
+                "reservationStatus",
+                "stockReserved",
+                "stockMoved",
+                "financialPostingCreated",
+                "closureCommandsEnabled",
+                "closure"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "capped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "capped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferRowEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "destinationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "authorized",
+              "reserved",
+              "cancelled",
+              "rejected",
+              "in_transit"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "requestedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "variantId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                }
+              },
+              "required": [
+                "id",
+                "variantId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "reservedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "reservedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reservationExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancellationNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatch": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "dispatchedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "dispatchedBy": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "handoverReference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "GHS"
+                ]
+              },
+              "totalValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "lotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "variantId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "lotNumber": {
+                      "type": "string"
+                    },
+                    "expiryDate": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true
+                    },
+                    "unitCostMinor": {
+                      "type": "integer"
+                    },
+                    "valueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "lotId",
+                    "variantId",
+                    "quantity",
+                    "lotNumber",
+                    "expiryDate",
+                    "unitCostMinor",
+                    "valueMinor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "dispatchedAt",
+              "dispatchedBy",
+              "handoverReference",
+              "currency",
+              "totalValueMinor",
+              "lots"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "receiptCommandsEnabled": {
+            "type": "boolean"
+          },
+          "receiptProgress": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not_received",
+                  "partial",
+                  "fully_received_pending_close",
+                  "fully_accounted_pending_close",
+                  "closed"
+                ]
+              },
+              "acceptedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "outstandingValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dispatchLotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "acceptedQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "outstandingValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "quarantinedQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "lostQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "quarantinedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lossValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    }
+                  },
+                  "required": [
+                    "dispatchLotId",
+                    "acceptedQuantity",
+                    "remainingQuantity",
+                    "acceptedValueMinor",
+                    "outstandingValueMinor",
+                    "quarantinedQuantity",
+                    "lostQuantity",
+                    "quarantinedValueMinor",
+                    "lossValueMinor"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "quarantinedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lossValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "dispositionCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "state",
+              "acceptedValueMinor",
+              "outstandingValueMinor",
+              "lots",
+              "quarantinedValueMinor",
+              "lossValueMinor",
+              "dispositionCount"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "reservationStatus": {
+            "type": "string",
+            "enum": [
+              "consumed",
+              "released",
+              "none",
+              "expired",
+              "active",
+              "inconsistent"
+            ]
+          },
+          "stockReserved": {
+            "type": "boolean"
+          },
+          "stockMoved": {
+            "type": "boolean"
+          },
+          "financialPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "closureCommandsEnabled": {
+            "type": "boolean"
+          },
+          "closure": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "closedBy": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "closeReference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "reviewNote": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 500
+              },
+              "acceptedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "receiptCount": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "closedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "quarantinedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lossValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "dispositionCount": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "id",
+              "closedBy",
+              "closeReference",
+              "reviewNote",
+              "acceptedValueMinor",
+              "receiptCount",
+              "closedAt",
+              "quarantinedValueMinor",
+              "lossValueMinor",
+              "dispositionCount"
+            ],
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "destinationId",
+          "sourceId",
+          "status",
+          "version",
+          "requestedBy",
+          "note",
+          "decidedBy",
+          "decisionNote",
+          "createdAt",
+          "decidedAt",
+          "lines",
+          "reservedBy",
+          "reservedAt",
+          "reservationExpiresAt",
+          "cancelledBy",
+          "cancelledAt",
+          "cancellationNote",
+          "dispatch",
+          "receiptCommandsEnabled",
+          "receiptProgress",
+          "reservationStatus",
+          "stockReserved",
+          "stockMoved",
+          "financialPostingCreated",
+          "closureCommandsEnabled",
+          "closure"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferDiscrepancyInput": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "observe"
+            ]
+          },
+          "dispatchLotId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "missing",
+              "damaged",
+              "expired",
+              "quantity_mismatch"
+            ]
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "dispatchLotId",
+          "kind",
+          "quantity",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "resolve_missing"
+            ]
+          },
+          "discrepancyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "discrepancyId",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "request_disposition"
+            ]
+          },
+          "discrepancyId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "quarantine",
+              "loss"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "discrepancyId",
+          "kind",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "decide_disposition"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "requestId",
+          "outcome",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "InternalTransferDiscrepancyEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "commandsEnabled": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "dispatchLotId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "missing",
+                    "damaged",
+                    "expired",
+                    "quantity_mismatch"
+                  ]
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                },
+                "acceptedAtObservation": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                },
+                "observedValueMinor": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "observedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 8,
+                  "maxLength": 500
+                },
+                "observedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "resolution": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "reviewedBy": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "reference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "note": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 500
+                    },
+                    "acceptedAtResolution": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "resolvedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "reviewedBy",
+                    "reference",
+                    "note",
+                    "acceptedAtResolution",
+                    "resolvedAt"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "dispositionRequests": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "quarantine",
+                          "loss"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                      },
+                      "acceptedQuantity": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                      },
+                      "valueMinor": {
+                        "type": "string",
+                        "pattern": "^\\d{1,19}$"
+                      },
+                      "roundingMinor": {
+                        "type": "string",
+                        "pattern": "^-?\\d+$"
+                      },
+                      "requestedBy": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reference": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "note": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 500
+                      },
+                      "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "decision": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "rejected"
+                            ]
+                          },
+                          "reviewedBy": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "reference": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 8,
+                            "maxLength": 500
+                          },
+                          "decidedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "quarantineLotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "outcome",
+                          "reviewedBy",
+                          "reference",
+                          "note",
+                          "decidedAt",
+                          "quarantineLotId"
+                        ],
+                        "additionalProperties": false,
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "kind",
+                      "quantity",
+                      "acceptedQuantity",
+                      "valueMinor",
+                      "roundingMinor",
+                      "requestedBy",
+                      "reference",
+                      "note",
+                      "requestedAt",
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "dispatchLotId",
+                "kind",
+                "quantity",
+                "acceptedAtObservation",
+                "observedValueMinor",
+                "observedBy",
+                "reference",
+                "note",
+                "observedAt",
+                "resolution",
+                "dispositionRequests"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "stockMovementCreated": {
+            "type": "boolean"
+          },
+          "financialPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          },
+          "dispositionCommandsEnabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "transferId",
+          "commandsEnabled",
+          "items",
+          "stockMovementCreated",
+          "financialPostingCreated",
+          "dispositionCommandsEnabled"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/inventory/transfer-requisitions/{id}/discrepancies": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Branch-scoped immutable transfer discrepancy and resolution evidence; private no-store.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferDiscrepancyEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ]
+    },
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off discrepancy observation, located missing-stock resolution, or independently approved final quarantine/missing-stock loss disposition. No financial journal.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferDiscrepancyEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferDiscrepancyInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/close": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off independent head-office reconciliation of original saleable receipts and approved quarantine or loss disposition. No financial journal.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferCloseInput"
+            }
+          }
+        }
+      }
+    }
+  }
+});
   return doc;
 }

@@ -283,6 +283,7 @@ model StockLot {
   @@unique([id, positionId])
   @@index([positionId, kind, quarantined, expiryDate])
   transferReceiptLine InternalTransferReceiptLine?
+  transferDispositionDecision InternalTransferDispositionDecision? @relation("TransferDispositionQuarantineLot")
 }
 
 model StockAdjustment {
@@ -342,6 +343,7 @@ model StockReceipt {
   procurementMatch ProcurementMatchedReceipt?
   supplierHandover ProcurementSupplierHandover?
   transferReceipt InternalTransferReceipt?
+  transferDispositionDecision InternalTransferDispositionDecision? @relation("TransferDispositionStockReceipt")
 }
 
 model StockMovement {
@@ -1843,6 +1845,9 @@ model InternalTransferClosure {
   reviewNote String
   acceptedValueMinor BigInt
   receiptCount Int
+  quarantinedValueMinor BigInt @default(0)
+  lossValueMinor BigInt @default(0)
+  dispositionCount Int @default(0)
   closedAt DateTime @default(now()) @db.Timestamptz(3)
 }
 
@@ -1884,6 +1889,7 @@ model InternalTransferDispatchLot {
   @@index([dispatchId])
   receiptLines InternalTransferReceiptLine[]
   discrepancies InternalTransferDiscrepancy[]
+  approvedDisposition InternalTransferDispositionDecision?
 }
 
 
@@ -2313,6 +2319,7 @@ model InternalTransferDiscrepancy {
   requestHash String
   observedAt DateTime @default(now()) @db.Timestamptz(3)
   resolution InternalTransferDiscrepancyResolution?
+  dispositionRequests InternalTransferDispositionRequest[]
   @@unique([transferId, requestKey])
   @@index([transferId, observedAt])
   @@index([dispatchLotId])
@@ -2328,4 +2335,43 @@ model InternalTransferDiscrepancyResolution {
   requestHash String
   acceptedAtResolution Decimal @db.Decimal(15,3)
   resolvedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model InternalTransferDispositionRequest {
+  id String @id @default(uuid())
+  discrepancyId String
+  discrepancy InternalTransferDiscrepancy @relation(fields: [discrepancyId], references: [id], onDelete: Restrict)
+  kind String
+  quantity Decimal @db.Decimal(15,3)
+  acceptedQuantity Decimal @db.Decimal(15,3)
+  acceptedValueMinor BigInt
+  valueMinor BigInt
+  roundingMinor BigInt
+  requestedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision InternalTransferDispositionDecision?
+  @@unique([discrepancyId, requestKey])
+  @@index([discrepancyId, requestedAt], map: "TransferDispositionRequest_discrepancy_time_idx")
+}
+model InternalTransferDispositionDecision {
+  id String @id @default(uuid())
+  requestId String @unique
+  request InternalTransferDispositionRequest @relation(fields: [requestId], references: [id], onDelete: Restrict)
+  outcome String
+  approvedDispatchLotId String? @unique
+  approvedDispatchLot InternalTransferDispatchLot? @relation(fields: [approvedDispatchLotId], references: [id], onDelete: Restrict)
+  stockReceiptId String? @unique
+  stockReceipt StockReceipt? @relation("TransferDispositionStockReceipt",fields: [stockReceiptId], references: [id], onDelete: Restrict)
+  quarantineLotId String? @unique
+  quarantineLot StockLot? @relation("TransferDispositionQuarantineLot",fields: [quarantineLotId], references: [id], onDelete: Restrict)
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
 }
