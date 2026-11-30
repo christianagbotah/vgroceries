@@ -71,3 +71,17 @@ export const receiveInternalTransferSchema=z.strictObject({receiptReference:boun
 export const internalTransferReceiptSchema=z.object({id,transferId:id,receiptReference:z.string(),inspectionNote:z.string(),receivedBy:id,createdAt:timestamp,lines:z.array(z.object({dispatchLotId:id,destinationLotId:id,quantity,valueMinor:minor,roundingMinor:z.string().regex(/^-?\d+$/)})).min(1).max(100),financialPostingCreated:z.literal(false)});
 
 export const closeInternalTransferSchema=z.strictObject({version:z.literal(4),closeReference:boundedId.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),reviewNote:safeNote.refine(s=>s.length>=8),confirmedReconciliation:z.literal(true)});
+
+export const discrepancyKindSchema=z.enum(["missing","damaged","expired","quantity_mismatch"]);
+const discrepancyReference=z.string().trim().min(1).max(128).refine(s=>!/[\u0000-\u001f\u007f]/.test(s));
+const discrepancyNote=z.string().trim().min(8).max(500).refine(s=>!/[\u0000-\u001f\u007f]/.test(s));
+export const transferDiscrepancyCommandSchema=z.discriminatedUnion("action",[
+ z.strictObject({action:z.literal("observe"),dispatchLotId:boundedId,kind:discrepancyKindSchema,quantity:quantity.refine(s=>Number(s)>0),reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+ z.strictObject({action:z.literal("resolve_missing"),discrepancyId:boundedId,reference:discrepancyReference,note:discrepancyNote,confirmed:z.literal(true)}),
+]);
+export type TransferDiscrepancyCommand=z.infer<typeof transferDiscrepancyCommandSchema>;
+export const transferDiscrepancyRegisterSchema=z.object({transferId:id,commandsEnabled:z.boolean(),items:z.array(z.object({
+ id,dispatchLotId:id,kind:discrepancyKindSchema,quantity,acceptedAtObservation:quantity,observedValueMinor:minor,observedBy:id,reference:z.string(),note:z.string(),observedAt:timestamp,
+ resolution:z.object({id,reviewedBy:id,reference:z.string(),note:z.string(),acceptedAtResolution:quantity,resolvedAt:timestamp}).nullable(),
+})).max(100),stockMovementCreated:z.literal(false),financialPostingCreated:z.literal(false)});
+export type TransferDiscrepancyRegister=z.infer<typeof transferDiscrepancyRegisterSchema>;

@@ -1829,6 +1829,7 @@ model InternalTransferRequest {
   dispatch InternalTransferDispatch?
   receipts InternalTransferReceipt[]
   closure InternalTransferClosure?
+  discrepancies InternalTransferDiscrepancy[]
 }
 
 model InternalTransferClosure {
@@ -1882,6 +1883,7 @@ model InternalTransferDispatchLot {
   valueMinor BigInt
   @@index([dispatchId])
   receiptLines InternalTransferReceiptLine[]
+  discrepancies InternalTransferDiscrepancy[]
 }
 
 
@@ -2292,4 +2294,38 @@ model InternalTransferReceiptLine {
   roundingMinor BigInt
   @@unique([receiptId, dispatchLotId])
   @@index([dispatchLotId])
+}
+
+model InternalTransferDiscrepancy {
+  id String @id @default(uuid())
+  transferId String
+  transfer InternalTransferRequest @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  dispatchLotId String
+  dispatchLot InternalTransferDispatchLot @relation(fields: [dispatchLotId], references: [id], onDelete: Restrict)
+  kind String
+  quantity Decimal @db.Decimal(15,3)
+  acceptedAtObservation Decimal @db.Decimal(15,3)
+  observedValueMinor BigInt
+  observedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  observedAt DateTime @default(now()) @db.Timestamptz(3)
+  resolution InternalTransferDiscrepancyResolution?
+  @@unique([transferId, requestKey])
+  @@index([transferId, observedAt])
+  @@index([dispatchLotId])
+}
+model InternalTransferDiscrepancyResolution {
+  id String @id @default(uuid())
+  discrepancyId String @unique
+  discrepancy InternalTransferDiscrepancy @relation(fields: [discrepancyId], references: [id], onDelete: Restrict)
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  acceptedAtResolution Decimal @db.Decimal(15,3)
+  resolvedAt DateTime @default(now()) @db.Timestamptz(3)
 }
