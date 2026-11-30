@@ -1837,6 +1837,7 @@ model InternalTransferRequest {
   closure InternalTransferClosure?
   discrepancies InternalTransferDiscrepancy[]
   journalRequests TransferJournalRequest[]
+  eventJournalRequests TransferEventJournalRequest[]
 }
 
 model InternalTransferClosure {
@@ -2395,6 +2396,7 @@ model TransferAccountingPeriod {
   quarantineInventory String
   inventoryLoss String
   inventoryRounding String
+  inventoryInTransit String?
   reference String
   note String
   requestedBy String
@@ -2404,6 +2406,7 @@ model TransferAccountingPeriod {
   decision TransferAccountingDecision?
   closure TransferAccountingClosure?
   journals TransferJournalRequest[]
+  eventJournals TransferEventJournalRequest[]
   @@unique([sourceId,destinationId,requestKey])
   @@index([sourceId,destinationId,from,to])
 }
@@ -2496,6 +2499,45 @@ model TransferCustodyDecision {
   receipt StockReceipt? @relation(fields:[receiptId],references:[id],onDelete:Restrict)
   releaseLotId String? @unique
   releaseLot StockLot? @relation("TransferCustodyReleaseLot",fields:[releaseLotId],references:[id],onDelete:Restrict)
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model TransferEventJournalRequest {
+  id String @id @default(uuid())
+  transferId String
+  transfer InternalTransferRequest @relation(fields:[transferId],references:[id],onDelete:Restrict)
+  periodId String
+  period TransferAccountingPeriod @relation(fields:[periodId],references:[id],onDelete:Restrict)
+  eventKey String
+  kind String
+  reversalOfId String?
+  reversalOf TransferEventJournalRequest? @relation("TransferEventJournalReversal",fields:[reversalOfId],references:[id],onDelete:Restrict)
+  reversals TransferEventJournalRequest[] @relation("TransferEventJournalReversal")
+  postingOn DateTime @db.Date
+  lines Json
+  totalMinor BigInt
+  reference String
+  note String
+  requestedBy String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision TransferEventJournalDecision?
+  @@unique([transferId,requestKey])
+  @@index([transferId,eventKey])
+  @@index([periodId])
+  @@index([reversalOfId])
+}
+model TransferEventJournalDecision {
+  id String @id @default(uuid())
+  requestId String @unique
+  request TransferEventJournalRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  outcome String
   reviewedBy String
   reference String
   note String

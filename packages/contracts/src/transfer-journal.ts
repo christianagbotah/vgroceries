@@ -6,7 +6,7 @@ const note=z.string().trim().min(8).max(500).refine(s=>!/[\u0000-\u001f\u007f]/.
 const evidence={reference,note,confirmed:z.literal(true)};
 const account=z.string().trim().regex(/^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/);
 export const transferAccountingRoles=["sourceInventory","destinationInventory","quarantineInventory","inventoryLoss","inventoryRounding"] as const;
-const accounts=z.strictObject({sourceInventory:account,destinationInventory:account,quarantineInventory:account,inventoryLoss:account,inventoryRounding:account}).refine(a=>new Set(Object.values(a).map(c=>c.toUpperCase())).size===5);
+const accounts=z.strictObject({sourceInventory:account,destinationInventory:account,quarantineInventory:account,inventoryLoss:account,inventoryRounding:account,inventoryInTransit:account.optional()}).refine(a=>{const codes=Object.values(a).filter((v):v is string=>typeof v==="string");return new Set(codes.map(c=>c.toUpperCase())).size===codes.length;});
 export const transferJournalCommandSchema=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("submit_period"),from:z.iso.date(),to:z.iso.date(),accounts,...evidence}),
  z.strictObject({action:z.literal("decide_period"),periodId:id,outcome:z.enum(["approved","rejected"]),...evidence}),

@@ -524,3 +524,46 @@ test("accounting report is admin-only, scoped and includes approved reversals",a
  assert.ok(r.items.every((j:{sourceId:string;destinationId:string})=>j.sourceId==="loc_b"&&j.destinationId==="loc_accra"));
  const empty=await call(url+q+"&sourceId=loc_c","GET",undefined,admin);assert.equal(empty.status,200,JSON.stringify(empty.payload));assert.equal(empty.payload.data.items.length,0);
 });
+
+test("event accounting recognizes immutable dispatch and disposition and reverses the last active source",async()=>{
+ const maker=await login("admin-commerce"),reviewer=await login("finance-review"),staff=await login("requester");
+ const t=await db.internalTransferRequest.findFirstOrThrow({where:{sourceId:"loc_c",destinationId:"loc_accra",closure:{isNot:null}},include:{dispatch:true}});
+ const id=t.id,url=route+"/"+id+"/event-journal",legacy=route+"/"+id+"/journal",day=t.dispatch!.dispatchedAt.toISOString().slice(0,10);
+ const keys=["INTERNAL_TRANSFER_JOURNALS_ENABLED","INTERNAL_TRANSFER_EVENT_JOURNALS_ENABLED"] as const,old=keys.map(k=>process.env[k]);
+ const e={reference:"EVENT-TEST",note:"Synthetic independently checked accounting evidence",confirmed:true};
+ try{
+  process.env.INTERNAL_TRANSFER_JOURNALS_ENABLED="true";process.env.INTERNAL_TRANSFER_EVENT_JOURNALS_ENABLED="false";
+  assert.equal((await call(url,"GET",undefined,staff)).status,403);
+  const initial=await call(url,"GET",undefined,maker);assert.equal(initial.status,200,JSON.stringify(initial.payload));
+  const sources=initial.payload.data.sources;assert.deepEqual(sources.map((s:{kind:string})=>s.kind),["dispatch","quarantine"]);
+  assert.equal(initial.payload.data.physicalTransitMinor,"0");
+  const period=await call(legacy,"POST",{action:"submit_period",from:day,to:day,accounts:{sourceInventory:"EV-S",destinationInventory:"EV-D",quarantineInventory:"EV-Q",inventoryLoss:"EV-L",inventoryRounding:"EV-R",inventoryInTransit:"EV-T"},...e},maker,"event-period-1");
+  assert.equal(period.status,200,JSON.stringify(period.payload));const p=period.payload.data.periods[0];
+  assert.equal(p.accounts.inventoryInTransit,"EV-T");
+  const approved=await call(legacy,"POST",{action:"decide_period",periodId:p.id,outcome:"approved",...e},reviewer,"event-period-review");
+  assert.equal(approved.status,200,JSON.stringify(approved.payload));
+  const first={action:"submit_event",eventKey:sources[0].eventKey,periodId:p.id,...e},second={...first,eventKey:sources[1].eventKey};
+  assert.equal((await call(url,"POST",first,maker,"event-dispatch-1")).status,503);
+  process.env.INTERNAL_TRANSFER_EVENT_JOURNALS_ENABLED="true";
+  assert.equal((await call(url,"POST",second,maker,"event-out-of-order")).status,409);
+  const count=await db.stockMovement.count();
+  const created=await call(url,"POST",first,maker,"event-dispatch-1");assert.equal(created.status,200,JSON.stringify(created.payload));const j=created.payload.data.journals[0];
+  assert.equal(j.totalMinor,t.dispatch!.totalValueMinor.toString());
+  assert.equal((await call(url,"POST",first,maker,"event-dispatch-1")).payload.data.journals[0].id,j.id);
+  assert.equal((await call(url,"POST",second,maker,"event-pending-2")).status,409);
+  assert.equal((await call(legacy,"POST",{action:"submit_journal",periodId:p.id,postingOn:day,...e},maker,"event-aggregate-no")).status,409);
+  const decide={action:"decide",journalId:j.id,outcome:"approved",...e};
+  assert.equal((await call(url,"POST",decide,maker,"event-review-1")).status,403);
+  const posted=await call(url,"POST",decide,reviewer,"event-review-1");assert.equal(posted.status,200,JSON.stringify(posted.payload));assert.equal(posted.payload.data.postedTransitMinor,t.dispatch!.totalValueMinor.toString());
+  const q=await call(url,"POST",second,maker,"event-disposition-1");assert.equal(q.status,200,JSON.stringify(q.payload));const k=q.payload.data.journals.find((x:{eventKey:string})=>x.eventKey===sources[1].eventKey);
+  const done=await call(url,"POST",{...decide,journalId:k.id},reviewer,"event-review-2");assert.equal(done.status,200,JSON.stringify(done.payload));assert.equal(done.payload.data.postedTransitMinor,"0");
+  await assert.rejects(db.transferEventJournalRequest.update({where:{id:j.id},data:{note:"Tampered"}}));
+  const reverse={action:"submit_reversal",journalId:k.id,periodId:p.id,postingOn:day,...e};
+  assert.equal((await call(url,"POST",{...reverse,journalId:j.id},maker,"event-reverse-not-last")).status,409);
+  const rev=await call(url,"POST",reverse,maker,"event-reverse-1");assert.equal(rev.status,200,JSON.stringify(rev.payload));const rr=rev.payload.data.journals.find((x:{kind:string})=>x.kind==="reversal");
+  assert.deepEqual(rr.lines,k.lines.map((l:{debitMinor:string;creditMinor:string})=>({...l,debitMinor:l.creditMinor,creditMinor:l.debitMinor})));
+  const reversed=await call(url,"POST",{...decide,journalId:rr.id},reviewer,"event-reverse-review");assert.equal(reversed.status,200,JSON.stringify(reversed.payload));assert.equal(reversed.payload.data.postedTransitMinor,t.dispatch!.totalValueMinor.toString());
+  assert.equal(await db.stockMovement.count(),count);assert.equal(reversed.payload.data.externalPostingCreated,false);
+  assert.equal((await call(legacy,"POST",{action:"close_period",periodId:p.id,...e},reviewer,"event-close-too-early")).status,409);
+ }finally{keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});}
+});
