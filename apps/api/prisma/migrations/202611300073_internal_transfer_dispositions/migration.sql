@@ -17,7 +17,7 @@ CREATE TABLE "InternalTransferDispositionRequest" (
  "requestedAt" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 CREATE UNIQUE INDEX "InternalTransferDispositionRequest_discrepancyId_requestKey_key" ON "InternalTransferDispositionRequest"("discrepancyId","requestKey");
-CREATE INDEX "InternalTransferDispositionRequest_discrepancyId_requestedAt_idx" ON "InternalTransferDispositionRequest"("discrepancyId","requestedAt");
+CREATE INDEX "TransferDispositionRequest_discrepancy_time_idx" ON "InternalTransferDispositionRequest"("discrepancyId","requestedAt");
 CREATE TABLE "InternalTransferDispositionDecision" (
  "id" TEXT PRIMARY KEY,
  "requestId" TEXT NOT NULL UNIQUE REFERENCES "InternalTransferDispositionRequest"("id") ON DELETE RESTRICT ON UPDATE CASCADE,
@@ -51,6 +51,7 @@ BEGIN
  JOIN "Location" dest ON dest.id=t."destinationId" AND dest.active
  JOIN "User" u ON u.id=NEW."requestedBy" AND u.active
  WHERE t.id=o."transferId" AND t.status='in_transit' AND u.id<>d."dispatchedBy"
+ AND NEW."requestedAt">=o."observedAt" AND NEW."requestedAt"<=clock_timestamp()
  AND (u.role='admin' OR (u.role='inventory_manager' AND EXISTS(SELECT 1 FROM "UserLocation" ul WHERE ul."userId"=u.id AND ul."locationId"=dest.id)))
  AND ((NEW.kind='loss' AND o.kind='missing') OR (NEW.kind='quarantine' AND o.kind IN ('damaged','expired','quantity_mismatch')));
  IF NOT FOUND OR EXISTS(SELECT 1 FROM "InternalTransferClosure" WHERE "transferId"=o."transferId")
@@ -79,6 +80,7 @@ BEGIN
  SELECT u.id INTO reviewer FROM "InternalTransferRequest" t JOIN "InternalTransferDispatch" d ON d."transferId"=t.id
  JOIN "User" u ON u.id=NEW."reviewedBy" AND u.active AND u.role='admin'
  WHERE t.id=o."transferId" AND t.status='in_transit' AND u.id<>d."dispatchedBy" AND u.id<>o."observedBy" AND u.id<>r."requestedBy"
+ AND NEW."decidedAt">=r."requestedAt" AND NEW."decidedAt"<=clock_timestamp()
  AND NOT EXISTS(SELECT 1 FROM "InternalTransferReceiptLine" l JOIN "InternalTransferReceipt" h ON h.id=l."receiptId" WHERE l."dispatchLotId"=o."dispatchLotId" AND h."receivedBy"=u.id);
  IF NOT FOUND OR EXISTS(SELECT 1 FROM "InternalTransferClosure" WHERE "transferId"=o."transferId")
  OR EXISTS(SELECT 1 FROM "InternalTransferDiscrepancyResolution" WHERE "discrepancyId"=o.id)
@@ -202,3 +204,11 @@ BEGIN
  ) THEN RAISE EXCEPTION 'Unreconciled transfer quantity or value' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END; $$ LANGUAGE plpgsql;
+
+CREATE FUNCTION guard_transfer_quarantine_receipt_header() RETURNS trigger AS $$
+BEGIN
+ IF EXISTS(SELECT 1 FROM "InternalTransferDispositionDecision" WHERE "stockReceiptId"=OLD.id) THEN RAISE EXCEPTION 'Quarantine receipt header is immutable' USING ERRCODE='23514'; END IF;
+ IF TG_OP='DELETE' THEN RETURN OLD; END IF;
+ RETURN NEW;
+END; $$ LANGUAGE plpgsql;
+CREATE TRIGGER transfer_quarantine_receipt_header_guard BEFORE UPDATE OR DELETE ON "StockReceipt" FOR EACH ROW EXECUTE FUNCTION guard_transfer_quarantine_receipt_header();

@@ -2355,7 +2355,7 @@ model InternalTransferDispositionRequest {
   requestedAt DateTime @default(now()) @db.Timestamptz(3)
   decision InternalTransferDispositionDecision?
   @@unique([discrepancyId, requestKey])
-  @@index([discrepancyId, requestedAt])
+  @@index([discrepancyId, requestedAt], map: "TransferDispositionRequest_discrepancy_time_idx")
 }
 model InternalTransferDispositionDecision {
   id String @id @default(uuid())
