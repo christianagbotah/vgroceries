@@ -577,3 +577,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #295 candidate CI 46367632068/API 46367632030 and integrated CI 46368803859/API 46368803808 passed; isolated restore retained 129 table fingerprints and created two empty custody tables. Merged 6d0cb9f2f0babc1b0f9925aee832275059083b12. Release verification separate.
 - [x] #296 exact head d89b026e874e7cd5c5fac1682d54593d4fff6002 passed CI 46368894941/API 46368894986; merged b043044e0763374334f64d32ec35b4c70d0f0d61. Real Restic synthetic local repository restore passed; no authorized offsite production destination yet.
 - [ ] Approved transfer journal report and browser-local external statement comparison: candidate API, UI, contract, export and regression tests. Cross-period clearing, custody accounting events, actual external GL evidence and approved physical acceptance remain separate.
+
+### 2026-11-30 — RC47 checkpoint
+- [x] RC47 deployed from 6bf77b83e461757ce091e7e75174ee614da6bd79; main CI 46377254383/API 46377254390, release 46387658219, 83 migrations unchanged, protected routes and report bundles verified.
+- [x] #299 exact CI 46387781420/API 46387781430 passed; merged 7dd45db0ad13bbb5f0a79eea761f444c9ab9dacc. Manual and retention diagnostics; no deletion authorized.
+- [ ] Persistent cross-period event authority, incorporating #298: API, contract, UI, migration and integration candidate. Require exact CI, restore rehearsal and release. Unified reporting, subsequent custody accounting and independent external GL evidence remain open.

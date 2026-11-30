@@ -88,7 +88,7 @@ BEGIN
   ORDER BY s.occurred_at,CASE WHEN s.event_kind='dispatch' THEN 0 ELSE 1 END,s.event_key LIMIT 1;
   IF next_key IS DISTINCT FROM ekey THEN RAISE EXCEPTION 'Only next unrecognized source event may post' USING ERRCODE='23514'; END IF;
   SELECT * INTO e FROM transfer_event_sources(tid) s WHERE s.event_key=ekey;
-  IF NOT FOUND OR (e.occurred_at AT TIME ZONE 'UTC')::date<>posting THEN RAISE EXCEPTION 'Posting date must equal actual source event date' USING ERRCODE='23514'; END IF;
+  IF NOT FOUND OR (e.occurred_at AT TIME ZONE 'UTC')::date<>posting OR EXISTS(SELECT 1 FROM "TransferEventJournalRequest" v JOIN "TransferEventJournalDecision" d ON d."requestId"=v.id AND d.outcome='approved' WHERE v."transferId"=tid AND v.kind='reversal' AND v."eventKey"=ekey AND v."postingOn">posting) THEN RAISE EXCEPTION 'Posting date must equal actual source event date' USING ERRCODE='23514'; END IF;
   IF e.event_kind IN ('dispatch','loss') AND (e.value_minor<>e.nominal_minor OR e.rounding_minor<>0)
   THEN RAISE EXCEPTION 'Dispatch and loss must use exact original carrying value' USING ERRCODE='23514'; END IF;
   SELECT COALESCE(jsonb_agg(jsonb_build_object('role',role,'accountCode',code,'debitMinor',greatest(amount,0)::text,'creditMinor',greatest(-amount,0)::text) ORDER BY ord),'[]'::jsonb),COALESCE(sum(greatest(amount,0)),0)
@@ -159,6 +159,7 @@ BEGIN
  PERFORM transfer_accounting_lock(p."sourceId",p."destinationId");
  IF EXISTS(SELECT 1 FROM "TransferEventJournalRequest" r LEFT JOIN "TransferEventJournalDecision" d ON d."requestId"=r.id WHERE r."periodId"=p.id AND d.id IS NULL)
  THEN RAISE EXCEPTION 'Pending event journals prevent period closure' USING ERRCODE='23514'; END IF;
+ IF p."inventoryInTransit" IS NOT NULL AND p."to">=(CURRENT_TIMESTAMP AT TIME ZONE 'UTC')::date THEN RAISE EXCEPTION 'Clearing period must have ended' USING ERRCODE='23514'; END IF;
  IF p."inventoryInTransit" IS NOT NULL AND EXISTS(
  SELECT 1 FROM "InternalTransferRequest" t CROSS JOIN LATERAL transfer_event_sources(t.id) s
  WHERE t."sourceId"=p."sourceId" AND t."destinationId"=p."destinationId" AND (s.occurred_at AT TIME ZONE 'UTC')::date BETWEEN p."from" AND p."to"
