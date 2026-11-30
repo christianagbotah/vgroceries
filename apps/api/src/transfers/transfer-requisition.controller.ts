@@ -4,6 +4,7 @@ import {AccessGuard} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {TransferRequisitionService} from "./transfer-requisition.service";
+import {transferJournalCommandSchema} from "@variety/contracts";
 import {InventoryModule} from "../inventory/inventory.controller";
 import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema,transferDiscrepancyCommandSchema} from "./transfer-requisition.schemas";
 
@@ -63,6 +64,14 @@ export class TransferRequisitionController{
   const parsed=transferDiscrepancyCommandSchema.safeParse(raw);
   if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed discrepancy evidence and Idempotency-Key required.");
   return {ok:true,data:await this.service.discrepancyCommand(req,id,parsed.data,key)};
+ }
+ @Get(":id/journal") @Header("Cache-Control","private, no-store")
+ async journal(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.journal(req,id)};}
+ @Post(":id/journal") @HttpCode(200) @Header("Cache-Control","private, no-store")
+ async journalCommand(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){
+  const parsed=transferJournalCommandSchema.safeParse(raw);
+  if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed accounting evidence and Idempotency-Key required.");
+  return {ok:true,data:await this.service.journalCommand(req,id,parsed.data,key)};
  }
  @Post(":id/close") @HttpCode(200)
  async close(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){

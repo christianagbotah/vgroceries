@@ -121,6 +121,8 @@ model Location {
   posCashSales           PosCashSale[]
   procurementOrders ProcurementPurchaseOrder[]
   payablePeriods ProcurementPayablePeriod[]
+  transferAccountingSource TransferAccountingPeriod[] @relation("TransferAccountingSource")
+  transferAccountingDestination TransferAccountingPeriod[] @relation("TransferAccountingDestination")
   physicalStocktakes PhysicalStocktake[]
 }
 
@@ -1832,6 +1834,7 @@ model InternalTransferRequest {
   receipts InternalTransferReceipt[]
   closure InternalTransferClosure?
   discrepancies InternalTransferDiscrepancy[]
+  journalRequests TransferJournalRequest[]
 }
 
 model InternalTransferClosure {
@@ -2368,6 +2371,92 @@ model InternalTransferDispositionDecision {
   stockReceipt StockReceipt? @relation("TransferDispositionStockReceipt",fields: [stockReceiptId], references: [id], onDelete: Restrict)
   quarantineLotId String? @unique
   quarantineLot StockLot? @relation("TransferDispositionQuarantineLot",fields: [quarantineLotId], references: [id], onDelete: Restrict)
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model TransferAccountingPeriod {
+  id String @id @default(uuid())
+  sourceId String
+  source Location @relation("TransferAccountingSource", fields:[sourceId], references:[id], onDelete:Restrict)
+  destinationId String
+  destination Location @relation("TransferAccountingDestination", fields:[destinationId], references:[id], onDelete:Restrict)
+  from DateTime @db.Date
+  to DateTime @db.Date
+  sourceInventory String
+  destinationInventory String
+  quarantineInventory String
+  inventoryLoss String
+  inventoryRounding String
+  reference String
+  note String
+  requestedBy String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision TransferAccountingDecision?
+  closure TransferAccountingClosure?
+  journals TransferJournalRequest[]
+  @@unique([sourceId,destinationId,requestKey])
+  @@index([sourceId,destinationId,from,to])
+}
+model TransferAccountingDecision {
+  id String @id @default(uuid())
+  periodId String @unique
+  period TransferAccountingPeriod @relation(fields:[periodId], references:[id], onDelete:Restrict)
+  outcome String
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+model TransferAccountingClosure {
+  id String @id @default(uuid())
+  periodId String @unique
+  period TransferAccountingPeriod @relation(fields:[periodId], references:[id], onDelete:Restrict)
+  closedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  closedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+model TransferJournalRequest {
+  id String @id @default(uuid())
+  transferId String
+  transfer InternalTransferRequest @relation(fields:[transferId], references:[id], onDelete:Restrict)
+  periodId String
+  period TransferAccountingPeriod @relation(fields:[periodId], references:[id], onDelete:Restrict)
+  kind String
+  reversalOfId String?
+  reversalOf TransferJournalRequest? @relation("TransferJournalReversal", fields:[reversalOfId], references:[id], onDelete:Restrict)
+  reversals TransferJournalRequest[] @relation("TransferJournalReversal")
+  postingOn DateTime @db.Date
+  lines Json
+  totalMinor BigInt
+  reference String
+  note String
+  requestedBy String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision TransferJournalDecision?
+  @@unique([transferId,requestKey])
+  @@index([periodId])
+  @@index([transferId,requestedAt])
+  @@index([reversalOfId])
+}
+model TransferJournalDecision {
+  id String @id @default(uuid())
+  requestId String @unique
+  request TransferJournalRequest @relation(fields:[requestId], references:[id], onDelete:Restrict)
+  outcome String
   reviewedBy String
   reference String
   note String
