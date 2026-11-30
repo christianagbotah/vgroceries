@@ -510,3 +510,17 @@ test("verified quantity mismatch release creates linked fresh saleable lot witho
   assert.equal(await db.stockMovement.count(),count+2);assert.equal((await call(url,"POST",request,a,"custody-release-new")).status,409);
  }finally{keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});}
 });
+
+test("accounting report is admin-only, scoped and includes approved reversals",async()=>{
+ const admin=await login("admin-commerce"),staff=await login("requester"),url=route+"/accounting-report";
+ const day=new Date().toISOString().slice(0,10),q="?from="+day+"&to="+day;
+ assert.equal((await call(url+q,"GET",undefined,staff)).status,403);
+ assert.equal((await call(url+"?from=2020-01-01&to=2026-12-01","GET",undefined,admin)).status,400);
+ assert.equal((await call(url+q+"&sourceId=loc_accra&destinationId=loc_accra","GET",undefined,admin)).status,400);
+ const report=await call(url+q+"&sourceId=loc_b&destinationId=loc_accra","GET",undefined,admin);
+ assert.equal(report.status,200,JSON.stringify(report.payload));
+ const r=report.payload.data;assert.equal(r.items.length,2);assert.equal(r.debitMinor,"2500");assert.equal(r.creditMinor,"2500");assert.equal(r.externalPostingCreated,false);
+ assert.deepEqual(new Set(r.items.map((j:{kind:string})=>j.kind)),new Set(["original","reversal"]));
+ assert.ok(r.items.every((j:{sourceId:string;destinationId:string})=>j.sourceId==="loc_b"&&j.destinationId==="loc_accra"));
+ const empty=await call(url+q+"&sourceId=loc_c","GET",undefined,admin);assert.equal(empty.status,200,JSON.stringify(empty.payload));assert.equal(empty.payload.data.items.length,0);
+});

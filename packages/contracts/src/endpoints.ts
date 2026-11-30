@@ -100,6 +100,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "inventory.verified.transfers.discrepancy-command": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/discrepancies","replayTransport":"headerOnly"},
   "inventory.verified.transfers.custody": {"method":"GET","path":"/inventory/transfer-requisitions/{id}/custody"},
   "inventory.verified.transfers.custody-command": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/custody","replayTransport":"headerOnly"},
+  "inventory.verified.transfers.accounting-report": {"method":"GET","path":"/inventory/transfer-requisitions/accounting-report"},
   "inventory.verified.transfers.journal": {"method":"GET","path":"/inventory/transfer-requisitions/{id}/journal"},
   "inventory.verified.transfers.journal-command": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/journal","replayTransport":"headerOnly"},
   "inventory.verified.transfers.close": {"method":"POST","path":"/inventory/transfer-requisitions/{id}/close","replayTransport":"headerOnly"},

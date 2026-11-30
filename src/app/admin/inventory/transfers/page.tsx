@@ -11,6 +11,7 @@ import {Input} from "@/components/ui/input";
 import {formatDateTime} from "@/lib/format";
 import {formatTransferMoney,internalTransferStatuses,type InternalTransferRow} from "../../../../../packages/contracts/src/internal-transfers";
 import {TransferCustodyPanel} from "./transfer-custody";
+import {TransferJournalReportPanel} from "./transfer-journal-report";
 import {TransferJournalPanel} from "./transfer-journal";
 import {TransferFinancialReconciliation} from "./transfer-financial-reconciliation";
 import {TransferReceiptAction} from "./transfer-receipt";
@@ -56,6 +57,7 @@ function TransferWorkspace(){
   </div>
   <div className="rounded-xl border bg-muted/40 p-3 text-sm">Requisition, head-office authorization, reservation and dispatch are available in this candidate. Dispatch is not destination receipt or a financial journal. Destination receipt is independently gated. Discrepancies and financial reconciliation remain separate.</div>
   {options.error?<ErrorState title="Transfer operations unavailable" message={options.error} onRetry={options.reload}/>:options.data?<TransferRequestForm options={options.data} onReload={reload} onSearch={setProductQuery} busy={options.loading}/>:null}
+  {options.data?.role==="admin"&&!options.error&&!options.loading?<TransferJournalReportPanel locations={options.data.locations}/>:null}
   {loading?<LoadingState label="Loading verified branch transfers"/>:error?<ErrorState message={error} onRetry={reload}/>:<>
    {data?.capped?<p role="status" className="rounded-lg border p-3 text-sm">Showing the latest 100 transfer records within your permitted scope. Counts apply only to these records.</p>:null}
    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{counts.map(c=><div key={c.label} className="rounded-xl border bg-card p-4"><p className="text-sm text-muted-foreground">{c.label}</p><p className="mt-1 text-2xl font-bold tabular-nums">{c.value}</p></div>)}</div>

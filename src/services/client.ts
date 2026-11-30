@@ -249,6 +249,14 @@ export const apiOps = {
     const p=transferCustodyWorkspaceSchema.safeParse(await api("inventory.verified.transfers.custody-command",{query:{id},body,idempotencyKey:key}));
     if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Custody outcome unknown; refresh or retry unchanged request.");return p.data;
   },
+  transferJournalReport:async(raw:unknown)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferJournalReportSchema,transferJournalReportQuerySchema}=await import("../../packages/contracts/src/transfer-journal-report");
+    const query=transferJournalReportQuerySchema.parse(raw);
+    const p=transferJournalReportSchema.safeParse(await api("inventory.verified.transfers.accounting-report",{query}));
+    if(!p.success||p.data.scope.from!==query.from||p.data.scope.to!==query.to||p.data.scope.sourceId!==query.sourceId||p.data.scope.destinationId!==query.destinationId)throw new ApiError("BAD_RESPONSE","Journal report scope could not be verified.");
+    return p.data;
+  },
   transferJournal:async(id:string)=>{
     if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
     const {transferJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-journal");

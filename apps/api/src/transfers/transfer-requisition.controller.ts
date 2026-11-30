@@ -4,7 +4,7 @@ import {AccessGuard} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {TransferRequisitionService} from "./transfer-requisition.service";
-import {transferJournalCommandSchema,transferCustodyCommandSchema} from "@variety/contracts";
+import {transferJournalCommandSchema,transferCustodyCommandSchema,transferJournalReportQuerySchema} from "@variety/contracts";
 import {InventoryModule} from "../inventory/inventory.controller";
 import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema,transferDiscrepancyCommandSchema} from "./transfer-requisition.schemas";
 
@@ -15,6 +15,12 @@ export class TransferRequisitionController{
  constructor(private readonly service:TransferRequisitionService){}
  @Get() @Header("Cache-Control","private, no-store")
  async list(@Req() req:AuthRequest){return {ok:true,data:await this.service.list(req)};}
+ @Get("accounting-report") @Header("Cache-Control","private, no-store")
+ async accountingReport(@Req() req:AuthRequest,@Query() raw:unknown){
+  const parsed=transferJournalReportQuerySchema.safeParse(raw);
+  if(!parsed.success)throw new ApiProblem(400,"VALIDATION_FAILED","Valid date range of at most 93 days and optional distinct branch filters required.");
+  return {ok:true,data:await this.service.accountingReport(req,parsed.data)};
+ }
  @Get("options") @Header("Cache-Control","private, no-store")
  async options(@Req() req:AuthRequest,@Query("q") q:unknown){
   if(q!==undefined&&(typeof q!=="string"||q.length>100))throw new ApiProblem(400,"VALIDATION_FAILED","Search must be at most 100 characters.");
