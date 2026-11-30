@@ -14,9 +14,18 @@ async function call(path:string, method="GET", body?:unknown, token?:string, key
  const r=await fetch(base+"/api/v1"+path,{method,headers:{...(body===undefined?{}:{"content-type":"application/json"}),...(token?{authorization:"Bearer "+token}:{}),...(key?{"idempotency-key":key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
  return {status:r.status,payload:await r.json()};
 }
+// Reuse each fixture actor's real authenticated session throughout this suite.
+// Repeated logins from one loopback IP otherwise exhaust the production login throttle.
+const actorTokens=new Map<string,string>();
 async function login(id:string){
+ const existing=actorTokens.get(id);
+ if(existing)return existing;
  const r=await call("/auth/sessions","POST",{email:id+"@example.test",password:commerceTestPassword,client:"native"});
- assert.equal(r.status,201);return r.payload.data.accessToken as string;
+ assert.equal(r.status,201,JSON.stringify(r.payload));
+ const token=r.payload.data.accessToken as string;
+ assert.ok(token);
+ actorTokens.set(id,token);
+ return token;
 }
 before(async()=>{
  if(new URL(process.env.DATABASE_URL!).pathname!=="/variety_foundation_test")throw Error("Requires disposable foundation database");
