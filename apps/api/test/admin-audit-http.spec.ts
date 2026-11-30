@@ -380,3 +380,31 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
 
 
 });
+
+test("supplier accounting policy requires actual distinct account mappings and independent approval",async()=>{
+ const path="/admin/purchases/accounting-policy";
+ const reviewerId="audit-policy-reviewer";
+ await db.user.upsert({where:{id:reviewerId},create:{id:reviewerId,email:reviewerId+"@example.test",name:"Synthetic independent reviewer",role:"admin",passwordHash:await hashPassword(password),active:true},update:{active:true,role:"admin"}});
+ const session=await fetch(base+"/api/v1/auth/sessions",{method:"POST",headers:{"content-type":"application/json",origin},body:JSON.stringify({email:reviewerId+"@example.test",password,client:"native"})});assert.equal(session.status,201);
+ const reviewer={authorization:"Bearer "+(await session.json()).data.accessToken};
+ async function save(body:unknown,key:string,headers:Record<string,string>){const r=await fetch(base+"/api/v1"+path,{method:"POST",headers:{...headers,"content-type":"application/json",origin,"idempotency-key":key},body:JSON.stringify(body)});return {status:r.status,body:await r.json() as any};}
+ const input={action:"submit",from:"2002-01-01",to:"2002-01-31",purchaseClearing:"SYNTH-PC",supplierPayable:"SYNTH-AP",returnClearing:"SYNTH-RC",bank:"SYNTH-BANK",cash:"SYNTH-CASH",note:"Synthetic approved accounting map",confirmedAccountMapping:true};
+ assert.equal((await request(path)).status,401);
+ assert.equal((await request(path,customer)).status,403);
+ assert.equal((await save(input,"policy-customer",customer)).status,403);
+ assert.equal((await save({...input,cash:input.bank},"policy-duplicate-account",admin)).status,400);
+ assert.equal((await save({...input,to:"2004-01-01"},"policy-too-long",admin)).status,400);
+ const created=await save(input,"policy-first",admin);assert.equal(created.status,201,JSON.stringify(created.body));
+ assert.deepEqual((await save(input,"policy-first",admin)).body.data,created.body.data);
+ assert.equal((await save({...input,from:"2002-01-15",to:"2002-02-15"},"policy-overlap",admin)).status,409);
+ const approve={id:created.body.data.id,action:"approve",version:1,note:"Independent review"};
+ assert.equal((await save(approve,"policy-self",admin)).status,403);
+ assert.equal((await save(approve,"policy-independent",reviewer)).status,201);
+ const open=await request(path+"?q=SYNTH-AP",admin);assert.equal(open.status,200);assert.equal(open.body.data.rows[0].status,"open");assert.equal(open.body.data.rows[0].canClose,false);
+ const close={id:created.body.data.id,action:"close",version:2,note:"Synthetic period closure"};
+ assert.equal((await save(close,"policy-self-close",admin)).status,403);
+ assert.equal((await save(close,"policy-close",reviewer)).status,201);
+ assert.equal((await save(close,"policy-close-again",reviewer)).status,409);
+ assert.equal((await save(input,"policy-reopen",admin)).status,409);
+ const row=await db.procurementPayablePeriod.findUniqueOrThrow({where:{id:created.body.data.id}});assert.equal(row.status,"closed");assert.equal(row.version,3);
+});
