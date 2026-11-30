@@ -1829,6 +1829,7 @@ model InternalTransferRequest {
   cancelledAt DateTime? @db.Timestamptz(3)
   cancellationNote String?
   lines InternalTransferRequestLine[]
+  custodyJournalRequests TransferCustodyJournalRequest[]
   @@unique([requestedBy, requestKey])
   @@index([destinationId, status, createdAt])
   @@index([sourceId, status, createdAt])
@@ -2407,6 +2408,7 @@ model TransferAccountingPeriod {
   closure TransferAccountingClosure?
   journals TransferJournalRequest[]
   eventJournals TransferEventJournalRequest[]
+  custodyJournals TransferCustodyJournalRequest[]
   @@unique([sourceId,destinationId,requestKey])
   @@index([sourceId,destinationId,from,to])
 }
@@ -2453,6 +2455,7 @@ model TransferJournalRequest {
   requestHash String
   requestedAt DateTime @default(now()) @db.Timestamptz(3)
   decision TransferJournalDecision?
+  dependentCustodyJournals TransferCustodyJournalRequest[]
   @@unique([transferId,requestKey])
   @@index([periodId])
   @@index([transferId,requestedAt])
@@ -2505,6 +2508,7 @@ model TransferCustodyDecision {
   requestKey String
   requestHash String
   decidedAt DateTime @default(now()) @db.Timestamptz(3)
+  journalRequests TransferCustodyJournalRequest[]
 }
 
 model TransferEventJournalRequest {
@@ -2528,6 +2532,7 @@ model TransferEventJournalRequest {
   requestHash String
   requestedAt DateTime @default(now()) @db.Timestamptz(3)
   decision TransferEventJournalDecision?
+  dependentCustodyJournals TransferCustodyJournalRequest[]
   @@unique([transferId,requestKey])
   @@index([transferId,eventKey])
   @@index([periodId])
@@ -2537,6 +2542,52 @@ model TransferEventJournalDecision {
   id String @id @default(uuid())
   requestId String @unique
   request TransferEventJournalRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
+  outcome String
+  reviewedBy String
+  reference String
+  note String
+  requestKey String
+  requestHash String
+  decidedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model TransferCustodyJournalRequest {
+  id String @id @default(uuid())
+  transferId String
+  transfer InternalTransferRequest @relation(fields:[transferId],references:[id],onDelete:Restrict)
+  custodyDecisionId String
+  custodyDecision TransferCustodyDecision @relation(fields:[custodyDecisionId],references:[id],onDelete:Restrict)
+  periodId String
+  period TransferAccountingPeriod @relation(fields:[periodId],references:[id],onDelete:Restrict)
+  admissionAggregateId String?
+  admissionAggregate TransferJournalRequest? @relation(fields:[admissionAggregateId],references:[id],onDelete:Restrict)
+  admissionEventId String?
+  admissionEvent TransferEventJournalRequest? @relation(fields:[admissionEventId],references:[id],onDelete:Restrict)
+  kind String
+  reversalOfId String?
+  reversalOf TransferCustodyJournalRequest? @relation("CustodyJournalReversal",fields:[reversalOfId],references:[id],onDelete:Restrict)
+  reversals TransferCustodyJournalRequest[] @relation("CustodyJournalReversal")
+  postingOn DateTime @db.Date
+  lines Json
+  totalMinor BigInt
+  reference String
+  note String
+  requestedBy String
+  requestKey String
+  requestHash String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  decision TransferCustodyJournalDecision?
+  @@unique([transferId,requestKey])
+  @@index([custodyDecisionId])
+  @@index([periodId])
+  @@index([admissionAggregateId])
+  @@index([admissionEventId])
+  @@index([reversalOfId])
+}
+model TransferCustodyJournalDecision {
+  id String @id @default(uuid())
+  requestId String @unique
+  request TransferCustodyJournalRequest @relation(fields:[requestId],references:[id],onDelete:Restrict)
   outcome String
   reviewedBy String
   reference String
