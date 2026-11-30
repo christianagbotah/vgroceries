@@ -9,14 +9,28 @@ import {dispatchCarryingValue} from "./transfer-valuation";
 import {AllocationService} from "../inventory/allocation.service";
 import {normalizeAllocationQuantity} from "../inventory/allocation.values";
 import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
-import type {TransferRequestInput,TransferDecisionInput} from "./transfer-requisition.schemas";
+import {previewTransferReceipt} from "./transfer-receipt-preview";
+import type {TransferRequestInput,TransferDecisionInput,TransferReceiptInput} from "./transfer-requisition.schemas";
 
 const include={lines:{orderBy:{variantId:"asc" as const}},dispatch:{include:{lots:{include:{depletionLine:true},orderBy:{id:"asc" as const}}}}};
 const deny=()=>new ApiProblem(403,"FORBIDDEN","Transfer location or action not permitted.");
 const conflict=()=>new ApiProblem(409,"CONFLICT","Transfer request changed or conflicts with an earlier request.");
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Transfer request not found.");
 type TransferRow=Prisma.InternalTransferRequestGetPayload<{include:typeof include}>;
-const project=(r:TransferRow,covered=false,now=new Date())=>({
+type ReceiptTotal={dispatchLotId:string;_sum:{quantity:Prisma.Decimal|null;valueMinor:bigint|null}};
+function receiptProgress(r:TransferRow,totals:ReceiptTotal[]){
+ if(!r.dispatch)return null;
+ const lots=r.dispatch.lots.map(l=>{
+  const prior=totals.find(p=>p.dispatchLotId===l.id),quantity=prior?._sum.quantity??new Prisma.Decimal(0),value=prior?._sum.valueMinor??0n;
+  const remaining=l.depletionLine.quantity.minus(quantity),outstanding=l.valueMinor-value;
+  if(quantity.lt(0)||remaining.lt(0)||value<0n||outstanding<0n)throw conflict();
+  return {dispatchLotId:l.id,acceptedQuantity:quantity.toString(),remainingQuantity:remaining.toString(),acceptedValueMinor:value.toString(),outstandingValueMinor:outstanding.toString()};
+ });
+ const acceptedValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.acceptedValueMinor),0n),outstandingValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.outstandingValueMinor),0n);
+ if(acceptedValueMinor+outstandingValueMinor!==r.dispatch.totalValueMinor)throw conflict();
+ return {state:lots.every(l=>l.remainingQuantity==="0")?"fully_received_pending_close":lots.some(l=>l.acceptedQuantity!=="0")?"partial":"not_received",acceptedValueMinor:acceptedValueMinor.toString(),outstandingValueMinor:outstandingValueMinor.toString(),lots};
+}
+const project=(r:TransferRow,covered=false,now=new Date(),totals:ReceiptTotal[]=[])=>({
  id:r.id,destinationId:r.destinationId,sourceId:r.sourceId,status:r.status,version:r.version,
  requestedBy:r.requestedBy,note:r.note,decidedBy:r.decidedBy,decisionNote:r.decisionNote,
  createdAt:r.createdAt.toISOString(),decidedAt:r.decidedAt?.toISOString()??null,
@@ -25,6 +39,7 @@ const project=(r:TransferRow,covered=false,now=new Date())=>({
  reservationExpiresAt:r.reservationExpiresAt?.toISOString()??null,
  cancelledBy:r.cancelledBy,cancelledAt:r.cancelledAt?.toISOString()??null,cancellationNote:r.cancellationNote,
  dispatch:r.dispatch?{id:r.dispatch.id,dispatchedAt:r.dispatch.dispatchedAt.toISOString(),dispatchedBy:r.dispatch.dispatchedBy,handoverReference:r.dispatch.handoverReference,currency:r.dispatch.currency,totalValueMinor:r.dispatch.totalValueMinor.toString(),lots:r.dispatch.lots.map(l=>({id:l.id,lotId:l.depletionLine.lotId,variantId:l.depletionLine.variantId,quantity:l.depletionLine.quantity.toString(),lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,unitCostMinor:l.unitCostMinor,valueMinor:l.valueMinor.toString()}))}:null,
+ receiptCommandsEnabled:process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED==="true",receiptProgress:receiptProgress(r,totals),
  reservationStatus:r.status==="in_transit"?"consumed":r.status==="cancelled"?"released":r.status!=="reserved"?"none":!r.reservationExpiresAt||r.reservationExpiresAt<=now?"expired":covered?"active":"inconsistent",
  stockReserved:r.status==="reserved"&&covered&&!!r.reservationExpiresAt&&r.reservationExpiresAt>now,stockMoved:r.status==="in_transit"&&!!r.dispatch,financialPostingCreated:false,
 });
@@ -35,10 +50,12 @@ export class TransferRequisitionService{
   const now=new Date();
   const ids=rows.filter(r=>r.status==="reserved"&&r.reservationExpiresAt&&r.reservationExpiresAt>now).map(r=>r.id);
   const holds=ids.length?await tx.reservation.findMany({where:{claimType:"internal_transfer",claimId:{in:ids},state:"active",expiresAt:{gt:now}},select:{claimId:true,claimLineId:true,quantity:true,expiresAt:true,position:{select:{locationId:true,variantId:true}}}}):[];
+  const dispatchIds=rows.flatMap(r=>r.dispatch?.lots.map(l=>l.id)??[]);
+  const receipts=dispatchIds.length?await tx.internalTransferReceiptLine.groupBy({by:["dispatchLotId"],where:{dispatchLotId:{in:dispatchIds}},_sum:{quantity:true,valueMinor:true}}):[];
   return rows.map(row=>{
    const matching=holds.filter(h=>h.claimId===row.id);
    const valid=row.lines.length>0&&matching.every(h=>h.position.locationId===row.sourceId&&h.expiresAt.getTime()===row.reservationExpiresAt?.getTime()&&row.lines.some(l=>l.id===h.claimLineId&&l.variantId===h.position.variantId))&&row.lines.every(l=>matching.filter(h=>h.claimLineId===l.id).reduce((sum,h)=>sum.plus(h.quantity),new Prisma.Decimal(0)).eq(l.quantity));
-   return project(row,valid,now);
+   return project(row,valid,now,receipts);
   });
  }
  // The same user-row lock as staff reassignment serializes grant changes.
@@ -86,7 +103,7 @@ export class TransferRequisitionService{
    }
    const row=await tx.internalTransferRequest.create({data:{destinationId:input.destinationId,requestedBy:actor.id,requestKey:key,requestHash,note:input.note,lines:{create:lines}},include});
    await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.requested",entityId:row.id,details:{destinationId:row.destinationId,lineCount:lines.length}}});
-   return project(row);
+   return (await this.views(tx,[row]))[0];
   });
  }
  async decide(req:AuthRequest,id:string,input:TransferDecisionInput){
@@ -98,7 +115,7 @@ export class TransferRequisitionService{
    if(!row)throw missing();
    const sourceId=input.action==="authorize"?input.sourceId:null;
    const next=input.action==="authorize"?"authorized":"rejected";
-   if(row.status===next&&row.decidedBy===actor.id&&row.sourceId===sourceId&&row.decisionNote===input.note)return project(row);
+   if(row.status===next&&row.decidedBy===actor.id&&row.sourceId===sourceId&&row.decisionNote===input.note)return (await this.views(tx,[row]))[0];
    if(row.version!==input.version||row.status!=="requested")throw conflict();
    const destination=await tx.location.findUnique({where:{id:row.destinationId},select:{active:true}});
    const source=sourceId?await tx.location.findUnique({where:{id:sourceId},select:{active:true}}):null;
@@ -138,7 +155,7 @@ export class TransferRequisitionService{
    await tx.$queryRaw<Array<{id:string}>>`SELECT id FROM "InternalTransferRequest" WHERE id=${id} FOR UPDATE`;
    const row=await tx.internalTransferRequest.findUnique({where:{id},include});
    if(!row)throw missing();
-   if(row.status==="cancelled"&&row.cancelledBy===actor.id&&row.cancellationNote===note)return project(row);
+   if(row.status==="cancelled"&&row.cancelledBy===actor.id&&row.cancellationNote===note)return (await this.views(tx,[row]))[0];
    if(row.status!=="reserved"||row.version!==3)throw conflict();
    const released=await this.allocation.release(tx,"internal_transfer",id,{actorId:actor.id,requestId:req.requestId});
    const updated=await tx.internalTransferRequest.update({where:{id},data:{status:"cancelled",version:4,cancelledBy:actor.id,cancelledAt:new Date(),cancellationNote:note},include});
@@ -154,7 +171,7 @@ export class TransferRequisitionService{
    const row=await tx.internalTransferRequest.findUnique({where:{id},include});
    if(!row||!row.sourceId||!row.decidedBy)throw missing();
    if(actor.role!=="admin"&&!actor.locationIds.includes(row.sourceId))throw missing();
-   if(row.status==="in_transit"&&row.dispatch?.handoverReference===handoverReference)return project(row);
+   if(row.status==="in_transit"&&row.dispatch?.handoverReference===handoverReference)return (await this.views(tx,[row]))[0];
    if(row.status!=="reserved"||row.version!==3||!row.reservationExpiresAt||row.reservationExpiresAt<=new Date())throw conflict();
    const [source,destination]=await Promise.all([tx.location.findUnique({where:{id:row.sourceId}}),tx.location.findUnique({where:{id:row.destinationId}})]);
    if(!mayActOnTransfer(actor,"dispatch",{state:"reserved",destinationId:row.destinationId,sourceId:row.sourceId,destinationActive:destination?.active===true,sourceActive:source?.active===true,authorizedBy:row.decidedBy,dispatchedBy:null,requestedBy:row.requestedBy}))throw conflict();
@@ -174,4 +191,61 @@ export class TransferRequisitionService{
   });
  }
 
+
+ /** Accept inspected, unexpired goods at the authorized destination. The
+  * transfer remains in_transit until the independent close workflow exists. */
+ async receive(req:AuthRequest,id:string,input:TransferReceiptInput,key:string){
+  if(process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Transfer receipts are not enabled.");
+  return this.db.$transaction(async tx=>{
+   const actor=await this.actor(tx,req);
+   await tx.$queryRaw`SELECT id FROM "InternalTransferRequest" WHERE id=${id} FOR UPDATE`;
+   const row=await tx.internalTransferRequest.findUnique({where:{id},include});
+   if(!row||!row.dispatch||!row.sourceId||!row.decidedBy)throw missing();
+   if(actor.role!=="admin"&&!actor.locationIds.includes(row.destinationId))throw missing();
+   if(row.dispatch.dispatchedBy===actor.id)throw deny();
+   for(const locationId of [row.sourceId,row.destinationId].sort())await tx.$queryRaw`SELECT id FROM "Location" WHERE id=${locationId} FOR SHARE`;
+   const [source,destination]=await Promise.all([tx.location.findUnique({where:{id:row.sourceId}}),tx.location.findUnique({where:{id:row.destinationId}})]);
+   if(!mayActOnTransfer(actor,"receive",{state:row.status==="in_transit"?"in_transit":null,destinationId:row.destinationId,sourceId:row.sourceId,destinationActive:destination?.active===true,sourceActive:source?.active===true,authorizedBy:row.decidedBy,dispatchedBy:row.dispatch.dispatchedBy,requestedBy:row.requestedBy}))throw conflict();
+   const lines=input.lines.map(l=>({dispatchLotId:l.dispatchLotId,quantity:new Prisma.Decimal(l.quantity).toString()})).sort((a,b)=>a.dispatchLotId.localeCompare(b.dispatchLotId));
+   const requestHash=tokenHash(JSON.stringify({receiptReference:input.receiptReference,inspectionNote:input.inspectionNote,lines}));
+   const projectReceipt=(r:{id:string;receiptReference:string;inspectionNote:string;receivedBy:string;createdAt:Date;lines:Array<{dispatchLotId:string;destinationLotId:string;quantity:Prisma.Decimal;valueMinor:bigint;roundingMinor:bigint}>})=>({
+    id:r.id,transferId:id,receiptReference:r.receiptReference,inspectionNote:r.inspectionNote,receivedBy:r.receivedBy,createdAt:r.createdAt.toISOString(),lines:r.lines.map(l=>({dispatchLotId:l.dispatchLotId,destinationLotId:l.destinationLotId,quantity:l.quantity.toString(),valueMinor:l.valueMinor.toString(),roundingMinor:l.roundingMinor.toString()})),financialPostingCreated:false,
+   });
+   const old=await tx.internalTransferReceipt.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}},include:{lines:{orderBy:{dispatchLotId:"asc"}}}});
+   if(old){if(old.requestHash!==requestHash||old.receivedBy!==actor.id)throw conflict();return projectReceipt(old);}
+   if(await tx.internalTransferReceipt.findFirst({where:{transferId:id,receiptReference:{equals:input.receiptReference,mode:"insensitive"}},select:{id:true}}))throw conflict();
+   const variantIds=[...new Set(row.dispatch.lots.map(l=>l.depletionLine.variantId))].sort();
+   for(const variantId of variantIds)await tx.$queryRaw`SELECT id FROM "Variant" WHERE id=${variantId} FOR SHARE`;
+   const variants=await tx.variant.findMany({where:{id:{in:variantIds}},select:{id:true,unit:true,active:true}});
+   const prior=await tx.internalTransferReceiptLine.groupBy({by:["dispatchLotId"],where:{dispatchLotId:{in:row.dispatch.lots.map(l=>l.id)}},_sum:{quantity:true,valueMinor:true}});
+   const facts=row.dispatch.lots.map(l=>{
+    const v=variants.find(v=>v.id===l.depletionLine.variantId);
+    if(!v)throw conflict();
+    const p=prior.find(p=>p.dispatchLotId===l.id);
+    return {id:l.id,variantId:v.id,unit:v.unit,lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,dispatchedQuantity:l.depletionLine.quantity.toString(),dispatchedValueMinor:l.valueMinor.toString(),unitCostMinor:l.unitCostMinor,previouslyAcceptedQuantity:p?._sum.quantity?.toString()??"0",previouslyAcceptedValueMinor:p?._sum.valueMinor?.toString()??"0"};
+   });
+   let preview;
+   try{preview=previewTransferReceipt(facts,lines,new Date().toISOString().slice(0,10));}catch{throw new ApiProblem(409,"CONFLICT","Receipt quantities or original valuation do not reconcile.");}
+   const accepted=preview.items.filter(l=>l.receiptQuantity!=="0");
+   if(accepted.some(l=>l.requiresExpiryQuarantine||!variants.find(v=>v.id===l.variantId)?.active))throw new ApiProblem(409,"CONFLICT","Expired or inactive goods require a separate quarantine or discrepancy workflow.");
+   // Stable destination position lock order, compatible with allocation.
+   const positions=new Map<string,string>();
+   for(const variantId of [...new Set(accepted.map(l=>l.variantId))].sort()){
+    const p=await tx.stockPosition.upsert({where:{variantId_locationId:{variantId,locationId:row.destinationId}},update:{},create:{variantId,locationId:row.destinationId}});
+    await tx.$queryRaw`SELECT id FROM "StockPosition" WHERE id=${p.id} FOR UPDATE`;
+    positions.set(variantId,p.id);
+   }
+   const stockReceipt=await tx.stockReceipt.create({data:{receivedBy:actor.id,note:"Internal transfer receipt; not supplier purchase."}});
+   const receipt=await tx.internalTransferReceipt.create({data:{transferId:id,stockReceiptId:stockReceipt.id,receivedBy:actor.id,requestKey:key,requestHash,receiptReference:input.receiptReference,inspectionNote:input.inspectionNote}});
+   for(const l of accepted){
+    const lot=await tx.stockLot.create({data:{positionId:positions.get(l.variantId)!,receiptId:stockReceipt.id,lotNumber:l.lotNumber,expiryDate:l.expiryDate?new Date(l.expiryDate+"T00:00:00.000Z"):null,quantity:l.receiptQuantity,unitCostMinor:l.unitCostMinor,kind:"regular",quarantined:false}});
+    await tx.stockMovement.create({data:{lotId:lot.id,receiptId:stockReceipt.id,delta:l.receiptQuantity,resultingQty:l.receiptQuantity,actorId:actor.id,reason:"internal_transfer_receipt"}});
+    await tx.internalTransferReceiptLine.create({data:{receiptId:receipt.id,dispatchLotId:l.dispatchLotId,destinationLotId:lot.id,quantity:l.receiptQuantity,valueMinor:BigInt(l.receiptValueMinor),roundingMinor:BigInt(l.roundingMinor)}});
+   }
+   await tx.outboxEvent.create({data:{type:"inventory.transfer_received",aggregateId:id,payload:{receiptId:receipt.id,destinationId:row.destinationId,acceptedLotCount:accepted.length}}});
+   await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.received",entityId:id,details:{receiptId:receipt.id,receiptValueMinor:preview.receiptValueMinor,outstandingValueMinor:preview.outstandingValueMinor}}});
+   const saved=await tx.internalTransferReceipt.findUniqueOrThrow({where:{id:receipt.id},include:{lines:{orderBy:{dispatchLotId:"asc"}}}});
+   return projectReceipt(saved);
+  },{timeout:20000});
+ }
 }

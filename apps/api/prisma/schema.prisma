@@ -282,6 +282,7 @@ model StockLot {
   physicalCountLines PhysicalStocktakeLine[]
   @@unique([id, positionId])
   @@index([positionId, kind, quarantined, expiryDate])
+  transferReceiptLine InternalTransferReceiptLine?
 }
 
 model StockAdjustment {
@@ -340,6 +341,7 @@ model StockReceipt {
   physicalReturnResaleReviews PhysicalReturnResaleReview[]
   procurementMatch ProcurementMatchedReceipt?
   supplierHandover ProcurementSupplierHandover?
+  transferReceipt InternalTransferReceipt?
 }
 
 model StockMovement {
@@ -1825,6 +1827,7 @@ model InternalTransferRequest {
   @@index([destinationId, status, createdAt])
   @@index([sourceId, status, createdAt])
   dispatch InternalTransferDispatch?
+  receipts InternalTransferReceipt[]
 }
 
 model InternalTransferRequestLine {
@@ -1863,6 +1866,7 @@ model InternalTransferDispatchLot {
   unitCostMinor Int
   valueMinor BigInt
   @@index([dispatchId])
+  receiptLines InternalTransferReceiptLine[]
 }
 
 
@@ -2240,4 +2244,37 @@ model ProcurementPayablePosting {
   @@unique([invoiceId,sequence])
   @@index([invoiceId,status,createdAt])
   @@index([periodId,status])
+}
+
+
+model InternalTransferReceipt {
+  id String @id @default(uuid())
+  transferId String
+  transfer InternalTransferRequest @relation(fields: [transferId], references: [id], onDelete: Restrict)
+  stockReceiptId String @unique
+  stockReceipt StockReceipt @relation(fields: [stockReceiptId], references: [id], onDelete: Restrict)
+  receivedBy String
+  requestKey String
+  requestHash String
+  receiptReference String
+  inspectionNote String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  lines InternalTransferReceiptLine[]
+  @@unique([transferId, requestKey])
+}
+
+
+model InternalTransferReceiptLine {
+  id String @id @default(uuid())
+  receiptId String
+  receipt InternalTransferReceipt @relation(fields: [receiptId], references: [id], onDelete: Restrict)
+  dispatchLotId String
+  dispatchLot InternalTransferDispatchLot @relation(fields: [dispatchLotId], references: [id], onDelete: Restrict)
+  destinationLotId String @unique
+  destinationLot StockLot @relation(fields: [destinationLotId], references: [id], onDelete: Restrict)
+  quantity Decimal @db.Decimal(15, 3)
+  valueMinor BigInt
+  roundingMinor BigInt
+  @@unique([receiptId, dispatchLotId])
+  @@index([dispatchLotId])
 }

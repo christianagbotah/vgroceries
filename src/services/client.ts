@@ -221,6 +221,13 @@ export const apiOps = {
     if(!parsed.success)throw new ApiError("BAD_RESPONSE","Action outcome could not be verified. Refresh before retrying.");
     return parsed.data.items[0];
   },
+  receiveInternalTransfer:async(id:string,raw:unknown,key:string)=>{
+    const {receiveInternalTransferSchema,internalTransferReceiptSchema}=await import("../../packages/contracts/src/internal-transfers");
+    const input=receiveInternalTransferSchema.parse(raw);
+    const result=internalTransferReceiptSchema.safeParse(await api("inventory.verified.transfers.receive",{query:{id},body:input,idempotencyKey:key}));
+    if(!result.success||result.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Transfer receipt evidence could not be verified.");
+    return result.data;
+  },
   internalTransfers: async () => {
     if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive())
       throw new ApiError("FORBIDDEN", "A real staff session and transfer API are required.");

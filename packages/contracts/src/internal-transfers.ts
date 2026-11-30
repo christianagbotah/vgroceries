@@ -16,6 +16,8 @@ export const internalTransferListSchema=z.object({
   cancelledBy:id.nullable(),cancelledAt:timestamp.nullable(),cancellationNote:z.string().nullable(),
   reservationStatus:z.enum(["consumed","released","none","expired","active","inconsistent"]),
   stockReserved:z.boolean(),stockMoved:z.boolean(),financialPostingCreated:z.literal(false),
+  receiptCommandsEnabled:z.boolean().optional(),
+  receiptProgress:z.object({state:z.enum(["not_received","partial","fully_received_pending_close"]),acceptedValueMinor:minor,outstandingValueMinor:minor,lots:z.array(z.object({dispatchLotId:id,acceptedQuantity:quantity,remainingQuantity:quantity,acceptedValueMinor:minor,outstandingValueMinor:minor}))}).nullable().optional(),
   dispatch:z.object({
    id,dispatchedAt:timestamp,dispatchedBy:id,handoverReference:z.string().min(1),
    currency:z.literal("GHS"),totalValueMinor:minor,
@@ -61,3 +63,6 @@ export function availableTransferActions(row:InternalTransferRow,options:Transfe
  if(row.status==="reserved"&&row.version===3)return [...((admin||atSource)&&row.stockReserved&&row.reservationStatus==="active"?["dispatch" as const]:[]),...(admin?["cancel" as const]:[])];
  return [];
 }
+
+export const receiveInternalTransferSchema=z.strictObject({receiptReference:boundedId.refine(s=>!/[\u0000-\u001f\u007f]/.test(s)),inspectionNote:safeNote.refine(s=>s.length>=8),confirmedPhysicalInspection:z.literal(true),lines:z.array(z.strictObject({dispatchLotId:boundedId,quantity:quantity.refine(s=>Number(s)>0)})).min(1).max(100).refine(rows=>new Set(rows.map(r=>r.dispatchLotId)).size===rows.length)});
+export const internalTransferReceiptSchema=z.object({id,transferId:id,receiptReference:z.string(),inspectionNote:z.string(),receivedBy:id,createdAt:timestamp,lines:z.array(z.object({dispatchLotId:id,destinationLotId:id,quantity,valueMinor:minor,roundingMinor:z.string().regex(/^-?\d+$/)})).min(1).max(100),financialPostingCreated:z.literal(false)});
