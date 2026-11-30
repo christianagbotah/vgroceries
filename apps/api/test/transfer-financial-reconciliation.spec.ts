@@ -26,3 +26,5 @@ test("partial receipt retains outstanding transit value, including zero-value ph
  r.dispatch!.totalValueMinor="0";r.dispatch!.lots[0].valueMinor="0";for(const k of ["acceptedValueMinor","quarantinedValueMinor","outstandingValueMinor"] as const){r.receiptProgress![k]="0";r.receiptProgress!.lots[0][k]="0";}
  assert.equal(reconcileTransferCarryingValues(r).transitValueMinor,"0");
 });
+
+test("recorded rounding reconciles nominal destination values, not retail prices",()=>{const r=evidence();r.receiptProgress!.lots[0].receiptRoundingMinor="2";r.receiptProgress!.lots[0].quarantineRoundingMinor="-1";assert.deepEqual(reconcileTransferCarryingValues(r).rounding,{saleableNominalValueMinor:"58",quarantineNominalValueMinor:"31",netRoundingMinor:"1"});r.receiptProgress!.lots[0].receiptRoundingMinor="61";assert.throws(()=>reconcileTransferCarryingValues(r));});

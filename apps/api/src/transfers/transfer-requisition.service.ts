@@ -19,7 +19,7 @@ const deny=()=>new ApiProblem(403,"FORBIDDEN","Transfer location or action not p
 const conflict=()=>new ApiProblem(409,"CONFLICT","Transfer request changed or conflicts with an earlier request.");
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Transfer request not found.");
 type TransferRow=Prisma.InternalTransferRequestGetPayload<{include:typeof include}>;
-type ReceiptTotal={dispatchLotId:string;_sum:{quantity:Prisma.Decimal|null;valueMinor:bigint|null}};
+type ReceiptTotal={dispatchLotId:string;_sum:{quantity:Prisma.Decimal|null;valueMinor:bigint|null;roundingMinor:bigint|null}};
 function receiptProgress(r:TransferRow,totals:ReceiptTotal[]){
  if(!r.dispatch)return null;
  const lots=r.dispatch.lots.map(l=>{
@@ -27,7 +27,7 @@ function receiptProgress(r:TransferRow,totals:ReceiptTotal[]){
   const disposition=l.approvedDisposition?.request,disposedQuantity=disposition?.quantity??new Prisma.Decimal(0),disposedValue=disposition?.valueMinor??0n;
   const remaining=l.depletionLine.quantity.minus(quantity).minus(disposedQuantity),outstanding=l.valueMinor-value-disposedValue;
   if(quantity.lt(0)||remaining.lt(0)||value<0n||outstanding<0n||(disposition&&(!remaining.eq(0)||outstanding!==0n||!disposition.acceptedQuantity.eq(quantity)||disposition.acceptedValueMinor!==value)))throw conflict();
-  return {dispatchLotId:l.id,acceptedQuantity:quantity.toString(),remainingQuantity:remaining.toString(),acceptedValueMinor:value.toString(),outstandingValueMinor:outstanding.toString(),quarantinedQuantity:disposition?.kind==="quarantine"?disposedQuantity.toString():"0",lostQuantity:disposition?.kind==="loss"?disposedQuantity.toString():"0",quarantinedValueMinor:disposition?.kind==="quarantine"?disposedValue.toString():"0",lossValueMinor:disposition?.kind==="loss"?disposedValue.toString():"0"};
+  return {dispatchLotId:l.id,acceptedQuantity:quantity.toString(),remainingQuantity:remaining.toString(),acceptedValueMinor:value.toString(),outstandingValueMinor:outstanding.toString(),quarantinedQuantity:disposition?.kind==="quarantine"?disposedQuantity.toString():"0",lostQuantity:disposition?.kind==="loss"?disposedQuantity.toString():"0",quarantinedValueMinor:disposition?.kind==="quarantine"?disposedValue.toString():"0",lossValueMinor:disposition?.kind==="loss"?disposedValue.toString():"0",receiptRoundingMinor:(prior?._sum.roundingMinor??0n).toString(),quarantineRoundingMinor:disposition?.kind==="quarantine"?disposition.roundingMinor.toString():"0"};
  });
  const acceptedValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.acceptedValueMinor),0n),outstandingValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.outstandingValueMinor),0n);
  const quarantinedValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.quarantinedValueMinor),0n),lossValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.lossValueMinor),0n);
@@ -58,7 +58,7 @@ export class TransferRequisitionService{
   const ids=rows.filter(r=>r.status==="reserved"&&r.reservationExpiresAt&&r.reservationExpiresAt>now).map(r=>r.id);
   const holds=ids.length?await tx.reservation.findMany({where:{claimType:"internal_transfer",claimId:{in:ids},state:"active",expiresAt:{gt:now}},select:{claimId:true,claimLineId:true,quantity:true,expiresAt:true,position:{select:{locationId:true,variantId:true}}}}):[];
   const dispatchIds=rows.flatMap(r=>r.dispatch?.lots.map(l=>l.id)??[]);
-  const receipts=dispatchIds.length?await tx.internalTransferReceiptLine.groupBy({by:["dispatchLotId"],where:{dispatchLotId:{in:dispatchIds}},_sum:{quantity:true,valueMinor:true}}):[];
+  const receipts=dispatchIds.length?await tx.internalTransferReceiptLine.groupBy({by:["dispatchLotId"],where:{dispatchLotId:{in:dispatchIds}},_sum:{quantity:true,valueMinor:true,roundingMinor:true}}):[];
   return rows.map(row=>{
    const matching=holds.filter(h=>h.claimId===row.id);
    const valid=row.lines.length>0&&matching.every(h=>h.position.locationId===row.sourceId&&h.expiresAt.getTime()===row.reservationExpiresAt?.getTime()&&row.lines.some(l=>l.id===h.claimLineId&&l.variantId===h.position.variantId))&&row.lines.every(l=>matching.filter(h=>h.claimLineId===l.id).reduce((sum,h)=>sum.plus(h.quantity),new Prisma.Decimal(0)).eq(l.quantity));

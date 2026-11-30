@@ -16222,6 +16222,14 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                             "type": "string",
                             "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
                           },
+                          "receiptRoundingMinor": {
+                            "type": "string",
+                            "pattern": "^-?\\d{1,19}$"
+                          },
+                          "quarantineRoundingMinor": {
+                            "type": "string",
+                            "pattern": "^-?\\d{1,19}$"
+                          },
                           "quarantinedValueMinor": {
                             "type": "string",
                             "pattern": "^\\d{1,19}$"
@@ -16694,6 +16702,14 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                     "lostQuantity": {
                       "type": "string",
                       "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "receiptRoundingMinor": {
+                      "type": "string",
+                      "pattern": "^-?\\d{1,19}$"
+                    },
+                    "quarantineRoundingMinor": {
+                      "type": "string",
+                      "pattern": "^-?\\d{1,19}$"
                     },
                     "quarantinedValueMinor": {
                       "type": "string",
