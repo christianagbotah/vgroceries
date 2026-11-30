@@ -1,0 +1,7 @@
+# Custody accounting source reconstruction
+
+The two internal SQL read functions reconstruct the quarantine admission from active approved immutable aggregate or event journals. Aggregate allocation uses the sum of all approved quarantine dispositions (nominal value = carrying value minus historical rounding) and verifies the actual aggregate quarantine debit and account before allocating the exact lot nominal value. Event mode requires the exact disposition event. Reversed, ambiguous, unapproved, unknown or inconsistent admissions produce no row. Zero-value admissions must have no quarantine monetary line.
+
+The custody source function requires actual approved full-lot custody resolution, exact source linkage, matching nominal and original values, quantity, release/disposal provenance and dates; the admission posting may not be after the resolution date. No new tables or journal writes, public route, or live command activation. A missing source is a review condition, not an inferred loss or new posting.
+
+Next: immutable journal requests/decisions and independent accounting approval, one active recognition per custody decision, verified admission identity and exact lines under the transfer and period locks, reversal dependencies in both admission accounting modes, period close guard, report/contract/UI, isolated restore and operational acceptance. The SQL read functions alone do not establish financial authorization; the future writer must re-evaluate them inside a serialized transaction.

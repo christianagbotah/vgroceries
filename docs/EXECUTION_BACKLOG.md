@@ -589,3 +589,9 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] RC49 integrated CI 46438687468/API 46438687502, package verified release with RC48 operator manual, fresh checksum backup, 83-to-84 migration and rollback-safe deploy. RC47 remains active; no stock/financial activation.
 - [ ] Post-closure quarantine custody accounting: pure nominal-value policy and regressions, then immutable admission allocation, custody source recognition, dependent reversal/period closure safeguards, independent approval, combined reporting and operational acceptance.
 - [ ] Independent encrypted offsite recovery and external GL reconciliation remain outstanding.
+
+### 2026-11-30 — RC49 deployed, custody continuation
+- [x] Integrated main 4a57e2fb5d481c3af757fd0e04f8e806263669ca passed CI 46438687468/API 46438687502; GitHub RC49 release 46459774886 deployed after fresh verified local backup, 83→84 migrations, runtime bundle and protected endpoint checks passed, prior RC47 runtime retained. Payment availability true, notification timers active, financial and stock commands remain disabled. RC48 manual incorporated.
+- [x] #302 exact candidate CI 46439405273/API 46439405382 passed; merged 46812a6e1ef9214b4525da498bb61efacdecfb52 with exact tree match. Pure custody accounting policy only.
+- [ ] Read-only custody source reconstruction against approved active aggregate/event journals, nominal allocation and actual approved custody evidence: candidate migration and integration regression. Exact CI/restore rehearsal required; no mutation or route activation.
+- [ ] Persistent custody journal request/decision/reversal authority, admission dependency, period closure, contract/UI/report and external GL/operational acceptance. Independent encrypted offsite recovery remains outstanding.
