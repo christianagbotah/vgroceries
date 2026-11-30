@@ -8,7 +8,7 @@ const openapi = () => JSON.parse(readFileSync(join(root, "docs/openapi-foundatio
 describe("registered POS customer selector production contract", () => {
   test("published route is authenticated GET only with bounded q and no mutations", () => {
     const doc = openapi();
-    expect(Object.keys(doc.paths)).toHaveLength(217);
+    expect(Object.keys(doc.paths)).toHaveLength(218);
     const recovery=doc.paths["/api/v1/admin/fulfilment/orders/{orderId}/recover-reservation"];
     expect(Object.keys(recovery)).toEqual(["post"]);
     expect(recovery.post.security).toEqual([{cookieAuth:[]},{bearerAuth:[]}]);

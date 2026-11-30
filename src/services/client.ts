@@ -257,6 +257,19 @@ export const apiOps = {
     if(!p.success||p.data.scope.from!==query.from||p.data.scope.to!==query.to||p.data.scope.sourceId!==query.sourceId||p.data.scope.destinationId!==query.destinationId)throw new ApiError("BAD_RESPONSE","Journal report scope could not be verified.");
     return p.data;
   },
+  transferCustodyJournal:async(id:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferCustodyJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-custody-journal");
+    const p=transferCustodyJournalWorkspaceSchema.safeParse(await api("inventory.verified.transfers.custody-journal",{query:{id}}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Custody journal evidence could not be verified.");return p.data;
+  },
+  transferCustodyJournalCommand:async(id:string,raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {transferCustodyJournalWorkspaceSchema,transferCustodyJournalCommandSchema}=await import("../../packages/contracts/src/transfer-custody-journal");
+    const body=transferCustodyJournalCommandSchema.parse(raw);
+    const p=transferCustodyJournalWorkspaceSchema.safeParse(await api("inventory.verified.transfers.custody-journal-command",{query:{id},body,idempotencyKey:key}));
+    if(!p.success||p.data.transferId!==id)throw new ApiError("BAD_RESPONSE","Custody journal outcome unknown; retry unchanged request.");return p.data;
+  },
   transferEventJournal:async(id:string)=>{
     if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
     const {transferEventWorkspaceSchema}=await import("../../packages/contracts/src/transfer-event-journal");

@@ -4,7 +4,7 @@ import {AccessGuard} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
 import {TransferRequisitionService} from "./transfer-requisition.service";
-import {transferJournalCommandSchema,transferCustodyCommandSchema,transferJournalReportQuerySchema,transferEventCommandSchema} from "@variety/contracts";
+import {transferJournalCommandSchema,transferCustodyCommandSchema,transferJournalReportQuerySchema,transferEventCommandSchema,transferCustodyJournalCommandSchema} from "@variety/contracts";
 import {InventoryModule} from "../inventory/inventory.controller";
 import {transferDecisionSchema,transferRequestSchema,transferReserveSchema,transferCancelSchema,transferDispatchSchema,transferReceiptSchema,transferCloseSchema,transferDiscrepancyCommandSchema} from "./transfer-requisition.schemas";
 
@@ -78,6 +78,14 @@ export class TransferRequisitionController{
   const parsed=transferCustodyCommandSchema.safeParse(raw);
   if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed custody evidence and Idempotency-Key required.");
   return {ok:true,data:await this.service.custodyCommand(req,id,parsed.data,key)};
+ }
+ @Get(":id/custody-journal") @Header("Cache-Control","private, no-store")
+ async custodyJournal(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.custodyJournal(req,id)};}
+ @Post(":id/custody-journal") @HttpCode(200) @Header("Cache-Control","private, no-store")
+ async custodyJournalCommand(@Req() req:AuthRequest,@Param("id") id:string,@Body() raw:unknown,@Headers("idempotency-key") key?:string){
+  const parsed=transferCustodyJournalCommandSchema.safeParse(raw);
+  if(!parsed.success||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Confirmed custody accounting evidence and Idempotency-Key required.");
+  return {ok:true,data:await this.service.custodyJournalCommand(req,id,parsed.data,key)};
  }
  @Get(":id/event-journal") @Header("Cache-Control","private, no-store")
  async eventJournal(@Req() req:AuthRequest,@Param("id") id:string){return {ok:true,data:await this.service.eventJournal(req,id)};}
