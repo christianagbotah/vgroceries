@@ -36,6 +36,9 @@ jobs:
       - name: Verified runtime retention guard tests
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/ops -p test_retire_verified_runtime.py -v
 
+      - name: Encrypted offsite recovery guard tests (synthetic, no network)
+        run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/ops -p test_verify_offsite_backup.py -v
+
       - name: Hardened loopback SMTP transport tests (no mail sent)
         run: PYTHONDONTWRITEBYTECODE=1 python3 -m unittest discover -s scripts/ops -p test_recovery_loopback_smtp.py -v
       - name: Offline Hubtel access diagnostic tests (no provider requests)
