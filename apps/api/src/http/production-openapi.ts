@@ -18765,5 +18765,611 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "TransferCustodyCommand": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "request"
+            ]
+          },
+          "dispositionId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "resolution": {
+            "type": "string",
+            "enum": [
+              "release",
+              "dispose"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "dispositionId",
+          "resolution",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "decide"
+            ]
+          },
+          "requestId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "rejected"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmed": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "requestId",
+          "outcome",
+          "reference",
+          "note",
+          "confirmed"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "TransferCustodyWorkspaceEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "transferId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "actorId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "commandsEnabled": {
+            "type": "boolean"
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "type": "object",
+              "properties": {
+                "dispositionId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "lotId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "lotNumber": {
+                  "type": "string"
+                },
+                "expiryDate": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "damaged",
+                    "expired",
+                    "quantity_mismatch"
+                  ]
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                },
+                "heldQuantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                },
+                "nominalValueMinor": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "originalValueMinor": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "releaseEligible": {
+                  "type": "boolean"
+                },
+                "requests": {
+                  "type": "array",
+                  "maxItems": 20,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "action": {
+                        "type": "string",
+                        "enum": [
+                          "release",
+                          "dispose"
+                        ]
+                      },
+                      "quantity": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                      },
+                      "nominalValueMinor": {
+                        "type": "string",
+                        "pattern": "^\\d{1,19}$"
+                      },
+                      "originalValueMinor": {
+                        "type": "string",
+                        "pattern": "^\\d{1,19}$"
+                      },
+                      "requestedBy": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "reference": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "note": {
+                        "type": "string",
+                        "minLength": 8,
+                        "maxLength": 500
+                      },
+                      "requestedAt": {
+                        "type": "string",
+                        "format": "date-time"
+                      },
+                      "decision": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "outcome": {
+                            "type": "string",
+                            "enum": [
+                              "approved",
+                              "rejected"
+                            ]
+                          },
+                          "reviewedBy": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "reference": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "note": {
+                            "type": "string",
+                            "minLength": 8,
+                            "maxLength": 500
+                          },
+                          "decidedAt": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "releaseLotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128,
+                            "nullable": true
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "outcome",
+                          "reviewedBy",
+                          "reference",
+                          "note",
+                          "decidedAt",
+                          "releaseLotId"
+                        ],
+                        "additionalProperties": false,
+                        "nullable": true
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "action",
+                      "quantity",
+                      "nominalValueMinor",
+                      "originalValueMinor",
+                      "requestedBy",
+                      "reference",
+                      "note",
+                      "requestedAt",
+                      "decision"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "dispositionId",
+                "lotId",
+                "lotNumber",
+                "expiryDate",
+                "kind",
+                "quantity",
+                "heldQuantity",
+                "nominalValueMinor",
+                "originalValueMinor",
+                "releaseEligible",
+                "requests"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "financialPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "transferId",
+          "actorId",
+          "commandsEnabled",
+          "closed",
+          "items",
+          "financialPostingCreated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/inventory/transfer-requisitions/{id}/custody": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Destination-scoped immutable quarantine custody history; private no-store.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCustodyWorkspaceEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ]
+    },
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off whole-lot post-closure custody resolution, independent physical evidence, restricted release or verified disposal; no journal.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TransferCustodyWorkspaceEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/TransferCustodyCommand"
+            }
+          }
+        }
+      }
+    }
+  }
+});
   return doc;
 }
