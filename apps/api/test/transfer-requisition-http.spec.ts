@@ -433,11 +433,15 @@ test("closed transfer accounting is balanced, independently approved, immutable 
   assert.equal((await call(url,"POST",{action:"close_period",periodId:p.id,...evidence},reviewer,"journal-period-close")).status,409);
   const posted=await call(url,"POST",decide,reviewer,"journal-post-review");assert.equal(posted.status,200,JSON.stringify(posted.payload));assert.equal(posted.payload.data.journals[0].decision.outcome,"approved");
   assert.equal((await call(url,"POST",post,maker,"journal-post-duplicate")).status,409);
+  const admission=await db.internalTransferDispositionDecision.findFirstOrThrow({where:{outcome:"approved",request:{kind:"quarantine",discrepancy:{transferId:id}}},include:{request:true}});
+  const allocation=await db.$queryRaw<Array<{admission_id:string;admission_kind:string;quarantine_account:string;allocated:string}>>`SELECT admission_id,admission_kind,quarantine_account,allocated_minor::text AS allocated FROM transfer_quarantine_admission_evidence(${admission.id})`;
+  assert.deepEqual(allocation,[{admission_id:j.id,admission_kind:"aggregate",quarantine_account:"TEST-Q",allocated:(admission.request.valueMinor-admission.request.roundingMinor).toString()}]);
   await assert.rejects(db.transferJournalRequest.update({where:{id:j.id},data:{note:"Tampered"}}));
   const reverse=await call(url,"POST",{action:"submit_reversal",periodId:p.id,originalId:j.id,postingOn:day,...evidence},maker,"journal-reverse-request");
   assert.equal(reverse.status,200,JSON.stringify(reverse.payload));
   const r=reverse.payload.data.journals.find((x:{kind:string})=>x.kind==="reversal");assert.deepEqual(r.lines,j.lines.map((l:{debitMinor:string;creditMinor:string})=>({...l,debitMinor:l.creditMinor,creditMinor:l.debitMinor})));
   const reversed=await call(url,"POST",{...decide,journalId:r.id},reviewer,"journal-reverse-review");assert.equal(reversed.status,200,JSON.stringify(reversed.payload));
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM transfer_quarantine_admission_evidence(${admission.id})`,[]);
   assert.equal((await call(url,"POST",{action:"submit_reversal",periodId:p.id,originalId:j.id,postingOn:day,...evidence},maker,"journal-reverse-duplicate")).status,409);
   assert.equal((await call(url,"POST",{action:"close_period",periodId:p.id,...evidence},reviewer,"journal-period-close")).status,200);
   assert.equal((await call(url,"POST",post,maker,"journal-after-close")).status,409);
@@ -557,12 +561,18 @@ test("event accounting recognizes immutable dispatch and disposition and reverse
   const posted=await call(url,"POST",decide,reviewer,"event-review-1");assert.equal(posted.status,200,JSON.stringify(posted.payload));assert.equal(posted.payload.data.postedTransitMinor,t.dispatch!.totalValueMinor.toString());
   const q=await call(url,"POST",second,maker,"event-disposition-1");assert.equal(q.status,200,JSON.stringify(q.payload));const k=q.payload.data.journals.find((x:{eventKey:string})=>x.eventKey===sources[1].eventKey);
   const done=await call(url,"POST",{...decide,journalId:k.id},reviewer,"event-review-2");assert.equal(done.status,200,JSON.stringify(done.payload));assert.equal(done.payload.data.postedTransitMinor,"0");
+  const admissionId=sources[1].eventKey.slice("disposition:".length);
+  const custody=await db.transferCustodyDecision.findUniqueOrThrow({where:{approvedDispositionId:admissionId},include:{request:true}});
+  const custodySource=await db.$queryRaw<Array<{decision_id:string;admission_id:string;admission_kind:string;quarantine_account:string;action:string;allocated:string}>>`SELECT decision_id,admission_id,admission_kind,quarantine_account,action,allocated_minor::text AS allocated FROM transfer_custody_accounting_source(${custody.id})`;
+  assert.deepEqual(custodySource,[{decision_id:custody.id,admission_id:k.id,admission_kind:"event",quarantine_account:"EV-Q",action:"release",allocated:custody.request.nominalValueMinor.toString()}]);
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM transfer_custody_accounting_source('unknown-custody')`,[]);
   await assert.rejects(db.transferEventJournalRequest.update({where:{id:j.id},data:{note:"Tampered"}}));
   const reverse={action:"submit_reversal",journalId:k.id,periodId:p.id,postingOn:day,...e};
   assert.equal((await call(url,"POST",{...reverse,journalId:j.id},maker,"event-reverse-not-last")).status,409);
   const rev=await call(url,"POST",reverse,maker,"event-reverse-1");assert.equal(rev.status,200,JSON.stringify(rev.payload));const rr=rev.payload.data.journals.find((x:{kind:string})=>x.kind==="reversal");
   assert.deepEqual(rr.lines,k.lines.map((l:{debitMinor:string;creditMinor:string})=>({...l,debitMinor:l.creditMinor,creditMinor:l.debitMinor})));
   const reversed=await call(url,"POST",{...decide,journalId:rr.id},reviewer,"event-reverse-review");assert.equal(reversed.status,200,JSON.stringify(reversed.payload));assert.equal(reversed.payload.data.postedTransitMinor,t.dispatch!.totalValueMinor.toString());
+  assert.deepEqual(await db.$queryRaw`SELECT * FROM transfer_custody_accounting_source(${custody.id})`,[]);
   assert.equal(await db.stockMovement.count(),count);assert.equal(reversed.payload.data.externalPostingCreated,false);
   assert.equal((await call(legacy,"POST",{action:"close_period",periodId:p.id,...e},reviewer,"event-close-too-early")).status,409);
  }finally{keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});}
