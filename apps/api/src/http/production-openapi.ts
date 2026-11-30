@@ -12906,5 +12906,2213 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "InternalTransferListEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "destinationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "requested",
+                    "authorized",
+                    "reserved",
+                    "cancelled",
+                    "rejected",
+                    "in_transit"
+                  ]
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "requestedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "note": {
+                  "type": "string"
+                },
+                "decidedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "decisionNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "createdAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "decidedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "lines": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "variantId": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "quantity": {
+                        "type": "string",
+                        "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "variantId",
+                      "quantity"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "maxItems": 100
+                },
+                "reservedBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "reservedAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "reservationExpiresAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "cancelledBy": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "cancelledAt": {
+                  "type": "string",
+                  "format": "date-time",
+                  "nullable": true
+                },
+                "cancellationNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "dispatch": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "dispatchedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    },
+                    "dispatchedBy": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "handoverReference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "currency": {
+                      "type": "string",
+                      "enum": [
+                        "GHS"
+                      ]
+                    },
+                    "totalValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "lotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "variantId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "quantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "lotNumber": {
+                            "type": "string"
+                          },
+                          "expiryDate": {
+                            "type": "string",
+                            "format": "date",
+                            "nullable": true
+                          },
+                          "unitCostMinor": {
+                            "type": "integer"
+                          },
+                          "valueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "lotId",
+                          "variantId",
+                          "quantity",
+                          "lotNumber",
+                          "expiryDate",
+                          "unitCostMinor",
+                          "valueMinor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "dispatchedAt",
+                    "dispatchedBy",
+                    "handoverReference",
+                    "currency",
+                    "totalValueMinor",
+                    "lots"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "receiptCommandsEnabled": {
+                  "type": "boolean"
+                },
+                "receiptProgress": {
+                  "type": "object",
+                  "properties": {
+                    "state": {
+                      "type": "string",
+                      "enum": [
+                        "not_received",
+                        "partial",
+                        "fully_received_pending_close"
+                      ]
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "outstandingValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "lots": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "dispatchLotId": {
+                            "type": "string",
+                            "minLength": 1,
+                            "maxLength": 128
+                          },
+                          "acceptedQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "remainingQuantity": {
+                            "type": "string",
+                            "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                          },
+                          "acceptedValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          },
+                          "outstandingValueMinor": {
+                            "type": "string",
+                            "pattern": "^\\d{1,19}$"
+                          }
+                        },
+                        "required": [
+                          "dispatchLotId",
+                          "acceptedQuantity",
+                          "remainingQuantity",
+                          "acceptedValueMinor",
+                          "outstandingValueMinor"
+                        ],
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "required": [
+                    "state",
+                    "acceptedValueMinor",
+                    "outstandingValueMinor",
+                    "lots"
+                  ],
+                  "additionalProperties": false,
+                  "nullable": true
+                },
+                "reservationStatus": {
+                  "type": "string",
+                  "enum": [
+                    "consumed",
+                    "released",
+                    "none",
+                    "expired",
+                    "active",
+                    "inconsistent"
+                  ]
+                },
+                "stockReserved": {
+                  "type": "boolean"
+                },
+                "stockMoved": {
+                  "type": "boolean"
+                },
+                "financialPostingCreated": {
+                  "type": "boolean",
+                  "enum": [
+                    false
+                  ]
+                }
+              },
+              "required": [
+                "id",
+                "destinationId",
+                "sourceId",
+                "status",
+                "version",
+                "requestedBy",
+                "note",
+                "decidedBy",
+                "decisionNote",
+                "createdAt",
+                "decidedAt",
+                "lines",
+                "reservedBy",
+                "reservedAt",
+                "reservationExpiresAt",
+                "cancelledBy",
+                "cancelledAt",
+                "cancellationNote",
+                "dispatch",
+                "receiptCommandsEnabled",
+                "receiptProgress",
+                "reservationStatus",
+                "stockReserved",
+                "stockMoved",
+                "financialPostingCreated"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "capped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "items",
+          "capped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferRowEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "destinationId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "requested",
+              "authorized",
+              "reserved",
+              "cancelled",
+              "rejected",
+              "in_transit"
+            ]
+          },
+          "version": {
+            "type": "integer"
+          },
+          "requestedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string"
+          },
+          "decidedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "decisionNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "decidedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "variantId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                }
+              },
+              "required": [
+                "id",
+                "variantId",
+                "quantity"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "reservedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "reservedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "reservationExpiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancelledBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "cancellationNote": {
+            "type": "string",
+            "nullable": true
+          },
+          "dispatch": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "dispatchedAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "dispatchedBy": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "handoverReference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "currency": {
+                "type": "string",
+                "enum": [
+                  "GHS"
+                ]
+              },
+              "totalValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "lotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "variantId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "quantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "lotNumber": {
+                      "type": "string"
+                    },
+                    "expiryDate": {
+                      "type": "string",
+                      "format": "date",
+                      "nullable": true
+                    },
+                    "unitCostMinor": {
+                      "type": "integer"
+                    },
+                    "valueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "lotId",
+                    "variantId",
+                    "quantity",
+                    "lotNumber",
+                    "expiryDate",
+                    "unitCostMinor",
+                    "valueMinor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "id",
+              "dispatchedAt",
+              "dispatchedBy",
+              "handoverReference",
+              "currency",
+              "totalValueMinor",
+              "lots"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "receiptCommandsEnabled": {
+            "type": "boolean"
+          },
+          "receiptProgress": {
+            "type": "object",
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": [
+                  "not_received",
+                  "partial",
+                  "fully_received_pending_close"
+                ]
+              },
+              "acceptedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "outstandingValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "lots": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "dispatchLotId": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "acceptedQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "remainingQuantity": {
+                      "type": "string",
+                      "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "outstandingValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    }
+                  },
+                  "required": [
+                    "dispatchLotId",
+                    "acceptedQuantity",
+                    "remainingQuantity",
+                    "acceptedValueMinor",
+                    "outstandingValueMinor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "state",
+              "acceptedValueMinor",
+              "outstandingValueMinor",
+              "lots"
+            ],
+            "additionalProperties": false,
+            "nullable": true
+          },
+          "reservationStatus": {
+            "type": "string",
+            "enum": [
+              "consumed",
+              "released",
+              "none",
+              "expired",
+              "active",
+              "inconsistent"
+            ]
+          },
+          "stockReserved": {
+            "type": "boolean"
+          },
+          "stockMoved": {
+            "type": "boolean"
+          },
+          "financialPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "destinationId",
+          "sourceId",
+          "status",
+          "version",
+          "requestedBy",
+          "note",
+          "decidedBy",
+          "decisionNote",
+          "createdAt",
+          "decidedAt",
+          "lines",
+          "reservedBy",
+          "reservedAt",
+          "reservationExpiresAt",
+          "cancelledBy",
+          "cancelledAt",
+          "cancellationNote",
+          "dispatch",
+          "receiptCommandsEnabled",
+          "receiptProgress",
+          "reservationStatus",
+          "stockReserved",
+          "stockMoved",
+          "financialPostingCreated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferOptionsEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "type": "string",
+            "enum": [
+              "admin",
+              "inventory_manager"
+            ]
+          },
+          "locations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "locationsCapped": {
+            "type": "boolean"
+          },
+          "variants": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "name": {
+                  "type": "string"
+                },
+                "sku": {
+                  "type": "string"
+                },
+                "unit": {
+                  "type": "string"
+                },
+                "productName": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "sku",
+                "unit",
+                "productName"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100
+          },
+          "variantsCapped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "role",
+          "locations",
+          "locationsCapped",
+          "variants",
+          "variantsCapped"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferRequestInput": {
+    "type": "object",
+    "properties": {
+      "destinationId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "note": {
+        "type": "string",
+        "maxLength": 500
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "variantId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "quantity": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+            }
+          },
+          "required": [
+            "variantId",
+            "quantity"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "minItems": 1
+      }
+    },
+    "required": [
+      "destinationId",
+      "note",
+      "lines"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferDecisionInput": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "authorize"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "sourceId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "version",
+          "sourceId",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "reject"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "enum": [
+              1
+            ]
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 500,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "action",
+          "version",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "InternalTransferReserveInput": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "enum": [
+          2
+        ]
+      }
+    },
+    "required": [
+      "version"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferCancelInput": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "enum": [
+          3
+        ]
+      },
+      "note": {
+        "type": "string",
+        "maxLength": 500,
+        "minLength": 1
+      }
+    },
+    "required": [
+      "version",
+      "note"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferDispatchInput": {
+    "type": "object",
+    "properties": {
+      "version": {
+        "type": "integer",
+        "enum": [
+          3
+        ]
+      },
+      "handoverReference": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      }
+    },
+    "required": [
+      "version",
+      "handoverReference"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferReceiptInput": {
+    "type": "object",
+    "properties": {
+      "receiptReference": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "inspectionNote": {
+        "type": "string",
+        "maxLength": 500,
+        "minLength": 8
+      },
+      "confirmedPhysicalInspection": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "lines": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "dispatchLotId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            },
+            "quantity": {
+              "type": "string",
+              "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+            }
+          },
+          "required": [
+            "dispatchLotId",
+            "quantity"
+          ],
+          "additionalProperties": false
+        },
+        "maxItems": 100,
+        "minItems": 1
+      }
+    },
+    "required": [
+      "receiptReference",
+      "inspectionNote",
+      "confirmedPhysicalInspection",
+      "lines"
+    ],
+    "additionalProperties": false
+  },
+  "InternalTransferReceiptEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "transferId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "receiptReference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "inspectionNote": {
+            "type": "string"
+          },
+          "receivedBy": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "dispatchLotId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "destinationLotId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "quantity": {
+                  "type": "string",
+                  "pattern": "^\\d{1,12}(\\.\\d{1,3})?$"
+                },
+                "valueMinor": {
+                  "type": "string",
+                  "pattern": "^\\d{1,19}$"
+                },
+                "roundingMinor": {
+                  "type": "string",
+                  "pattern": "^-?\\d+$"
+                }
+              },
+              "required": [
+                "dispatchLotId",
+                "destinationLotId",
+                "quantity",
+                "valueMinor",
+                "roundingMinor"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 100,
+            "minItems": 1
+          },
+          "financialPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "transferId",
+          "receiptReference",
+          "inspectionNote",
+          "receivedBy",
+          "createdAt",
+          "lines",
+          "financialPostingCreated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/inventory/transfer-requisitions": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Scoped transfer history with actual destination acceptance progress.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferListEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order not found in the authorized location."
+        },
+        "409": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": []
+    },
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Submit a destination requisition without moving stock.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferRequestInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/options": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Permitted active branch and bounded variant options.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferOptionsEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order not found in the authorized location."
+        },
+        "409": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      ]
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/decision": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Head office authorizes or rejects a request.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferDecisionInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/reserve": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Reserve original source stock.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferReserveInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/cancel-reservation": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Release an unconsumed reservation.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferCancelInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/dispatch": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Confirm physical dispatch and immutable source depletion.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferDispatchInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/receive": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off branch transfer authority. Independently gated destination receipt; actual inspected quantities and original carrying value, no financial posting or closure.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferReceiptEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferReceiptInput"
+            }
+          }
+        }
+      }
+    }
+  }
+});
   return doc;
 }
