@@ -109,6 +109,32 @@ def compare(p,a,tmp):
  if mismatches or extras:
   print('HOLD_NAMES',json.dumps((mismatches+extras)[:12]),flush=True)
   raise ValueError('local files differ from verified archive')
+def migration_manifest(root):
+ # Ignore neither modified migrations nor unrecognized content. The rollback
+ # must remain independently recoverable; additive history alone is not proof
+ # that old application code works against the newer live schema.
+ if not root.is_dir() or root.is_symlink() or root.resolve()!=root:
+  raise ValueError("unsafe migration root")
+ result={}
+ for current,dirs,files in os.walk(root,followlinks=False):
+  for name in dirs+files:
+   p=P(current)/name
+   if p.is_symlink() or not (p.is_dir() or p.is_file()):
+    raise ValueError("unsafe migration entry")
+  for name in files:
+   p=P(current)/name
+   with p.open("rb") as stream:
+    result[str(p.relative_to(root))]=digest(stream)
+ if not result or not any(name.endswith("/migration.sql") for name in result):
+  raise ValueError("migration manifest empty")
+ return result
+def migration_relation(active,rollback):
+ a,b=migration_manifest(active),migration_manifest(rollback)
+ changed=sum(a.get(k)!=v for k,v in b.items())
+ added=len(set(a)-set(b))
+ if changed: return ("diverged",added,changed)
+ if added: return ("additive-descendant",added,0)
+ return ("identical",0,0)
 def candidates(root,n,keep):
  return sorted((p for p in root.glob(".rc*-rollback") if re.fullmatch(r"\.rc\d+-rollback",p.name) and p!=keep and int(p.name[3:].split("-")[0])<n),key=lambda p:int(p.name[3:].split("-")[0]),reverse=True)
 def main():
@@ -123,7 +149,12 @@ def main():
   keep=ROOT/('.rc%d-rollback'%n); rollback=same_markers(keep)
   assert int(rollback['version'].split('.')[-1])==n-1
   assert (keep/'api/apps/api/dist/src/main.js').is_file() and (keep/'storefront/server.js').is_file()
-  subprocess.run(['diff','-qr',str(ROOT/'api/apps/api/prisma/migrations'),str(keep/'api/apps/api/prisma/migrations')],check=True,timeout=30)
+  relation,added,changed=migration_relation(ROOT/'api/apps/api/prisma/migrations',keep/'api/apps/api/prisma/migrations')
+  if relation!='identical':
+   print('HOLD: rollback schema compatibility not independently proven',relation,'added_files',added,'changed_or_missing_files',changed,flush=True)
+   # Retain every candidate. An additive migration can still change runtime
+   # behaviour; never infer compatibility or delete from a checksum subset.
+   raise SystemExit(75)
   health()
   print('ACTIVE',active['version'],'KEEP',keep.name,rollback['version'],flush=True)
   pending=candidates(ROOT,n,keep)
