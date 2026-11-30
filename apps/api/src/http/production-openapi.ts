@@ -12204,5 +12204,707 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "SupplierPayableLedgerEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "invoiceReference": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "invoiceMinor": {
+            "type": "integer"
+          },
+          "balanceMinor": {
+            "type": "integer"
+          },
+          "invoicePosted": {
+            "type": "boolean"
+          },
+          "postingEnabled": {
+            "type": "boolean"
+          },
+          "creditOptions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reference": {
+                  "type": "string"
+                },
+                "amountMinor": {
+                  "type": "integer"
+                },
+                "issuedOn": {
+                  "type": "string",
+                  "format": "date"
+                }
+              },
+              "required": [
+                "id",
+                "reference",
+                "amountMinor",
+                "issuedOn"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                "reference": {
+                  "type": "string"
+                },
+                "version": {
+                  "type": "integer"
+                },
+                "status": {
+                  "type": "string",
+                  "enum": [
+                    "submitted",
+                    "posted",
+                    "rejected",
+                    "cancelled"
+                  ]
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "invoice",
+                    "credit",
+                    "payment",
+                    "reversal"
+                  ]
+                },
+                "postingOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "amountMinor": {
+                  "type": "integer"
+                },
+                "debitCode": {
+                  "type": "string"
+                },
+                "creditCode": {
+                  "type": "string"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "decisionNote": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "paymentReference": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "paymentOn": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "settlementAccount": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "reversalOfId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "creditNoteId": {
+                  "type": "string",
+                  "nullable": true
+                },
+                "sequence": {
+                  "type": "integer",
+                  "nullable": true
+                },
+                "canDecide": {
+                  "type": "boolean"
+                },
+                "canCancel": {
+                  "type": "boolean"
+                },
+                "canReverse": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "id",
+                "reference",
+                "version",
+                "status",
+                "kind",
+                "postingOn",
+                "amountMinor",
+                "debitCode",
+                "creditCode",
+                "note",
+                "decisionNote",
+                "paymentReference",
+                "paymentOn",
+                "settlementAccount",
+                "reversalOfId",
+                "creditNoteId",
+                "sequence",
+                "canDecide",
+                "canCancel",
+                "canReverse"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "invoiceId",
+          "invoiceReference",
+          "supplierName",
+          "invoiceMinor",
+          "balanceMinor",
+          "invoicePosted",
+          "postingEnabled",
+          "creditOptions",
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "PayablePostingCommand": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "invoice"
+            ]
+          },
+          "postingOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "postingOn",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "credit"
+            ]
+          },
+          "creditNoteId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postingOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "creditNoteId",
+          "postingOn",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "payment"
+            ]
+          },
+          "paymentReference": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "paymentOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "settlementAccount": {
+            "type": "string",
+            "enum": [
+              "bank",
+              "cash"
+            ]
+          },
+          "amountMinor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          },
+          "confirmedActualPayment": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          },
+          "postingOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "paymentReference",
+          "paymentOn",
+          "settlementAccount",
+          "amountMinor",
+          "confirmedActualPayment",
+          "postingOn",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "reversal"
+            ]
+          },
+          "reversalOfId": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "postingOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "reversalOfId",
+          "postingOn",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "approve",
+              "reject",
+              "cancel"
+            ]
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483646
+          },
+          "note": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "action",
+          "id",
+          "version",
+          "note"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "PayablePostingOutcomeEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "reference": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "submitted",
+              "posted",
+              "rejected",
+              "cancelled"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "reference",
+          "version",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/purchases/documents/{id}/postings": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Administrator-only invoice-specific supplier payable posting register; balance based exclusively on posted journals.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierPayableLedgerEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order not found in the authorized location."
+        },
+        "409": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ]
+    },
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off independently approved invoice, credit, actual payment evidence or reversal posting. No transfer of funds.",
+      "responses": {
+        "201": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PayablePostingOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Supplier payable posting commands disabled."
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "X-CSRF-Token",
+          "in": "header",
+          "required": false,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PayablePostingCommand"
+            }
+          }
+        }
+      }
+    }
+  }
+});
   return doc;
 }

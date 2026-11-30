@@ -12,7 +12,7 @@ async function request(path:string,headers:Record<string,string>={}){
 }
 before(async()=>{
  assert.equal(new URL(process.env.DATABASE_URL!).pathname,"/variety_foundation_test");
- app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true",STOCK_ADJUSTMENTS_ENABLED:"true",SUPPLIER_HANDOVER_ENABLED:"true"}));
+ app=await createApplication(readConfig({DATABASE_URL:process.env.DATABASE_URL!,WEB_ORIGINS:origin,API_STOCK_LOCATION_ID:"loc_accra",API_INSECURE_COOKIES:"true",STOCK_ADJUSTMENTS_ENABLED:"true",SUPPLIER_HANDOVER_ENABLED:"true",SUPPLIER_PAYABLE_POSTING_ENABLED:"true"}));
  await app.listen(0,"127.0.0.1");base=await app.getUrl();db=app.get(Database);
  const passwordHash=await hashPassword(password);
  for(const [id,role] of [["audit-test-admin","admin"],["audit-test-customer","customer"]] as const)
@@ -407,4 +407,47 @@ test("supplier accounting policy requires actual distinct account mappings and i
  assert.equal((await save(close,"policy-close-again",reviewer)).status,409);
  assert.equal((await save(input,"policy-reopen",admin)).status,409);
  const row=await db.procurementPayablePeriod.findUniqueOrThrow({where:{id:created.body.data.id}});assert.equal(row.status,"closed");assert.equal(row.version,3);
+});
+
+test("supplier payable postings are source-bound, independently approved and reversible without stock mutation",async()=>{
+ const invoice=await db.procurementSupplierInvoice.findFirstOrThrow({where:{reference:"INVOICE-SYNTHETIC-001"}});
+ const credit=await db.procurementSupplierCreditNote.findFirstOrThrow({where:{reference:"CREDIT-SYNTHETIC-001"}});
+ const reviewerSession=await fetch(base+"/api/v1/auth/sessions",{method:"POST",headers:{"content-type":"application/json",origin},body:JSON.stringify({email:"audit-policy-reviewer@example.test",password,client:"native"})});assert.equal(reviewerSession.status,201);
+ const reviewer={authorization:"Bearer "+(await reviewerSession.json()).data.accessToken};
+ const path="/admin/purchases/documents/"+invoice.id+"/postings",policy="/admin/purchases/accounting-policy",today=new Date().toISOString().slice(0,10);
+ async function save(path:string,body:unknown,key:string,headers:Record<string,string>){const r=await fetch(base+"/api/v1"+path,{method:"POST",headers:{...headers,"content-type":"application/json",origin,"idempotency-key":key},body:JSON.stringify(body)});return {status:r.status,body:await r.json() as any};}
+ const policyInput={action:"submit",from:today,to:today,purchaseClearing:"SYNTH-CLEAR",supplierPayable:"SYNTH-PAYABLE",returnClearing:"SYNTH-RETURN",bank:"SYNTH-BANK",cash:"SYNTH-CASH",note:"Synthetic same day posting policy",confirmedAccountMapping:true};
+ const proposedPolicy=await save(policy,policyInput,"journal-policy",admin);assert.equal(proposedPolicy.status,201,JSON.stringify(proposedPolicy.body));
+ const policyId=proposedPolicy.body.data.id;
+ assert.equal((await save(policy,{action:"approve",id:policyId,version:1,note:"Independent period review"},"journal-policy-approve",reviewer)).status,201);
+ const before={lots:await db.stockLot.count(),movements:await db.stockMovement.count(),orders:await db.order.count()};
+ assert.equal((await request(path)).status,401);assert.equal((await request(path,customer)).status,403);
+ const invoiceInput={action:"invoice",postingOn:today,note:"Verified synthetic source invoice"};
+ const created=await save(path,invoiceInput,"journal-invoice",admin);assert.equal(created.status,201,JSON.stringify(created.body));
+ const id=created.body.data.id;
+ assert.deepEqual((await save(path,invoiceInput,"journal-invoice",admin)).body.data,created.body.data);
+ assert.equal((await save(path,invoiceInput,"journal-invoice-duplicate",admin)).status,409);
+ const approval={action:"approve",id,version:1,note:"Independent financial review"};
+ assert.equal((await save(path,approval,"journal-invoice-self",admin)).status,403);
+ assert.equal((await save(policy,{action:"close",id:policyId,version:2,note:"Pending posting closure"},"journal-close-pending",reviewer)).status,409);
+ let view=await request(path,admin);assert.equal(view.body.data.invoicePosted,false);assert.equal(view.body.data.balanceMinor,0);
+ const posted=await save(path,approval,"journal-invoice-approve",reviewer);assert.equal(posted.status,201,JSON.stringify(posted.body));
+ assert.deepEqual((await save(path,approval,"journal-invoice-approve",reviewer)).body.data,posted.body.data);
+ view=await request(path,admin);assert.equal(view.body.data.balanceMinor,invoice.amountMinor);assert.equal(view.body.data.rows[0].debitCode,"SYNTH-CLEAR");
+ const creditRequest=await save(path,{action:"credit",postingOn:today,creditNoteId:credit.id,note:"Verified synthetic credit document"},"journal-credit",admin);assert.equal(creditRequest.status,201,JSON.stringify(creditRequest.body));
+ assert.equal((await save(path,{action:"approve",id:creditRequest.body.data.id,version:1,note:"Independent credit review"},"journal-credit-approve",reviewer)).status,201);
+ const payment={action:"payment",postingOn:today,paymentOn:today,paymentReference:"SYNTH-PAYMENT-001",settlementAccount:"bank",amountMinor:10,note:"Verified synthetic completed bank payment",confirmedActualPayment:true};
+ assert.equal((await save(path,{...payment,amountMinor:invoice.amountMinor},"journal-overpayment",admin)).status,409);
+ const paymentRequest=await save(path,payment,"journal-payment",admin);assert.equal(paymentRequest.status,201,JSON.stringify(paymentRequest.body));
+ const paymentId=paymentRequest.body.data.id;
+ assert.equal((await save(path,{action:"approve",id:paymentId,version:1,note:"Independent payment review"},"journal-payment-approve",reviewer)).status,201);
+ view=await request(path,admin);assert.equal(view.body.data.balanceMinor,invoice.amountMinor-credit.amountMinor-10);
+ const reverse=await save(path,{action:"reversal",postingOn:today,reversalOfId:paymentId,note:"Verified synthetic reversal evidence"},"journal-reversal",admin);assert.equal(reverse.status,201,JSON.stringify(reverse.body));
+ assert.equal((await save(path,{action:"approve",id:reverse.body.data.id,version:1,note:"Independent reversal review"},"journal-reversal-approve",reviewer)).status,201);
+ view=await request(path,admin);assert.equal(view.body.data.balanceMinor,invoice.amountMinor-credit.amountMinor);
+ const postedRow=await db.procurementPayablePosting.findUniqueOrThrow({where:{id:paymentId}});assert.equal(postedRow.amountMinor,10);assert.equal(postedRow.status,"posted");
+ await assert.rejects(db.procurementPayablePosting.update({where:{id:paymentId},data:{amountMinor:11}}));
+ assert.equal((await save(policy,{action:"close",id:policyId,version:2,note:"Reviewed period closure"},"journal-close",reviewer)).status,201);
+ view=await request(path,admin);assert.equal(view.body.data.balanceMinor,invoice.amountMinor-credit.amountMinor);
+ assert.deepEqual({lots:await db.stockLot.count(),movements:await db.stockMovement.count(),orders:await db.order.count()},before);
 });

@@ -114,6 +114,7 @@ export interface ApiConfig {
   passwordRecoveryEnabled: boolean;
   stockAdjustmentsEnabled: boolean;
   supplierHandoverEnabled: boolean;
+  supplierPayablePostingEnabled: boolean;
   posTillFoundationEnabled: boolean;
   posCustomerLookupEnabled: boolean;
   posQuoteEnabled: boolean;
@@ -214,6 +215,9 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
   const rawSupplierHandover=env.SUPPLIER_HANDOVER_ENABLED;
   if(rawSupplierHandover!==undefined&&!["true","false"].includes(rawSupplierHandover))throw new Error("SUPPLIER_HANDOVER_ENABLED must be true or false");
   const supplierHandoverEnabled=rawSupplierHandover==="true";
+  const rawSupplierPosting=env.SUPPLIER_PAYABLE_POSTING_ENABLED;
+  if(rawSupplierPosting!==undefined&&!["true","false"].includes(rawSupplierPosting))throw new Error("SUPPLIER_PAYABLE_POSTING_ENABLED must be true or false");
+  const supplierPayablePostingEnabled=rawSupplierPosting==="true";
   const rawPosTill=env.POS_TILL_FOUNDATION_ENABLED;
   if(rawPosTill!==undefined&&!["true","false"].includes(rawPosTill))
     throw new Error("POS_TILL_FOUNDATION_ENABLED must be true or false");
@@ -809,6 +813,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     passwordRecoveryEnabled,
     stockAdjustmentsEnabled,
     supplierHandoverEnabled,
+    supplierPayablePostingEnabled,
     posTillFoundationEnabled,
     posCustomerLookupEnabled,
     posQuoteEnabled,

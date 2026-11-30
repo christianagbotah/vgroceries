@@ -1,12 +1,13 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
 import {randomUUID} from "node:crypto";
-import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome,SupplierDocumentReconciliationPage,SupplierDocumentReconciliationRow,PayablePolicyCommand,PayablePolicyOutcome,PayablePolicyPage,PayablePolicyStatus} from "@variety/contracts";
+import type {ProcurementPoAction,ProcurementPoInput,ProcurementPoUpdate,ProcurementPoPage,ProcurementPoOptions,ProcurementPoOutcome,ProcurementPoStatus,ProcurementPoRow,MatchedReceiptHistoryPage,SupplierReturnInput,SupplierReturnAction,SupplierReturnPage,SupplierReturnStatus,SupplierReturnRow,SupplierReturnOutcome,SupplierHandoverInput,SupplierCreditNoteInput,SupplierInvoiceEvidenceInput,SupplierInvoiceEvidenceOutcome,SupplierDocumentReconciliationPage,SupplierDocumentReconciliationRow,PayablePolicyCommand,PayablePolicyOutcome,PayablePolicyPage,PayablePolicyStatus,PayablePostingCommand,PayablePostingOutcome,PayablePostingKind,PayablePostingStatus,SupplierPayableLedger} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import type {AuthRequest} from "../identity/identity.service";
 import {tokenHash} from "../identity/crypto";
+import {planPayablePosting,type PayableCommand,type PayableAccount} from "./supplier-payable-posting";
 import {stocktakeLotInclude,stocktakeFingerprint} from "../inventory/physical-stocktake-baseline";
 
 type Tx=Prisma.TransactionClient;
@@ -130,6 +131,7 @@ export class AdminPurchasesService{
    if(input.action==="close"){
     if(maker)throw new ApiProblem(403,"FORBIDDEN","An independent administrator must close the period.");
     if(r.status!=="open")throw new ApiProblem(409,"CONFLICT","Only an open period can be closed.");
+    if(await tx.procurementPayablePosting.findFirst({where:{periodId:r.id,status:"submitted"},select:{id:true}}))throw new ApiProblem(409,"CONFLICT","Decide or cancel pending posting requests before closing the period.");
     await tx.procurementPayablePeriod.update({where:{id:r.id},data:{status:"closed",version:{increment:1},closedBy:req.actor.id,closedAt:new Date(),closeNote:input.note}});
     return {id:r.id,reference:r.reference,status:"closed",version:r.version+1};
    }
@@ -139,6 +141,102 @@ export class AdminPurchasesService{
    const status:PayablePolicyStatus=input.action==="approve"?"open":input.action==="reject"?"rejected":"cancelled";
    await tx.procurementPayablePeriod.update({where:{id:r.id},data:{status,version:{increment:1},decidedBy:req.actor.id,decidedAt:new Date(),decisionNote:input.note}});
    return {id:r.id,reference:r.reference,status,version:r.version+1};
+  });
+ }
+ private async ledgerContext(tx:Tx,invoiceId:string,locationId:string){
+  const invoice=await tx.procurementSupplierInvoice.findFirst({where:{id:invoiceId,receipt:{order:{locationId}}},include:{receipt:{include:{order:true}}}});
+  if(!invoice)throw new ApiProblem(404,"NOT_FOUND","Supplier invoice not found in this branch.");
+  const rows=await tx.procurementPayablePosting.findMany({where:{invoiceId},orderBy:[{createdAt:"asc"},{id:"asc"}],take:501});
+  if(rows.length>500)throw new ApiProblem(409,"CONFLICT","Invoice posting history exceeds the supported review limit.");
+  const periods=await tx.procurementPayablePeriod.findMany({where:{locationId,status:{in:["open","closed"]}},orderBy:{from:"asc"},take:1001});
+  if(periods.length>1000)throw new ApiProblem(409,"CONFLICT","Accounting period review limit exceeded.");
+  const credits=await tx.procurementSupplierCreditNote.findMany({where:{supplierId:invoice.supplierId,supplierReturn:{status:"handed_over",handover:{isNot:null},receiptLine:{receiptId:invoice.receiptId}}},orderBy:[{issuedOn:"asc"},{id:"asc"}],take:501});
+  if(credits.length>500)throw new ApiProblem(409,"CONFLICT","Credit evidence exceeds the supported review limit.");
+  return {invoice,rows,periods,credits};
+ }
+ private ledgerCommand(r:Prisma.ProcurementPayablePostingGetPayload<object>,rows:Prisma.ProcurementPayablePostingGetPayload<object>[]):PayableCommand{
+  const sourceId=r.kind==="invoice"?r.invoiceId:r.id,postingOn=r.postingOn.toISOString().slice(0,10);
+  if(r.kind==="reversal"){
+   const original=rows.find(x=>x.id===r.reversalOfId);
+   if(!original)throw new ApiProblem(409,"CONFLICT","Original posting could not be verified.");
+   return {kind:"reversal",sourceId,postingOn,reversesSourceId:original.kind==="invoice"?original.invoiceId:original.id};
+  }
+  if(r.kind!=="invoice"&&r.kind!=="credit"&&r.kind!=="payment")throw new ApiProblem(409,"CONFLICT","Unknown accounting posting kind.");
+  return {kind:r.kind,sourceId,postingOn,amountMinor:r.amountMinor,...(r.kind==="payment"?{settlementAccount:r.settlementAccount as "bank"|"cash"}:{})};
+ }
+ private ledgerPlan(ctx:Awaited<ReturnType<AdminPurchasesService["ledgerContext"]>>,candidate?:Prisma.ProcurementPayablePostingGetPayload<object>){
+  const history=ctx.rows.filter(r=>r.status==="posted").sort((a,b)=>(a.sequence??0)-(b.sequence??0));
+  if(history.some((r,i)=>r.sequence!==i+1))throw new ApiProblem(409,"CONFLICT","Posted journal sequence could not be verified.");
+  const commands=history.map(r=>this.ledgerCommand(r,history));
+  if(candidate)commands.push(this.ledgerCommand(candidate,history));
+  try{return planPayablePosting(commands,ctx.periods.map(p=>({from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),open:p.status==="open"})),new Date().toISOString().slice(0,10),ctx.invoice.id,candidate?"authorize":"replay");}
+  catch(e){throw new ApiProblem(409,"CONFLICT",e instanceof Error?e.message:"Supplier posting rule rejected the request.");}
+ }
+ private postingCodes(period:Prisma.ProcurementPayablePeriodGetPayload<object>,debit:PayableAccount,credit:PayableAccount){
+  const codes={purchase_clearing:period.purchaseClearing,supplier_payable:period.supplierPayable,return_clearing:period.returnClearing,bank:period.bank,cash:period.cash};
+  return {debitCode:codes[debit],creditCode:codes[credit]};
+ }
+ private verifyPosting(ctx:Awaited<ReturnType<AdminPurchasesService["ledgerContext"]>>,candidate:Prisma.ProcurementPayablePostingGetPayload<object>){
+  const date=candidate.postingOn.toISOString().slice(0,10),today=new Date().toISOString().slice(0,10);
+  const period=ctx.periods.find(p=>p.id===candidate.periodId&&p.status==="open"&&p.from<=candidate.postingOn&&p.to>=candidate.postingOn);
+  if(!period||date>today)throw new ApiProblem(409,"CONFLICT","An approved open accounting period is required.");
+  const sourceDate=ctx.invoice.issuedOn.toISOString().slice(0,10);
+  if(date<sourceDate)throw new ApiProblem(400,"VALIDATION_FAILED","Posting cannot precede the invoice issue date.");
+  if(candidate.kind==="invoice"&&candidate.amountMinor!==ctx.invoice.amountMinor)throw new ApiProblem(409,"CONFLICT","Invoice amount changed.");
+  if(candidate.kind==="credit"){
+   const credit=ctx.credits.find(c=>c.id===candidate.creditNoteId);
+   if(!credit||credit.amountMinor!==candidate.amountMinor||date<credit.issuedOn.toISOString().slice(0,10))throw new ApiProblem(409,"CONFLICT","Credit source or issue date could not be verified.");
+  }
+  if(candidate.kind==="payment"&&(!candidate.paymentOn||candidate.paymentOn<ctx.invoice.issuedOn||candidate.paymentOn>candidate.postingOn))throw new ApiProblem(409,"CONFLICT","Payment date is outside the verified invoice and posting dates.");
+  const plan=this.ledgerPlan(ctx,candidate),entry=plan.entries.at(-1);
+  if(!entry||entry.amountMinor!==candidate.amountMinor)throw new ApiProblem(409,"CONFLICT","Posting amount could not be verified.");
+  const codes=this.postingCodes(period,entry.debit,entry.credit),originalInvoice=ctx.rows.find(r=>r.kind==="invoice"&&r.status==="posted");
+  if(originalInvoice&&period.supplierPayable!==originalInvoice.creditCode)throw new ApiProblem(409,"CONFLICT","Payable account changed across periods; reviewed reclassification is required.");
+  if(candidate.kind==="reversal"){
+   const original=ctx.rows.find(r=>r.id===candidate.reversalOfId&&r.status==="posted");
+   if(!original||codes.debitCode!==original.creditCode||codes.creditCode!==original.debitCode)throw new ApiProblem(409,"CONFLICT","Reversal requires the original account mappings.");
+  }
+  return {codes,sequence:plan.entries.length};
+ }
+ async supplierLedger(req:AuthRequest,invoiceId:string):Promise<SupplierPayableLedger>{
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required for supplier ledgers.");
+  return this.db.$transaction(async tx=>{
+   const loc=await this.scope(req,tx),ctx=await this.ledgerContext(tx,invoiceId,loc.id),plan=this.ledgerPlan(ctx),enabled=this.config.supplierPayablePostingEnabled;
+   return {invoiceId,invoiceReference:ctx.invoice.reference,supplierName:ctx.invoice.receipt.order.supplierName,invoiceMinor:ctx.invoice.amountMinor,balanceMinor:plan.balanceMinor,invoicePosted:plan.invoicePosted,postingEnabled:enabled,
+    creditOptions:ctx.credits.filter(c=>!ctx.rows.some(r=>r.creditNoteId===c.id&&(r.status==="submitted"||r.status==="posted"))).map(c=>({id:c.id,reference:c.reference,amountMinor:c.amountMinor,issuedOn:c.issuedOn.toISOString().slice(0,10)})),
+    rows:ctx.rows.map(r=>({id:r.id,reference:r.reference,status:r.status as PayablePostingStatus,version:r.version,kind:r.kind as PayablePostingKind,postingOn:r.postingOn.toISOString().slice(0,10),amountMinor:r.amountMinor,debitCode:r.debitCode,creditCode:r.creditCode,note:r.note,decisionNote:r.decisionNote,paymentReference:r.paymentReference,paymentOn:r.paymentOn?.toISOString().slice(0,10)??null,settlementAccount:r.settlementAccount,reversalOfId:r.reversalOfId,creditNoteId:r.creditNoteId,sequence:r.sequence,canDecide:enabled&&r.status==="submitted"&&r.requestedBy!==req.actor.id,canCancel:enabled&&r.status==="submitted"&&r.requestedBy===req.actor.id,canReverse:enabled&&r.status==="posted"&&r.kind!=="reversal"&&!ctx.rows.some(x=>x.reversalOfId===r.id&&(x.status==="submitted"||x.status==="posted"))}))};
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+ async supplierPosting(req:AuthRequest,invoiceId:string,input:PayablePostingCommand,key:string){
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required for supplier postings.");
+  if(!this.config.supplierPayablePostingEnabled)throw new ApiProblem(503,"FEATURE_DISABLED","Supplier financial posting commands are disabled pending operating acceptance.");
+  return this.mutate<PayablePostingOutcome>(req,"procurement.payable_posting_"+input.action,key,{invoiceId,input},async(tx,loc)=>{
+   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify(["payable-policy",loc.id])},0))`;
+   const ctx=await this.ledgerContext(tx,invoiceId,loc.id);
+   if("id" in input){
+    const r=ctx.rows.find(x=>x.id===input.id);
+    if(!r)throw new ApiProblem(404,"NOT_FOUND","Supplier posting request not found.");
+    if(r.status!=="submitted"||r.version!==input.version)throw new ApiProblem(409,"CONFLICT","Current submitted posting revision required.");
+    if(input.action==="cancel"?r.requestedBy!==req.actor.id:r.requestedBy===req.actor.id)throw new ApiProblem(403,"FORBIDDEN","An independent administrator must decide; the maker may cancel.");
+    const status:PayablePostingStatus=input.action==="approve"?"posted":input.action==="reject"?"rejected":"cancelled";
+    let sequence:number|null=null;
+    if(status==="posted"){const verified=this.verifyPosting(ctx,r);if(verified.codes.debitCode!==r.debitCode||verified.codes.creditCode!==r.creditCode)throw new ApiProblem(409,"CONFLICT","Account mapping changed since request.");sequence=verified.sequence;}
+    await tx.procurementPayablePosting.update({where:{id:r.id},data:{status,sequence,version:{increment:1},decidedBy:req.actor.id,decidedAt:new Date(),decisionNote:input.note}});
+    return {id:r.id,reference:r.reference,status,version:r.version+1};
+   }
+   if(ctx.rows.length>=500)throw new ApiProblem(409,"CONFLICT","Posting history limit reached.");
+   const postingOn=new Date(input.postingOn+"T00:00:00Z"),period=ctx.periods.find(p=>p.status==="open"&&p.from<=postingOn&&p.to>=postingOn);
+   if(!period)throw new ApiProblem(409,"CONFLICT","No authorized open period covers this posting date.");
+   const id=randomUUID(),reference="PJ-"+id.toUpperCase();
+   let amountMinor=ctx.invoice.amountMinor,creditNoteId:string|null=null,reversalOfId:string|null=null,paymentReference:string|null=null,paymentOn:Date|null=null,settlementAccount:string|null=null,sourceKey="invoice:"+invoiceId;
+   if(input.action==="credit"){const c=ctx.credits.find(c=>c.id===input.creditNoteId);if(!c)throw new ApiProblem(404,"NOT_FOUND","Credit note is not linked to this invoice receipt.");amountMinor=c.amountMinor;creditNoteId=c.id;sourceKey="credit:"+c.id;}
+   if(input.action==="payment"){amountMinor=input.amountMinor;paymentReference=input.paymentReference;paymentOn=new Date(input.paymentOn+"T00:00:00Z");settlementAccount=input.settlementAccount;sourceKey=JSON.stringify(["payment",loc.id,settlementAccount,paymentReference.replace(/\s+/g," ").toUpperCase()]);}
+   if(input.action==="reversal"){const original=ctx.rows.find(x=>x.id===input.reversalOfId&&x.status==="posted");if(!original)throw new ApiProblem(404,"NOT_FOUND","Original posted entry not found.");amountMinor=original.amountMinor;reversalOfId=original.id;sourceKey="reversal:"+original.id;}
+   if(await tx.procurementPayablePosting.findFirst({where:{sourceKey,status:{in:["submitted","posted"]}},select:{id:true}}))throw new ApiProblem(409,"CONFLICT","This source has already been requested or posted.");
+   const now=new Date(),candidate:Prisma.ProcurementPayablePostingGetPayload<object>={id,reference,invoiceId,periodId:period.id,creditNoteId,reversalOfId,sourceKey,kind:input.action,postingOn,amountMinor,debitCode:"",creditCode:"",paymentReference,paymentOn,settlementAccount,status:"submitted",sequence:null,version:1,note:input.note,requestedBy:req.actor.id,createdAt:now,decidedBy:null,decidedAt:null,decisionNote:null};
+   const verified=this.verifyPosting(ctx,candidate);
+   await tx.procurementPayablePosting.create({data:{...candidate,...verified.codes}});
+   return {id,reference,status:"submitted",version:1};
   });
  }
  async options(req:AuthRequest,filters:{supplierQ:string;variantQ:string}):Promise<ProcurementPoOptions>{
@@ -173,7 +271,7 @@ export class AdminPurchasesService{
   });
   return {supplierId:supplier.id,supplierName:supplier.name,supplierCode:supplier.code,expectedOn:input.expectedOn?new Date(input.expectedOn+"T00:00:00.000Z"):null,note:input.note,totalMinor,lines};
  }
- private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome|SupplierInvoiceEvidenceOutcome|PayablePolicyOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
+ private async mutate<T extends ProcurementPoOutcome|SupplierReturnOutcome|SupplierInvoiceEvidenceOutcome|PayablePolicyOutcome|PayablePostingOutcome>(req:AuthRequest,operation:string,key:string,payload:unknown,fn:(tx:Tx,location:{id:string;name:string})=>Promise<T>):Promise<T>{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx,true),actorId=req.actor.id;
    const lock=JSON.stringify([actorId,operation,key]),hash=tokenHash(JSON.stringify({locationId:location.id,payload}));
