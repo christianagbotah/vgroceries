@@ -75,3 +75,5 @@ export * from "./transfer-journal";
 export {internalTransferListSchema} from "./internal-transfers";
 
 export * from "./transfer-custody";
+
+export * from "./transfer-journal-report";
