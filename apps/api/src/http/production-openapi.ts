@@ -11420,6 +11420,28 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 },
                 "dueDatePassed": {
                   "type": "boolean"
+                },
+                "ledgerState": {
+                  "type": "string",
+                  "enum": [
+                    "unposted",
+                    "open",
+                    "settled",
+                    "reversed"
+                  ]
+                },
+                "postedBalanceMinor": {
+                  "type": "integer",
+                  "nullable": true,
+                  "minimum": 0
+                },
+                "pendingPostingCount": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 500
+                },
+                "overduePosted": {
+                  "type": "boolean"
                 }
               },
               "required": [
@@ -11436,7 +11458,11 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "creditEvidenceMinor",
                 "creditDocumentCount",
                 "documentAgeDays",
-                "dueDatePassed"
+                "dueDatePassed",
+                "ledgerState",
+                "postedBalanceMinor",
+                "pendingPostingCount",
+                "overduePosted"
               ],
               "additionalProperties": false
             }

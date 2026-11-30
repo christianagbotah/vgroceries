@@ -74,3 +74,14 @@ export function planPayablePosting(commands:readonly PayableCommand[],periods:re
  }
  return {entries,balanceMinor:activeBalance(entries),invoicePosted};
 }
+
+// A document can exist without any independently posted liability. Do not infer
+// an outstanding payable from invoice/credit evidence alone.
+export function projectPayableDocumentState(plan:PayableProjection,invoiceMinor:number,pendingPostingCount:number,dueDatePassed:boolean){
+ amount(invoiceMinor);
+ if(!Number.isInteger(pendingPostingCount)||pendingPostingCount<0||pendingPostingCount>500)fail("Invalid pending posting count.");
+ const invoice=plan.entries.find(e=>e.kind==="invoice");
+ if((invoice&&invoice.amountMinor!==invoiceMinor)||(!invoice&&plan.invoicePosted)||(!plan.invoicePosted&&plan.balanceMinor!==0)||!Number.isInteger(plan.balanceMinor)||plan.balanceMinor<0||plan.balanceMinor>invoiceMinor)fail("Invoice journal does not reconcile to original document.");
+ const ledgerState=plan.invoicePosted?(plan.balanceMinor>0?"open":"settled"):invoice?"reversed":"unposted";
+ return {ledgerState:ledgerState as "open"|"settled"|"reversed"|"unposted",postedBalanceMinor:plan.invoicePosted?plan.balanceMinor:null,pendingPostingCount,overduePosted:plan.invoicePosted&&plan.balanceMinor>0&&dueDatePassed};
+}

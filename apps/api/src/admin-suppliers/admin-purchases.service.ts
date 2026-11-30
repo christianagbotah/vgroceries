@@ -7,7 +7,7 @@ import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import type {AuthRequest} from "../identity/identity.service";
 import {tokenHash} from "../identity/crypto";
-import {planPayablePosting,type PayableCommand,type PayableAccount} from "./supplier-payable-posting";
+import {planPayablePosting,projectPayableDocumentState,type PayableCommand,type PayableAccount} from "./supplier-payable-posting";
 import {stocktakeLotInclude,stocktakeFingerprint} from "../inventory/physical-stocktake-baseline";
 
 type Tx=Prisma.TransactionClient;
@@ -89,7 +89,7 @@ export class AdminPurchasesService{
   return this.db.$transaction(async tx=>{
    const location=await this.scope(req,tx),pageSize=25,observedOn=new Date().toISOString().slice(0,10);
    const where=Prisma.sql`p."locationId"=${location.id} ${q?Prisma.sql`AND (strpos(lower(i.reference),lower(${q}))>0 OR strpos(lower(p."supplierName"),lower(${q}))>0 OR strpos(lower(p."supplierCode"),lower(${q}))>0 OR strpos(lower(p.reference),lower(${q}))>0 OR strpos(lower(m."deliveryReference"),lower(${q}))>0)`:Prisma.empty}`;
-   const rows=await tx.$queryRaw<SupplierDocumentReconciliationRow[]>`
+   const rows=await tx.$queryRaw<Omit<SupplierDocumentReconciliationRow,"ledgerState"|"postedBalanceMinor"|"pendingPostingCount"|"overduePosted">[]>`
      WITH selected AS (
       SELECT i.id AS "invoiceId",m.id AS "receiptId",i.reference AS "invoiceReference",p."supplierName",p."supplierCode",p.reference AS "orderReference",m."deliveryReference",i."issuedOn"::text AS "issuedOn",i."dueOn"::text AS "dueOn",i."amountMinor" AS "invoiceMinor",(${observedOn}::date-i."issuedOn")::int AS "documentAgeDays",COALESCE(i."dueOn"<${observedOn}::date,false) AS "dueDatePassed"
       FROM "ProcurementSupplierInvoice" i JOIN "ProcurementMatchedReceipt" m ON m.id=i."receiptId" JOIN "ProcurementPurchaseOrder" p ON p.id=m."orderId"
@@ -101,7 +101,19 @@ export class AdminPurchasesService{
        FROM "ProcurementMatchedReceiptLine" l JOIN "ProcurementSupplierReturn" r ON r."receiptLineId"=l.id JOIN "ProcurementSupplierCreditNote" n ON n."returnId"=r.id
        WHERE l."receiptId"=s."receiptId" AND r.status='handed_over'
      ) c ORDER BY s."issuedOn" DESC,s."invoiceId"`;
-   return {locationId:location.id,locationName:location.name,q,page,pageSize,observedOn,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:rows.slice(0,pageSize)};
+   const selected=rows.slice(0,pageSize),ids=selected.map(r=>r.invoiceId);
+   const postings=ids.length?await tx.procurementPayablePosting.findMany({where:{invoiceId:{in:ids}},orderBy:[{invoiceId:"asc"},{createdAt:"asc"},{id:"asc"}],take:12501}):[];
+   const periods=ids.length?await tx.procurementPayablePeriod.findMany({where:{locationId:location.id,status:{in:["open","closed"]}},orderBy:{from:"asc"},take:1001}):[];
+   if(postings.length>12500||periods.length>1000)throw new ApiProblem(409,"CONFLICT","Narrow document search; ledger review limit exceeded.");
+   const byInvoice=new Map<string,typeof postings>();for(const p of postings){const list=byInvoice.get(p.invoiceId)??[];list.push(p);byInvoice.set(p.invoiceId,list);}
+   const projected=selected.map(r=>{
+    const history=byInvoice.get(r.invoiceId)??[];
+    if(history.length>500)throw new ApiProblem(409,"CONFLICT","Invoice posting history exceeds review limit.");
+    const plan=this.ledgerPlan({invoice:{id:r.invoiceId},rows:history,periods});
+    try{return {...r,...projectPayableDocumentState(plan,r.invoiceMinor,history.filter(p=>p.status==="submitted").length,r.dueDatePassed)};}
+    catch{throw new ApiProblem(409,"CONFLICT","Supplier document ledger evidence could not be reconciled.");}
+   });
+   return {locationId:location.id,locationName:location.name,q,page,pageSize,observedOn,hasNext:rows.length>pageSize&&page<1000,limitReached:rows.length>pageSize&&page===1000,rows:projected};
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
  }
  async payablePolicies(req:AuthRequest,q:string,page:number):Promise<PayablePolicyPage>{
@@ -164,7 +176,7 @@ export class AdminPurchasesService{
   if(r.kind!=="invoice"&&r.kind!=="credit"&&r.kind!=="payment")throw new ApiProblem(409,"CONFLICT","Unknown accounting posting kind.");
   return {kind:r.kind,sourceId,postingOn,amountMinor:r.amountMinor,...(r.kind==="payment"?{settlementAccount:r.settlementAccount as "bank"|"cash"}:{})};
  }
- private ledgerPlan(ctx:Awaited<ReturnType<AdminPurchasesService["ledgerContext"]>>,candidate?:Prisma.ProcurementPayablePostingGetPayload<object>){
+ private ledgerPlan(ctx:Pick<Awaited<ReturnType<AdminPurchasesService["ledgerContext"]>>,"rows"|"periods">&{invoice:{id:string}},candidate?:Prisma.ProcurementPayablePostingGetPayload<object>){
   const history=ctx.rows.filter(r=>r.status==="posted").sort((a,b)=>(a.sequence??0)-(b.sequence??0));
   if(history.some((r,i)=>r.sequence!==i+1))throw new ApiProblem(409,"CONFLICT","Posted journal sequence could not be verified.");
   const commands=history.map(r=>this.ledgerCommand(r,history));
