@@ -64,7 +64,7 @@ BEGIN
  IF accepted_quantity<>NEW."acceptedQuantity" OR accepted_value<>NEW."acceptedValueMinor" OR accepted_value<>round(accepted_quantity*dispatched_value/dispatched_quantity)
  OR NEW.quantity<>dispatched_quantity-accepted_quantity OR NEW.quantity>o.quantity OR (NEW.kind='quarantine' AND NEW.quantity<>o.quantity)
  OR NEW."valueMinor"<>dispatched_value-accepted_value
- OR NEW."roundingMinor"<>CASE WHEN NEW.kind='quarantine' THEN NEW."valueMinor"-round(NEW.quantity*source_cost) ELSE 0 END
+ OR NEW."roundingMinor"<>(CASE WHEN NEW.kind='quarantine' THEN NEW."valueMinor"-round(NEW.quantity*source_cost) ELSE 0 END)
  THEN RAISE EXCEPTION 'Disposition must reconcile the exact final outstanding lot quantity and original value' USING ERRCODE='23514'; END IF;
  RETURN NEW;
 END; $$ LANGUAGE plpgsql;
