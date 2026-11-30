@@ -177,3 +177,18 @@ export type PayablePolicyStatus="submitted"|"open"|"closed"|"rejected"|"cancelle
 export interface PayablePolicyOutcome{id:string;reference:string;version:number;status:PayablePolicyStatus}
 export interface PayablePolicyRow extends PayablePolicyOutcome{from:string;to:string;purchaseClearing:string;supplierPayable:string;returnClearing:string;bank:string;cash:string;note:string;createdAt:string;decisionNote:string|null;decidedAt:string|null;closedAt:string|null;closeNote:string|null;canDecide:boolean;canCancel:boolean;canClose:boolean}
 export interface PayablePolicyPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:PayablePolicyRow[]}
+
+const postingCommon={postingOn:z.iso.date(),note:z.string().trim().min(8).max(500)};
+export const payablePostingCommandSchema=z.union([
+ z.strictObject({action:z.literal("invoice"),...postingCommon}),
+ z.strictObject({action:z.literal("credit"),creditNoteId:z.string().uuid(),...postingCommon}),
+ z.strictObject({action:z.literal("payment"),paymentReference:z.string().trim().min(3).max(120).regex(/^[A-Za-z0-9][A-Za-z0-9 ._/-]*$/),paymentOn:z.iso.date(),settlementAccount:z.enum(["bank","cash"]),amountMinor:z.number().int().positive().max(2147483647),confirmedActualPayment:z.literal(true),...postingCommon}),
+ z.strictObject({action:z.literal("reversal"),reversalOfId:z.string().uuid(),...postingCommon}),
+ z.strictObject({action:z.enum(["approve","reject","cancel"]),id:z.string().uuid(),version:z.number().int().positive().max(2147483646),note:z.string().trim().min(3).max(500)})
+]);
+export type PayablePostingCommand=z.infer<typeof payablePostingCommandSchema>;
+export type PayablePostingStatus="submitted"|"posted"|"rejected"|"cancelled";
+export type PayablePostingKind="invoice"|"credit"|"payment"|"reversal";
+export interface PayablePostingOutcome{id:string;reference:string;version:number;status:PayablePostingStatus}
+export interface PayablePostingRow extends PayablePostingOutcome{kind:PayablePostingKind;postingOn:string;amountMinor:number;debitCode:string;creditCode:string;note:string;decisionNote:string|null;paymentReference:string|null;paymentOn:string|null;settlementAccount:string|null;reversalOfId:string|null;creditNoteId:string|null;sequence:number|null;canDecide:boolean;canCancel:boolean;canReverse:boolean}
+export interface SupplierPayableLedger{invoiceId:string;invoiceReference:string;supplierName:string;invoiceMinor:number;balanceMinor:number;invoicePosted:boolean;postingEnabled:boolean;creditOptions:{id:string;reference:string;amountMinor:number;issuedOn:string}[];rows:PayablePostingRow[]}

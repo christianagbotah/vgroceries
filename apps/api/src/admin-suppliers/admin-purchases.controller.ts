@@ -1,7 +1,7 @@
 import {Body,Controller,Get,Headers,Param,Post,Query,Req,UseGuards} from "@nestjs/common";
 import {ApiExcludeController} from "@nestjs/swagger";
 import {z} from "zod";
-import {procurementPoCreateSchema,procurementPoUpdateSchema,procurementPoActionSchema,procurementPoStatuses,supplierReturnRequestSchema,supplierReturnActionSchema,supplierHandoverSchema,supplierCreditNoteSchema,supplierInvoiceEvidenceSchema,payablePolicyCommandSchema} from "@variety/contracts";
+import {procurementPoCreateSchema,procurementPoUpdateSchema,procurementPoActionSchema,procurementPoStatuses,supplierReturnRequestSchema,supplierReturnActionSchema,supplierHandoverSchema,supplierCreditNoteSchema,supplierInvoiceEvidenceSchema,payablePolicyCommandSchema,payablePostingCommandSchema} from "@variety/contracts";
 import {AccessGuard,Permission} from "../identity/access.guard";
 import type {AuthRequest} from "../identity/identity.service";
 import {ApiProblem} from "../http/errors";
@@ -29,6 +29,8 @@ export class AdminPurchasesController{
  @Get("documents") async documents(@Req()req:AuthRequest,@Query()raw:unknown){const f=parse(returnFilters,raw);return {ok:true,data:await this.service.supplierDocuments(req,f.q,f.page??1)};}
  @Get("accounting-policy") async policies(@Req()req:AuthRequest,@Query()raw:unknown){const f=parse(returnFilters,raw);return {ok:true,data:await this.service.payablePolicies(req,f.q,f.page??1)};}
  @Post("accounting-policy") async policy(@Req()req:AuthRequest,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.payablePolicy(req,parse(payablePolicyCommandSchema,raw),keyOf(key))};}
+ @Get("documents/:id/postings") async ledger(@Req()req:AuthRequest,@Param("id")id:string){return {ok:true,data:await this.service.supplierLedger(req,parse(z.string().uuid(),id))};}
+ @Post("documents/:id/postings") async posting(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.supplierPosting(req,parse(z.string().uuid(),id),parse(payablePostingCommandSchema,raw),keyOf(key))};}
  @Get("options") async options(@Req()req:AuthRequest,@Query()raw:unknown){return {ok:true,data:await this.service.options(req,parse(optionFilters,raw))};}
  @Post() async create(@Req()req:AuthRequest,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.create(req,parse(procurementPoCreateSchema,raw),keyOf(key))};}
  @Post(":id/update") async update(@Req()req:AuthRequest,@Param("id")id:string,@Body()raw:unknown,@Headers("idempotency-key")key?:string){return {ok:true,data:await this.service.update(req,parse(z.string().uuid(),id),parse(procurementPoUpdateSchema,raw),keyOf(key))};}

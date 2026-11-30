@@ -2159,6 +2159,7 @@ model ProcurementSupplierCreditNote {
   note String
   @@unique([supplierId,normalizedReference])
   @@index([returnId,recordedAt])
+  payablePostings ProcurementPayablePosting[]
 }
 
 model ProcurementSupplierInvoice {
@@ -2176,6 +2177,7 @@ model ProcurementSupplierInvoice {
   recordedAt DateTime @default(now()) @db.Timestamptz(3)
   @@unique([supplierId,normalizedReference])
   @@index([supplierId,issuedOn])
+  payablePostings ProcurementPayablePosting[]
 }
 
 model ProcurementPayablePeriod {
@@ -2202,4 +2204,40 @@ model ProcurementPayablePeriod {
   closedAt DateTime? @db.Timestamptz(3)
   closeNote String?
   @@index([locationId,from,to,status])
+  postings ProcurementPayablePosting[]
+}
+
+model ProcurementPayablePosting {
+  id String @id @default(uuid())
+  reference String @unique
+  invoiceId String
+  invoice ProcurementSupplierInvoice @relation(fields:[invoiceId],references:[id],onDelete:Restrict)
+  periodId String
+  period ProcurementPayablePeriod @relation(fields:[periodId],references:[id],onDelete:Restrict)
+  creditNoteId String?
+  creditNote ProcurementSupplierCreditNote? @relation(fields:[creditNoteId],references:[id],onDelete:Restrict)
+  reversalOfId String?
+  reversalOf ProcurementPayablePosting? @relation("PayableReversal",fields:[reversalOfId],references:[id],onDelete:Restrict)
+  reversals ProcurementPayablePosting[] @relation("PayableReversal")
+  sourceKey String
+  kind String
+  postingOn DateTime @db.Date
+  amountMinor Int
+  debitCode String
+  creditCode String
+  paymentReference String?
+  paymentOn DateTime? @db.Date
+  settlementAccount String?
+  status String @default("submitted")
+  sequence Int?
+  version Int @default(1)
+  note String
+  requestedBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  decidedBy String?
+  decidedAt DateTime? @db.Timestamptz(3)
+  decisionNote String?
+  @@unique([invoiceId,sequence])
+  @@index([invoiceId,status,createdAt])
+  @@index([periodId,status])
 }
