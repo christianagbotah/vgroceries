@@ -567,3 +567,13 @@ test("event accounting recognizes immutable dispatch and disposition and reverse
   assert.equal((await call(legacy,"POST",{action:"close_period",periodId:p.id,...e},reviewer,"event-close-too-early")).status,409);
  }finally{keys.forEach((k,i)=>{if(old[i]===undefined)delete process.env[k];else process.env[k]=old[i];});}
 });
+
+test("combined accounting report includes approved event journals and reversals without omitting legacy journals",async()=>{
+ const admin=await login("admin-commerce"),day=new Date().toISOString().slice(0,10);
+ const response=await call(route+"/accounting-report?from="+day+"&to="+day+"&sourceId=loc_c&destinationId=loc_accra","GET",undefined,admin);
+ assert.equal(response.status,200,JSON.stringify(response.payload));const r=response.payload.data;
+ assert.equal(r.items.length,3);assert.equal(r.items.filter((j:{kind:string})=>j.kind==="event").length,2);assert.equal(r.items.filter((j:{kind:string})=>j.kind==="event_reversal").length,1);
+ assert.equal(r.debitMinor,r.creditMinor);assert.equal(r.externalPostingCreated,false);
+ const all=await call(route+"/accounting-report?from="+day+"&to="+day,"GET",undefined,admin);
+ assert.equal(all.status,200,JSON.stringify(all.payload));assert.ok(all.payload.data.items.some((j:{kind:string})=>j.kind==="original"));assert.ok(all.payload.data.items.some((j:{kind:string})=>j.kind==="event"));
+});

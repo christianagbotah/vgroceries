@@ -21204,5 +21204,210 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "TransferJournalReportEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "object",
+            "properties": {
+              "from": {
+                "type": "string",
+                "format": "date"
+              },
+              "to": {
+                "type": "string",
+                "format": "date"
+              },
+              "sourceId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "destinationId": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              }
+            },
+            "required": [
+              "from",
+              "to"
+            ],
+            "additionalProperties": false
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "GHS"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 500,
+            "items": {
+              "type": "object",
+              "properties": {
+                "journalId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "transferId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "periodId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "sourceId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "destinationId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "original",
+                    "reversal",
+                    "event",
+                    "event_reversal"
+                  ]
+                },
+                "reversalOfId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128,
+                  "nullable": true
+                },
+                "postingOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "approvedAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reference": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "totalMinor": {
+                  "type": "string",
+                  "pattern": "^(0|[1-9]\\d{0,18})$"
+                },
+                "lines": {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "role": {
+                        "type": "string",
+                        "enum": [
+                          "sourceInventory",
+                          "destinationInventory",
+                          "quarantineInventory",
+                          "inventoryLoss",
+                          "inventoryRounding",
+                          "inventoryInTransit"
+                        ]
+                      },
+                      "accountCode": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$"
+                      },
+                      "debitMinor": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,18})$"
+                      },
+                      "creditMinor": {
+                        "type": "string",
+                        "pattern": "^(0|[1-9]\\d{0,18})$"
+                      }
+                    },
+                    "required": [
+                      "role",
+                      "accountCode",
+                      "debitMinor",
+                      "creditMinor"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "journalId",
+                "transferId",
+                "periodId",
+                "sourceId",
+                "destinationId",
+                "kind",
+                "reversalOfId",
+                "postingOn",
+                "approvedAt",
+                "reference",
+                "totalMinor",
+                "lines"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "debitMinor": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,23})$"
+          },
+          "creditMinor": {
+            "type": "string",
+            "pattern": "^(0|[1-9]\\d{0,23})$"
+          },
+          "zeroValueCount": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "externalPostingCreated": {
+            "type": "boolean",
+            "enum": [
+              false
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "currency",
+          "items",
+          "debitMinor",
+          "creditMinor",
+          "zeroValueCount",
+          "externalPostingCreated"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
   return doc;
 }
