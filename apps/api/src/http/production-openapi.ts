@@ -11332,5 +11332,278 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "SupplierDocumentReconciliationPageEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "locationId": {
+            "type": "string"
+          },
+          "locationName": {
+            "type": "string"
+          },
+          "q": {
+            "type": "string"
+          },
+          "page": {
+            "type": "integer"
+          },
+          "pageSize": {
+            "type": "integer"
+          },
+          "observedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "hasNext": {
+            "type": "boolean"
+          },
+          "limitReached": {
+            "type": "boolean"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "invoiceId": {
+                  "type": "string"
+                },
+                "receiptId": {
+                  "type": "string"
+                },
+                "invoiceReference": {
+                  "type": "string"
+                },
+                "supplierName": {
+                  "type": "string"
+                },
+                "supplierCode": {
+                  "type": "string"
+                },
+                "orderReference": {
+                  "type": "string"
+                },
+                "deliveryReference": {
+                  "type": "string"
+                },
+                "issuedOn": {
+                  "type": "string",
+                  "format": "date"
+                },
+                "dueOn": {
+                  "type": "string",
+                  "format": "date",
+                  "nullable": true
+                },
+                "invoiceMinor": {
+                  "type": "integer"
+                },
+                "creditEvidenceMinor": {
+                  "type": "string",
+                  "pattern": "^\\d+$"
+                },
+                "creditDocumentCount": {
+                  "type": "integer"
+                },
+                "documentAgeDays": {
+                  "type": "integer"
+                },
+                "dueDatePassed": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "invoiceId",
+                "receiptId",
+                "invoiceReference",
+                "supplierName",
+                "supplierCode",
+                "orderReference",
+                "deliveryReference",
+                "issuedOn",
+                "dueOn",
+                "invoiceMinor",
+                "creditEvidenceMinor",
+                "creditDocumentCount",
+                "documentAgeDays",
+                "dueDatePassed"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "locationId",
+          "locationName",
+          "q",
+          "page",
+          "pageSize",
+          "observedOn",
+          "hasNext",
+          "limitReached",
+          "rows"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/purchases/documents": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Administrator-only read-only invoice and same-receipt supplier credit document evidence; does not infer payment or payable balances.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SupplierDocumentReconciliationPageEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order not found in the authorized location."
+        },
+        "409": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "q",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "string",
+            "maxLength": 100
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 1
+          }
+        }
+      ]
+    }
+  }
+});
   return doc;
 }

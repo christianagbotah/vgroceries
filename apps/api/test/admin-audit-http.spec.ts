@@ -361,6 +361,20 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal(creditView.body.data.rows[0].creditNotes.length,2);
  assert.equal(creditView.body.data.rows[0].canRecordCredit,false);
  assert.deepEqual(await snapshot(),beforeCredit,"Credit evidence must not mutate stock or orders");
+ const documents=route+"/documents";
+ assert.equal((await request(documents)).status,401);
+ assert.equal((await request(documents,maker)).status,403);
+ assert.equal((await request(documents,customer)).status,403);
+ assert.equal((await request(documents+"?page=0",admin)).status,400);
+ assert.equal((await request(documents+"?locationId=loc_inactive",admin)).status,400);
+ const register=await request(documents+"?q=INVOICE-SYNTHETIC-001",admin);
+ assert.equal(register.status,200,JSON.stringify(register.body));
+ assert.equal(register.body.data.rows.length,1);
+ const doc=register.body.data.rows[0];assert.equal(doc.invoiceMinor,51);assert.equal(doc.creditEvidenceMinor,"10");assert.equal(doc.creditDocumentCount,2);assert.equal(doc.receiptId,original.id);assert.equal(doc.documentAgeDays,0);assert.equal(doc.dueDatePassed,false);
+ assert.equal((await request(documents+"?q=INVOICE-SYNTHETIC-001&page=2",admin)).body.data.rows.length,0);
+ assert.equal((await request(documents+"?q=%25",admin)).body.data.rows.length,0);
+ assert.deepEqual(await snapshot(),beforeCredit,"Read-only supplier document reconciliation must not mutate stock or orders");
+
 
 
 

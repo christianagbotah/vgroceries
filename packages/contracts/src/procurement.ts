@@ -155,3 +155,10 @@ export interface SupplierCreditNoteEvidence{id:string;reference:string;issuedOn:
 
 export interface SupplierReturnRow{id:string;reference:string;receiptLineId:string;orderReference:string;supplierName:string;deliveryReference:string;sku:string;productName:string;variantName:string;unit:string;lotNumber:string;quantity:string;unitCostMinor:number;estimatedMinor:number;status:SupplierReturnStatus;version:number;reason:typeof supplierReturnReasons[number];note:string;createdAt:string;decidedAt:string|null;decisionNote:string|null;canDecide:boolean;canCancel:boolean;canHandover:boolean;canRecordCredit:boolean;creditedMinor:number;creditNotes:SupplierCreditNoteEvidence[];handover:{custodyReference:string;handedOverAt:string;recordedAt:string;beforeQuantity:string;afterQuantity:string;note:string}|null;}
 export interface SupplierReturnPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:SupplierReturnRow[]}
+
+export interface SupplierDocumentReconciliationRow {
+ invoiceId:string;receiptId:string;invoiceReference:string;supplierName:string;supplierCode:string;orderReference:string;deliveryReference:string;issuedOn:string;dueOn:string|null;invoiceMinor:number;creditEvidenceMinor:string;creditDocumentCount:number;documentAgeDays:number;dueDatePassed:boolean;
+}
+export interface SupplierDocumentReconciliationPage {
+ locationId:string;locationName:string;q:string;page:number;pageSize:number;observedOn:string;hasNext:boolean;limitReached:boolean;rows:SupplierDocumentReconciliationRow[];
+}
