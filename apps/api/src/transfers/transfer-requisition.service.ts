@@ -10,9 +10,9 @@ import {AllocationService} from "../inventory/allocation.service";
 import {normalizeAllocationQuantity} from "../inventory/allocation.values";
 import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
 import {previewTransferReceipt} from "./transfer-receipt-preview";
-import type {TransferRequestInput,TransferDecisionInput,TransferReceiptInput} from "./transfer-requisition.schemas";
+import type {TransferRequestInput,TransferDecisionInput,TransferReceiptInput,TransferCloseInput} from "./transfer-requisition.schemas";
 
-const include={lines:{orderBy:{variantId:"asc" as const}},dispatch:{include:{lots:{include:{depletionLine:true},orderBy:{id:"asc" as const}}}}};
+const include={closure:true,lines:{orderBy:{variantId:"asc" as const}},dispatch:{include:{lots:{include:{depletionLine:true},orderBy:{id:"asc" as const}}}}};
 const deny=()=>new ApiProblem(403,"FORBIDDEN","Transfer location or action not permitted.");
 const conflict=()=>new ApiProblem(409,"CONFLICT","Transfer request changed or conflicts with an earlier request.");
 const missing=()=>new ApiProblem(404,"NOT_FOUND","Transfer request not found.");
@@ -28,7 +28,7 @@ function receiptProgress(r:TransferRow,totals:ReceiptTotal[]){
  });
  const acceptedValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.acceptedValueMinor),0n),outstandingValueMinor=lots.reduce((sum,l)=>sum+BigInt(l.outstandingValueMinor),0n);
  if(acceptedValueMinor+outstandingValueMinor!==r.dispatch.totalValueMinor)throw conflict();
- return {state:lots.every(l=>l.remainingQuantity==="0")?"fully_received_pending_close":lots.some(l=>l.acceptedQuantity!=="0")?"partial":"not_received",acceptedValueMinor:acceptedValueMinor.toString(),outstandingValueMinor:outstandingValueMinor.toString(),lots};
+ return {state:r.closure?"closed":lots.every(l=>l.remainingQuantity==="0")?"fully_received_pending_close":lots.some(l=>l.acceptedQuantity!=="0")?"partial":"not_received",acceptedValueMinor:acceptedValueMinor.toString(),outstandingValueMinor:outstandingValueMinor.toString(),lots};
 }
 const project=(r:TransferRow,covered=false,now=new Date(),totals:ReceiptTotal[]=[])=>({
  id:r.id,destinationId:r.destinationId,sourceId:r.sourceId,status:r.status,version:r.version,
@@ -39,7 +39,9 @@ const project=(r:TransferRow,covered=false,now=new Date(),totals:ReceiptTotal[]=
  reservationExpiresAt:r.reservationExpiresAt?.toISOString()??null,
  cancelledBy:r.cancelledBy,cancelledAt:r.cancelledAt?.toISOString()??null,cancellationNote:r.cancellationNote,
  dispatch:r.dispatch?{id:r.dispatch.id,dispatchedAt:r.dispatch.dispatchedAt.toISOString(),dispatchedBy:r.dispatch.dispatchedBy,handoverReference:r.dispatch.handoverReference,currency:r.dispatch.currency,totalValueMinor:r.dispatch.totalValueMinor.toString(),lots:r.dispatch.lots.map(l=>({id:l.id,lotId:l.depletionLine.lotId,variantId:l.depletionLine.variantId,quantity:l.depletionLine.quantity.toString(),lotNumber:l.lotNumber,expiryDate:l.expiryDate?.toISOString().slice(0,10)??null,unitCostMinor:l.unitCostMinor,valueMinor:l.valueMinor.toString()}))}:null,
- receiptCommandsEnabled:process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED==="true",receiptProgress:receiptProgress(r,totals),
+ receiptCommandsEnabled:process.env.INTERNAL_TRANSFER_RECEIPTS_ENABLED==="true"&&!r.closure,receiptProgress:receiptProgress(r,totals),
+ closureCommandsEnabled:process.env.INTERNAL_TRANSFER_CLOSE_ENABLED==="true"&&!r.closure,
+ closure:r.closure?{id:r.closure.id,closedBy:r.closure.closedBy,closeReference:r.closure.closeReference,reviewNote:r.closure.reviewNote,acceptedValueMinor:r.closure.acceptedValueMinor.toString(),receiptCount:r.closure.receiptCount,closedAt:r.closure.closedAt.toISOString()}:null,
  reservationStatus:r.status==="in_transit"?"consumed":r.status==="cancelled"?"released":r.status!=="reserved"?"none":!r.reservationExpiresAt||r.reservationExpiresAt<=now?"expired":covered?"active":"inconsistent",
  stockReserved:r.status==="reserved"&&covered&&!!r.reservationExpiresAt&&r.reservationExpiresAt>now,stockMoved:r.status==="in_transit"&&!!r.dispatch,financialPostingCreated:false,
 });
@@ -213,6 +215,7 @@ export class TransferRequisitionService{
    });
    const old=await tx.internalTransferReceipt.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}},include:{lines:{orderBy:{dispatchLotId:"asc"}}}});
    if(old){if(old.requestHash!==requestHash||old.receivedBy!==actor.id)throw conflict();return projectReceipt(old);}
+   if(row.closure)throw conflict();
    if(await tx.internalTransferReceipt.findFirst({where:{transferId:id,receiptReference:{equals:input.receiptReference,mode:"insensitive"}},select:{id:true}}))throw conflict();
    const variantIds=[...new Set(row.dispatch.lots.map(l=>l.depletionLine.variantId))].sort();
    for(const variantId of variantIds)await tx.$queryRaw`SELECT id FROM "Variant" WHERE id=${variantId} FOR SHARE`;
@@ -246,6 +249,31 @@ export class TransferRequisitionService{
    await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.received",entityId:id,details:{receiptId:receipt.id,receiptValueMinor:preview.receiptValueMinor,outstandingValueMinor:preview.outstandingValueMinor}}});
    const saved=await tx.internalTransferReceipt.findUniqueOrThrow({where:{id:receipt.id},include:{lines:{orderBy:{dispatchLotId:"asc"}}}});
    return projectReceipt(saved);
+  },{timeout:20000});
+ }
+
+ /** Independent head-office close only after immutable receipt evidence reconciles. */
+ async close(req:AuthRequest,id:string,input:TransferCloseInput,key:string){
+  if(process.env.INTERNAL_TRANSFER_CLOSE_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Transfer closure is not enabled.");
+  return this.db.$transaction(async tx=>{
+   const actor=await this.actor(tx,req);
+   if(actor.role!=="admin")throw deny();
+   await tx.$queryRaw(Prisma.sql`SELECT id FROM "InternalTransferRequest" WHERE id=${id} FOR UPDATE`);
+   const row=await tx.internalTransferRequest.findUnique({where:{id},include});
+   if(!row||!row.dispatch||row.status!=="in_transit")throw missing();
+   const hash=tokenHash(JSON.stringify(input));
+   if(row.closure){
+    if(row.closure.requestKey!==key||row.closure.requestHash!==hash||row.closure.closedBy!==actor.id)throw conflict();
+    return (await this.views(tx,[row]))[0];
+   }
+   if(row.version!==input.version||actor.id===row.requestedBy||actor.id===row.dispatch.dispatchedBy)throw deny();
+   const receipts=await tx.internalTransferReceipt.findMany({where:{transferId:id},select:{receivedBy:true}});
+   if(receipts.some(r=>r.receivedBy===actor.id))throw deny();
+   const [view]=await this.views(tx,[row]);
+   if(!receipts.length||view.receiptProgress?.state!=="fully_received_pending_close"||view.receiptProgress.outstandingValueMinor!=="0"||view.receiptProgress.lots.some(l=>l.remainingQuantity!=="0"||l.outstandingValueMinor!=="0"))throw new ApiProblem(409,"CONFLICT","Unreconciled goods remain in transit. Resolve discrepancies before closure.");
+   await tx.internalTransferClosure.create({data:{transferId:id,closedBy:actor.id,requestKey:key,requestHash:hash,closeReference:input.closeReference,reviewNote:input.reviewNote,acceptedValueMinor:row.dispatch.totalValueMinor,receiptCount:receipts.length}});
+   await tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.closed",entityId:id,details:{receiptCount:receipts.length,acceptedValueMinor:row.dispatch.totalValueMinor.toString(),financialPostingCreated:false}}});
+   return (await this.views(tx,[await tx.internalTransferRequest.findUniqueOrThrow({where:{id},include})]))[0];
   },{timeout:20000});
  }
 }

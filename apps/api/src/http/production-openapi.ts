@@ -13150,7 +13150,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                       "enum": [
                         "not_received",
                         "partial",
-                        "fully_received_pending_close"
+                        "fully_received_pending_close",
+                        "closed"
                       ]
                     },
                     "acceptedValueMinor": {
@@ -13230,6 +13231,57 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                   "enum": [
                     false
                   ]
+                },
+                "closureCommandsEnabled": {
+                  "type": "boolean"
+                },
+                "closure": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "closedBy": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "closeReference": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 128
+                    },
+                    "reviewNote": {
+                      "type": "string",
+                      "minLength": 8,
+                      "maxLength": 500
+                    },
+                    "acceptedValueMinor": {
+                      "type": "string",
+                      "pattern": "^\\d{1,19}$"
+                    },
+                    "receiptCount": {
+                      "type": "integer",
+                      "minimum": 1
+                    },
+                    "closedAt": {
+                      "type": "string",
+                      "format": "date-time"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "closedBy",
+                    "closeReference",
+                    "reviewNote",
+                    "acceptedValueMinor",
+                    "receiptCount",
+                    "closedAt"
+                  ],
+                  "nullable": true
                 }
               },
               "required": [
@@ -13257,7 +13309,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "reservationStatus",
                 "stockReserved",
                 "stockMoved",
-                "financialPostingCreated"
+                "financialPostingCreated",
+                "closureCommandsEnabled",
+                "closure"
               ],
               "additionalProperties": false
             },
@@ -13518,7 +13572,8 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
                 "enum": [
                   "not_received",
                   "partial",
-                  "fully_received_pending_close"
+                  "fully_received_pending_close",
+                  "closed"
                 ]
               },
               "acceptedValueMinor": {
@@ -13598,6 +13653,57 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
             "enum": [
               false
             ]
+          },
+          "closureCommandsEnabled": {
+            "type": "boolean"
+          },
+          "closure": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "closedBy": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "closeReference": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 128
+              },
+              "reviewNote": {
+                "type": "string",
+                "minLength": 8,
+                "maxLength": 500
+              },
+              "acceptedValueMinor": {
+                "type": "string",
+                "pattern": "^\\d{1,19}$"
+              },
+              "receiptCount": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "closedAt": {
+                "type": "string",
+                "format": "date-time"
+              }
+            },
+            "required": [
+              "id",
+              "closedBy",
+              "closeReference",
+              "reviewNote",
+              "acceptedValueMinor",
+              "receiptCount",
+              "closedAt"
+            ],
+            "nullable": true
           }
         },
         "required": [
@@ -13625,7 +13731,9 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "reservationStatus",
           "stockReserved",
           "stockMoved",
-          "financialPostingCreated"
+          "financialPostingCreated",
+          "closureCommandsEnabled",
+          "closure"
         ],
         "additionalProperties": false
       }
@@ -14056,6 +14164,40 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
       "data"
     ],
     "additionalProperties": false
+  },
+  "InternalTransferCloseInput": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "version": {
+        "type": "integer",
+        "enum": [
+          4
+        ]
+      },
+      "closeReference": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128
+      },
+      "reviewNote": {
+        "type": "string",
+        "minLength": 8,
+        "maxLength": 500
+      },
+      "confirmedReconciliation": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      }
+    },
+    "required": [
+      "version",
+      "closeReference",
+      "reviewNote",
+      "confirmedReconciliation"
+    ]
   }
 });
   Object.assign(doc.paths, {
@@ -15107,6 +15249,149 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
           "application/json": {
             "schema": {
               "$ref": "#/components/schemas/InternalTransferReceiptInput"
+            }
+          }
+        }
+      }
+    }
+  },
+  "/api/v1/inventory/transfer-requisitions/{id}/close": {
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off independent head-office reconciliation of fully received original dispatch quantity and carrying value. No stock movement or financial posting.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InternalTransferRowEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Order or active branch not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/InternalTransferCloseInput"
             }
           }
         }

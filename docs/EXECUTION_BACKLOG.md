@@ -551,3 +551,9 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Transfer OpenAPI full route parity, expiry/quarantine custody, discrepancy/missing/damaged evidence, approved close and inter-branch valuation/reconciliation remain required before activation. Existing transfer gate stays disabled.
 
 - [ ] Complete contract documentation for all seven transfer routes (including independent receipt), exact path/security regression checks and immutable receipt retry payload across ambiguous responses; no flags enabled.
+
+### 2026-11-30 — integrated accounting and branch transfer close
+- [x] RC40 exact main 2e18bd6fd88f95398a41d14f69e340bb2f18f276, CI 46335682361/API 46335682494; GitHub release 46336317492. Verified runtime installed, 77 migrations, protected endpoints and accounting UI bundles verified; operational stock and financial gates remain disabled.
+- [x] #288 exact head 2228e9d0c51f87c6f73648247ba97d4e63a4270d, CI 46336073493/API 46336077357 passed and merged 579713a7ea30cd110c5e88bc47f538eeccae1a02. Integrated CI 46336876177/API 46336876175 passed. Isolated restore preserved 115 existing table fingerprints. RC41 release 46337470713 dispatched; runtime acceptance separate.
+- [ ] Independent transfer closure: append-only evidence, same transfer lock, independent reviewer (not requester, dispatcher or receiver), exact original quantities and carrying value, no stock or financial movement, separate default-off closure gate. Verify migration and exact tests before release.
+- [ ] Discrepancies, damaged or expired goods custody and inter-branch financial reconciliation remain separate; do not activate transfer or accounting commands until real operational acceptance.
