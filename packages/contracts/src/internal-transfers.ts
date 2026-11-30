@@ -5,7 +5,7 @@ const minor=z.string().regex(/^\d{1,19}$/).refine(s=>/^\d{1,19}$/.test(s)&&BigIn
 const id=z.string().min(1);
 const timestamp=z.iso.datetime();
 export const internalTransferStatuses=["requested","authorized","reserved","cancelled","rejected","in_transit"] as const;
-function sumTransferMinor(values:string[],total:string|undefined){return !!total&&[...values,total].every(x=>/^\d{1,19}$/.test(x))&&values.reduce((s,v)=>s+BigInt(v),0n)===BigInt(total);}
+function sumTransferMinor(values:string[],total:string|undefined){return !!total&&[...values,total].every(x=>/^\d{1,19}$/.test(x))&&values.reduce((s,v)=>s+BigInt(v),BigInt(0))===BigInt(total);}
 export const internalTransferListSchema=z.object({
  capped:z.boolean(),
  items:z.array(z.object({
