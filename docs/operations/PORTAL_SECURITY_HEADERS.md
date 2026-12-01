@@ -1,0 +1,5 @@
+# Canonical portal response headers
+
+2026-12-01 read-only HTTPS audit: portal and apex TLS valid; portal API already emitted HSTS, CSP and nosniff, portal HTML emitted nosniff but lacked HSTS and CSP. Apex Coming Soon is separately served and lacks these headers. This candidate changes only Next.js canonical portal HTML/asset routes. HSTS does not include subdomains or preload. CSP is intentionally report-only with no external report destination; broad HTTPS image/connect/form sources and inline bootstrap/style allowances are not a final enforcement policy. Validate actual dependency inventory, checkout provider redirects, payment returns, customer/staff/rider journeys and preview behavior before tightening and enforcing. The apex web-server configuration requires a separately reviewed change. No production header or DNS changes in this candidate.
+
+CI route sweep asserts the canonical host response policy and localhost isolation against compiled server without external requests. Real HTTPS post-deploy verification remains required.

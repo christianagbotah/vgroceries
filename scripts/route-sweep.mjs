@@ -60,3 +60,27 @@ if (failures.length) {
   console.log("Failures:\n" + failures.join("\n"));
   process.exit(1);
 }
+
+// Verify the canonical-host-only security policy on the actual compiled server.
+// No external requests: Host is set on the local test server connection.
+const local = new URL(BASE);
+if (["127.0.0.1", "localhost"].includes(local.hostname)) {
+  for (const route of ["/", "/checkout", "/staff/login"]) {
+    const response = await fetch(BASE + route, {headers: {host: "portal.varietygroceries.com"}, redirect: "manual"});
+    if (response.status !== 200) throw Error("Canonical portal route failed: " + route);
+    const h = response.headers;
+    if (h.get("strict-transport-security") !== "max-age=31536000" ||
+        h.get("x-content-type-options") !== "nosniff" ||
+        h.get("referrer-policy") !== "strict-origin-when-cross-origin" ||
+        !h.get("content-security-policy-report-only")?.includes("object-src 'none'") ||
+        !h.get("content-security-policy-report-only")?.includes("frame-ancestors 'none'") ||
+        h.has("content-security-policy"))
+      throw Error("Canonical portal security header policy mismatch: " + route);
+    await response.body?.cancel();
+  }
+  const preview = await fetch(BASE + "/", {headers: {host: "localhost"}, redirect: "manual"});
+  if (preview.headers.has("strict-transport-security") || preview.headers.has("content-security-policy-report-only"))
+    throw Error("Canonical host policy unexpectedly applied to preview");
+  await preview.body?.cancel();
+  console.log("CANONICAL_PORTAL_SECURITY_HEADERS_PASS report-only CSP, HSTS, referrer, nosniff, preview isolation");
+}
