@@ -158,6 +158,14 @@ jobs:
           bun build scripts/fixtures/delivery-schedule-browser-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-delivery-harness.js
           node scripts/delivery-schedule-browser.mjs http://127.0.0.1:3000 /tmp/vg-delivery-harness.js
 
+      - name: Catalogue command browser acceptance (synthetic REST only)
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
+        run: |
+          bun build scripts/fixtures/catalogue-command-browser-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-catalogue-command-harness.js
+          node scripts/catalogue-command-browser.mjs http://127.0.0.1:3000 /tmp/vg-catalogue-command-harness.js
+
       # Candidate only: this does not deploy or authorize a production cutover.
       - name: Package source-light storefront candidate (exact SHA)
         shell: bash
