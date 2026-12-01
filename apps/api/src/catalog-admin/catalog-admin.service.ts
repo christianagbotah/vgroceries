@@ -295,7 +295,8 @@ export class CatalogAdminService {
           if(!product.featuredMediaId)throw new ApiProblem(409,"CONFLICT","Approve and select a genuine featured product image first.");
           await tx.$queryRaw`SELECT id FROM "ProductMedia" WHERE id=${product.featuredMediaId} FOR SHARE`;
           const image=await tx.productMedia.findUnique({where:{id:product.featuredMediaId}});
-          if(!image||image.productId!==id||image.status!=="approved"||image.archivedAt!==null||!image.publicUrl)throw new ApiProblem(409,"CONFLICT","An approved featured image is required.");
+          if(!image||image.productId!==id||image.status!=="approved"||image.archivedAt!==null||!image.publicUrl?.trim()||!image.approvedAt||!image.approvedBy?.trim())throw new ApiProblem(409,"CONFLICT","An approved featured image with recorded approval evidence is required.");
+          if(!image.altText.trim())throw new ApiProblem(409,"CONFLICT","Add accurate featured image alt text before publishing.");
           await tx.product.update({where:{id},data:{published:true}});
           result={productId:id,published:true};
         }

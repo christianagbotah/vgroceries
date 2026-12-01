@@ -162,7 +162,7 @@ export default function AdminProductDetailPage() {
       {/* variants */}
       <section aria-labelledby="variants-heading" className="overflow-hidden rounded-xl border bg-card">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b p-4"><h2 id="variants-heading" className="font-semibold">Variants, pricing & availability</h2>{live&&!detail.isPublished&&can("catalog.edit")&&<Button size="sm" onClick={()=>beginSetup("variant")} disabled={busy}>Add variant</Button>}</div>
-        {live&&<p className="p-3 text-xs text-muted-foreground">Create genuine item variants before publication. Stock is recorded separately through receiving. Existing published products require controlled catalogue changes.</p>}
+        {live&&<p className="p-3 text-xs text-muted-foreground">Create verified item variants and select an approved featured image with accurate alt text before publication. Stock is recorded separately through receiving. Existing published products require controlled catalogue changes.</p>}
         <div className="table-scroll">
           <table className="w-full text-sm">
             <thead className="bg-muted/60 text-left">

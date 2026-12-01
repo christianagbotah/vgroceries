@@ -639,3 +639,5 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Retention diagnostic #309 original exact head 00815102764c4072b74e0558d30f32a385fe7f03 CI 46583450727/API 46583450805 passed. Stack with #313 and verify combined. Read-only host audit with explicit root GitHub config verified RC50, RC49 and RC47 archive parity; no retirement applied or backup deletion. Host service credential configuration and safe retention adoption remain separate.
 - [ ] RC52 exact combined CI/API and artifact deployment; no new database migrations planned. Commercial metadata review is not physical verification or permission to change stock.
 - [ ] Owner-approved commercial catalogue, actual images, inventory reconciliation, suppliers, delivery capacity, offsite recovery and independent provider/accounting acceptance remain open.
+
+- [ ] Publication evidence alignment: reject missing featured approval metadata or alt text for new draft publication; preserve existing published products and stock. Require exact integration tests.
