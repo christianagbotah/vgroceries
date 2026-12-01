@@ -1,5 +1,5 @@
 import { Inject, Injectable } from "@nestjs/common";
-import { pickupAttendanceInputSchema, pickupAttendanceRecordSchema, pickupAttendanceContextSchema, type PickupAttendanceInput } from "@variety/contracts";
+import { pickupAttendanceCommandSchema, pickupAttendanceRecordSchema, pickupAttendanceContextSchema, type PickupAttendanceCommand } from "@variety/contracts";
 export { pickupAttendanceInputSchema } from "@variety/contracts";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { Database } from "../database/database";
@@ -102,7 +102,7 @@ export class PickupAttendanceService {
     orderId: string,
     actorId: string,
     key: string,
-    input: PickupAttendanceInput,
+    input: PickupAttendanceCommand,
     requestId: string,
     now = new Date(),
   ) {
@@ -110,9 +110,10 @@ export class PickupAttendanceService {
         !this.config.shipmentExecutionEnabled || !this.config.pickupAttendanceEnabled)
       throw new ApiProblem(503, "UNAVAILABLE", "Pickup attendance recording is not enabled.");
     if (!Number.isFinite(now.getTime())) throw new ApiProblem(400, "VALIDATION_FAILED", "Invalid observation time.");
-    const validated = pickupAttendanceInputSchema.parse(input);
+    const command = pickupAttendanceCommandSchema.parse(input);
+    const validated = command.observation;
     const operation = `pickup.attendance.${validated.kind}:${orderId}`;
-    const requestHash = logisticsCommandHash({ orderId, ...validated });
+    const requestHash = logisticsCommandHash({ orderId, ...command });
 
     return this.db.$transaction(async tx => {
       // Order-first lock matches booking/rescheduling and physical handover.
@@ -144,6 +145,12 @@ export class PickupAttendanceService {
       if (!order) throw new ApiProblem(404, "NOT_FOUND", "Order not found.");
       const appointment = order.pickupAppointment;
       const shipment = order.shipments[0];
+      if (!appointment || appointment.bookedAt.toISOString() !== command.expectedBooking.bookedAt ||
+          appointment.startsAt.toISOString() !== command.expectedBooking.startsAt ||
+          appointment.endsAt.toISOString() !== command.expectedBooking.endsAt) {
+        throw new ApiProblem(409, "PICKUP_ATTENDANCE_BOOKING_CHANGED",
+          "The reviewed appointment has changed. Refresh and review the current booking before recording attendance.");
+      }
       if (!appointment || appointment.status !== "booked" ||
           order.paymentStatus !== "succeeded" ||
           order.fulfilmentStatus !== "dispatched" ||

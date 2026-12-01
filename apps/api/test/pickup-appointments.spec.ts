@@ -608,23 +608,27 @@ test("late and missed observations are immutable, exactly once, without order, c
   const slot=(await appointment.options(x.order.id,owner)).slots[0]!;
   await appointment.change(x.order.id,owner,"attendance-book",
     {kind:"book",startsAt:slot.startsAt},"req-attendance-book");
+  const booking=await attendance.context(x.order.id);
+  assert.ok(booking.appointment);
+  const expectedBooking={bookedAt:booking.appointment.bookedAt,startsAt:booking.appointment.startsAt,endsAt:booking.appointment.endsAt};
+  const command=(observation:import("@variety/contracts").PickupAttendanceInput)=>({expectedBooking,observation});
   const start=new Date(slot.startsAt),end=new Date(slot.endsAt);
   const stock=(await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString();
   await assert.rejects(()=>attendance.record(x.order.id,"admin-commerce","too-early",
-    {kind:"missed_window",reason:"customer_not_present"},"req-too-early",new Date(start.getTime()+1000)),
+    command({kind:"missed_window",reason:"customer_not_present"}),"req-too-early",new Date(start.getTime()+1000)),
     (e:any)=>e?.getStatus?.()===422&&e?.getResponse?.()?.code==="PICKUP_ATTENDANCE_TOO_EARLY");
   const input={kind:"late_arrival" as const,reason:"customer_arrived_after_start" as const,
     note:"Customer checked in after appointment start."};
-  const late=await attendance.record(x.order.id,"admin-commerce","attendance-late-1",input,
+  const late=await attendance.record(x.order.id,"admin-commerce","attendance-late-1",command(input),
     "req-attendance-late-1",new Date(start.getTime()+60_000));
   assert.equal(late.kind,"late_arrival");
-  assert.deepEqual(await attendance.record(x.order.id,"admin-commerce","attendance-late-1",input,
+  assert.deepEqual(await attendance.record(x.order.id,"admin-commerce","attendance-late-1",command(input),
     "req-attendance-late-1",new Date(start.getTime()+120_000)),late);
   await assert.rejects(()=>attendance.record(x.order.id,"admin-commerce","attendance-late-2",
-    {kind:"late_arrival",reason:"centre_delay"},"req-attendance-late-2",new Date(start.getTime()+120_000)),
+    command({kind:"late_arrival",reason:"centre_delay"}),"req-attendance-late-2",new Date(start.getTime()+120_000)),
     (e:any)=>e?.getStatus?.()===409);
   const missed=await attendance.record(x.order.id,"admin-commerce","attendance-missed-1",
-    {kind:"missed_window",reason:"customer_not_present"},"req-attendance-missed-1",
+    command({kind:"missed_window",reason:"customer_not_present"}),"req-attendance-missed-1",
     new Date(end.getTime()+60_000));
   assert.equal(missed.kind,"missed_window");
   assert.equal((await attendance.list(x.order.id)).length,2);
@@ -645,15 +649,18 @@ test("pickup attendance is admin-only and rejects invalid reasons and premature 
   const slot=(await appointment.options(x.order.id,owner)).slots[0]!;
   await appointment.change(x.order.id,owner,"attendance-access-book",
     {kind:"book",startsAt:slot.startsAt},"req-attendance-access-book");
+  const booking=await attendance.context(x.order.id);
+  assert.ok(booking.appointment);
+  const expectedBooking={bookedAt:booking.appointment.bookedAt,startsAt:booking.appointment.startsAt,endsAt:booking.appointment.endsAt};
   const path=`/admin/logistics/orders/${x.order.id}/pickup-attendance`;
   const a=await auth("admin-commerce@example.test"),c=await auth("customer-a@example.test");
   assert.equal((await request("GET",path,c)).status,403);
   assert.equal((await request("POST",path,c,
-    {kind:"missed_window",reason:"customer_not_present"},"attendance-forged")).status,403);
+    {expectedBooking,observation:{kind:"missed_window",reason:"customer_not_present"}},"attendance-forged")).status,403);
   assert.equal((await request("POST",path,a,
-    {kind:"late_arrival",reason:"customer_not_present"},"attendance-invalid")).status,400);
+    {expectedBooking,observation:{kind:"late_arrival",reason:"customer_not_present"}},"attendance-invalid")).status,400);
   assert.equal((await request("POST",path,a,
-    {kind:"missed_window",reason:"customer_not_present"},"attendance-early")).status,422);
+    {expectedBooking,observation:{kind:"missed_window",reason:"customer_not_present"}},"attendance-early")).status,422);
   const log=await request("GET",path,a);
   assert.equal(log.status,200);assert.deepEqual(log.body.data,[]);
   assert.equal(await db.pickupAttendanceRecord.count(),0);
@@ -664,15 +671,19 @@ test("cancelled and unpaid appointments cannot be marked as missed",async()=>{
   const slot=(await appointment.options(x.order.id,owner)).slots[0]!;
   await appointment.change(x.order.id,owner,"attendance-guard-book",
     {kind:"book",startsAt:slot.startsAt},"req-attendance-guard-book");
+  const booking=await attendance.context(x.order.id);
+  assert.ok(booking.appointment);
+  const expectedBooking={bookedAt:booking.appointment.bookedAt,startsAt:booking.appointment.startsAt,endsAt:booking.appointment.endsAt};
+  const command={expectedBooking,observation:{kind:"missed_window" as const,reason:"customer_not_present" as const}};
   const lateTime=new Date(Date.parse(slot.endsAt)+60_000);
   await db.order.update({where:{id:x.order.id},data:{paymentStatus:"pending"}});
   await assert.rejects(()=>attendance.record(x.order.id,"admin-commerce","attendance-unpaid",
-    {kind:"missed_window",reason:"customer_not_present"},"req-attendance-unpaid",lateTime),
+    command,"req-attendance-unpaid",lateTime),
     (e:any)=>e?.getStatus?.()===422);
   await db.order.update({where:{id:x.order.id},data:{paymentStatus:"succeeded"}});
   await appointment.change(x.order.id,owner,"attendance-guard-cancel",{kind:"cancel"},"req-attendance-guard-cancel");
   await assert.rejects(()=>attendance.record(x.order.id,"admin-commerce","attendance-cancelled",
-    {kind:"missed_window",reason:"customer_not_present"},"req-attendance-cancelled",lateTime),
+    command,"req-attendance-cancelled",lateTime),
     (e:any)=>e?.getStatus?.()===422);
   assert.equal(await db.pickupAttendanceRecord.count(),0);
 });
@@ -701,4 +712,38 @@ test("pickup attendance context is private, server-derived and cannot grant muta
  assert.equal(unpaid.body.data.canRecordLateArrival,false);
  assert.equal(unpaid.body.data.canRecordMissedWindow,false);
  assert.equal(await db.pickupAttendanceRecord.count(),0);
+});
+
+test("pickup attendance is bound to the reviewed booking; replay cannot observe a replacement booking",async()=>{
+ const x=await ready("ATTEND_BOOKING_BINDING");
+ const slots=(await appointment.options(x.order.id,owner)).slots;
+ assert.ok(slots.length>=2);
+ await appointment.change(x.order.id,owner,"binding-original",{kind:"book",startsAt:slots[0]!.startsAt},"req-binding-original");
+ const previous=await attendance.context(x.order.id);
+ assert.ok(previous.appointment);
+ const expectedBooking={bookedAt:previous.appointment.bookedAt,startsAt:previous.appointment.startsAt,endsAt:previous.appointment.endsAt};
+ const command={expectedBooking,observation:{kind:"late_arrival" as const,reason:"customer_arrived_after_start" as const}};
+ const admin=await auth("admin-commerce@example.test");
+ const path=`/admin/logistics/orders/${x.order.id}/pickup-attendance`;
+ const missing=await request("POST",path,admin,command.observation,"binding-missing");
+ assert.equal(missing.status,400);
+ const observed=await attendance.record(x.order.id,"admin-commerce","binding-committed",command,"req-binding-committed",new Date(Date.parse(expectedBooking.startsAt)+1000));
+ await appointment.change(x.order.id,owner,"binding-replacement",{kind:"book",startsAt:slots[1]!.startsAt},"req-binding-replacement");
+ const replacement=await attendance.context(x.order.id);
+ assert.ok(replacement.appointment);
+ assert.notEqual(replacement.appointment.startsAt,expectedBooking.startsAt);
+ const stale=await request("POST",path,admin,command,"binding-stale");
+ assert.equal(stale.status,409);
+ assert.equal(stale.body.error.code,"PICKUP_ATTENDANCE_BOOKING_CHANGED");
+ const replay=await attendance.record(x.order.id,"admin-commerce","binding-committed",command,"req-binding-replay");
+ assert.deepEqual(replay,observed);
+ const next={...command,expectedBooking:{bookedAt:replacement.appointment.bookedAt,startsAt:replacement.appointment.startsAt,endsAt:replacement.appointment.endsAt}};
+ await assert.rejects(()=>attendance.record(x.order.id,"admin-commerce","binding-committed",next,"req-binding-conflict"),
+   (e:any)=>e?.getStatus?.()===409&&e?.getResponse?.()?.code==="IDEMPOTENCY_CONFLICT");
+ const fresh=await attendance.record(x.order.id,"admin-commerce","binding-fresh",next,"req-binding-fresh",new Date(Date.parse(next.expectedBooking.startsAt)+1000));
+ assert.equal(fresh.startsAt,next.expectedBooking.startsAt);
+ assert.equal(await db.pickupAttendanceRecord.count({where:{orderId:x.order.id}}),2);
+ assert.equal(await db.shipmentCollectionReceipt.count({where:{shipmentId:x.shipment.id}}),0);
+ assert.equal(await db.paymentAttempt.count({where:{orderId:x.order.id}}),0);
+ assert.equal(await db.refund.count({where:{orderId:x.order.id}}),0);
 });

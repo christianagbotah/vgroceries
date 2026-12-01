@@ -14,6 +14,17 @@ export const pickupAttendanceInputSchema = z.discriminatedUnion("kind", [
   }).strict(),
 ]);
 export type PickupAttendanceInput = z.infer<typeof pickupAttendanceInputSchema>;
+/** Bind a new observation to the exact booking reviewed by the administrator. */
+export const pickupAttendanceCommandSchema = z.object({
+  expectedBooking: z.object({
+    bookedAt: z.string().datetime(),
+    startsAt: z.string().datetime(),
+    endsAt: z.string().datetime(),
+  }).strict(),
+  observation: pickupAttendanceInputSchema,
+}).strict();
+export type PickupAttendanceCommand = z.infer<typeof pickupAttendanceCommandSchema>;
+
 
 export const pickupAttendanceRecordSchema = z.object({
   id: z.string(), orderId: z.string(), nodeId: z.string(),

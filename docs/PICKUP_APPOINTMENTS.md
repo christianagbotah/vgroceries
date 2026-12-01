@@ -99,3 +99,6 @@ Deploy the additive schema only after protected UAT backup and migration
 rehearsal. Both feature flags stay off until a separate activation approval.
 Application deployments must not silently flip them. Disabled appointments
 must continue to show earlier stored history without generating fake slots.
+
+### Booking-bound attendance commands
+The administrator attendance POST requires an exact reviewed booking snapshot (bookedAt, startsAt, endsAt) and the observation. The order lock rejects a replacement booking with 409 before recording evidence. The full booking and observation form the replay hash; an exact committed replay returns the original evidence even after rescheduling. The interface retains the exact reviewed request/key for unconfirmed writes and requires a successful refresh before discarding it. No pickup activation or physical collection/payment authority changes.
