@@ -7,3 +7,5 @@ New draft publication now requires a nonblank featured image URL, recorded appro
 Controlled media alt-text correction: active real admin, exact prior description, explicit accurate-evidence confirmation, replay key and audit; no image bytes, approval, product or stock mutation. Reject archived/rejected media and stale evidence. Do not invent nutrition, brand or health claims.
 
 Controlled withdrawal candidate: explicit default-off CATALOGUE_WITHDRAWAL_ENABLED, exact published product name and variant set, independent active administrator, no unresolved order, held POS cart or active stock claim. New checkout/POS hold share-lock the product before eligibility reads. Withdrawal changes publication only, never stock/variant identity or historical records. Real commercial correction and separate release approval required; no live activation.
+
+Browser candidate separates confirmed media/withdrawal writes from failed refresh reads, holds exact mutation retries for uncertain outcomes, and prevents sending another mutation until read refresh succeeds. Synthetic localhost acceptance only; no real changes.
