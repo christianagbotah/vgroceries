@@ -66,6 +66,7 @@ try{
  booking=replacement;
  await panel.getByRole("button",{name:"Refresh",exact:true}).click();
  await panel.getByText("Current appointment",{exact:true}).waitFor();
+ await panel.getByText(/11:00 am.*11:30 am.*Ghana time/i).waitFor();
  await retry.click();
  await panel.getByText("Observation saved. Refresh the records to see the latest server status.",{exact:true}).waitFor();
  assert.deepEqual(posts[0].body,{expectedBooking:original,observation:{kind:"late_arrival",reason:"customer_arrived_after_start"}});

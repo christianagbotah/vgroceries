@@ -108,7 +108,7 @@ function PickupAttendanceForm({ orderId }: { orderId: string }) {
   });
 
   async function save() {
-    if (!confirm || !reviewed || saving || (!eligible && !uncertain)) return;
+    if (!confirm || !reviewed || saving || loading || (!eligible && !uncertain)) return;
     setSaving(true); setSaveError(null); setCheckedAfterError(false);
     if (!replayKey.current) replayKey.current = crypto.randomUUID();
     try {
@@ -200,7 +200,7 @@ function PickupAttendanceForm({ orderId }: { orderId: string }) {
         {reviewed ? <p>Reviewed booking: {ghanaTime(reviewed.expectedBooking.startsAt)} – {ghanaTime(reviewed.expectedBooking.endsAt)} (Ghana time)</p> : null}
         <p>Record “{kind === "late_arrival" ? "Late arrival" : "Missed collection window"}” for this order? It cannot be edited or deleted. This will not mark the parcel collected, cancel the order, release stock or issue a refund.</p>
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11" disabled={saving || (!eligible && !uncertain) || !reviewed} onClick={() => void save()}>
+          <Button className="min-h-11" disabled={saving || loading || (!eligible && !uncertain) || !reviewed} onClick={() => void save()}>
             {saving ? "Recording…" : uncertain ? "Retry reviewed request" : "Confirm & record"}
           </Button>
           <Button className="min-h-11" variant="outline" disabled={saving || (uncertain && (!checkedAfterError || loading || !!loadError))}
