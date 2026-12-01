@@ -237,3 +237,20 @@ test("database rejects forged claims and till close until an active cart release
     countedCashMinor:500,note:"All reserved goods were released before closure",
   });
 });
+
+test("withdrawal racing a new POS hold preserves original stock and rejects unresolved carts",async()=>{
+ const old=process.env.CATALOGUE_WITHDRAWAL_ENABLED;
+ const till=await open(),admin=await login("admin-commerce@example.test");
+ try{
+  process.env.CATALOGUE_WITHDRAWAL_ENABLED="true";
+  const original=await totals();
+  const [withdraw,hold]=await Promise.all([
+   request("POST","/admin/catalog/products/product-rice/setup",admin,{action:"withdraw",expectedPublished:true,expectedProductName:"Fixture Rice",expectedVariantIds:["var-rice"],confirmedWithdrawal:true,note:"Reviewed synthetic counter withdrawal"},"withdraw-pos-race"),
+   request("POST","/admin/pos/holds",admin,{tillSessionId:till.id,lines:rice("1")},"hold-withdraw-race"),
+  ]);
+  if(withdraw.status===201){assert.equal(hold.status,404);assert.equal(await db.posStockHold.count(),0);assert.equal(await db.reservation.count(),0);}
+  else{assert.equal(withdraw.status,409,JSON.stringify(withdraw.data));assert.equal(hold.status,200,JSON.stringify(hold.data));assert.equal(await db.posStockHold.count(),1);assert.ok(await db.reservation.count()>0);}
+  assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot-rice"}})).quantity.toString(),"20");
+  assert.deepEqual(await totals(),original);
+ }finally{if(old===undefined)delete process.env.CATALOGUE_WITHDRAWAL_ENABLED;else process.env.CATALOGUE_WITHDRAWAL_ENABLED=old;}
+});

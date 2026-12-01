@@ -1,3 +1,4 @@
+import {lockSalePublication} from "../catalog/sale-publication-lock";
 import {Inject,Injectable} from "@nestjs/common";
 import {createHash,randomUUID} from "node:crypto";
 import {Prisma} from "@prisma/client";
@@ -142,6 +143,7 @@ export class PosHoldsService {
       const till=await this.lockTill(tx,input.tillSessionId);
       await this.expirePrevious(tx,till.id,actorId,requestId);
       const ids=[...new Set(input.lines.map(x=>x.variantId))];
+      await lockSalePublication(tx,ids);
       const variants=await tx.variant.findMany({where:{
         id:{in:ids},active:true,product:{published:true,category:{active:true}},
       },include:{product:true}});

@@ -643,3 +643,12 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Publication evidence alignment: reject missing featured approval metadata or alt text for new draft publication; preserve existing published products and stock. Require exact integration tests.
 
 - [ ] Product Media Studio alt-text correction candidate: admin-only, stale-safe, idempotent metadata correction and audit, strict contract and browser form; actual image review and exact CI/API required.
+
+- [ ] Controlled publication withdrawal candidate: default-off, per-product exact identity and reviewed reason, rejects unresolved orders/active reservations/held POS carts; checkout and POS hold serialization, audit/replay and customer checkout race tests. No live stock mutation or activation.
+
+### 2026-12-01 — RC52 and next commercial controls
+- [x] #309 and #314 exact candidate CI/API passed and merged; final RC52 main a38b8ef854f5db63792c547621a39461c74f434d, CI 46605552544/API 46605552841, release 46606654046. RC52 deployed; 86 identical migration hashes, verified fresh local backup, 12 live bundles and protected catalogue review; RC51 retained.
+- [x] Read-only deployed Prisma clock and migration audit verified UTC database session under UTC and America/Toronto Node runtime, all 86 applied checksums matched, no writes. See #109, #99 and #108 evidence comments; actual operational acceptance remains open.
+- [x] #315 initial isolated media test encountered existing login throttle; dedicated synthetic identities corrected the fixture without relaxing controls. Exact head 0c3b0f09516c8219b7e428d0f79be8b0757c86d4 CI 46605668303/API 46605668227 passed, merged 57619c13025a15d6325096184e364317bd11a524; deployment pending.
+- [ ] #316 controlled withdrawal: reconcile with merged media editor and rerun exact CI/API including online/POS races. Default-off; no production withdrawal, payment, inventory or historical record changes.
+- [ ] Next release requires green integrated checks, available storage, verified backup and rollback; no unnecessary release per small change. Offsite recovery, actual catalogue/stock/suppliers/capacity and operational acceptance remain open.
