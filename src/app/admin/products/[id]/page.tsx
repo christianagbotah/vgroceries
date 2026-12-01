@@ -61,11 +61,12 @@ export default function AdminProductDetailPage() {
   const [demoSession, setDemoSession] = useState(false);
   useEffect(() => { setDemoSession(isDemoStaffSessionActive()); }, []);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requireFresh=false) => {
     try {
       setDetail(await apiOps.adminProduct(id));
       setError(null);
     } catch (e) {
+      if(requireFresh)throw e;
       setError(e instanceof ApiError ? e.message : "Could not load this product.");
     }
   }, [id]);
@@ -142,7 +143,7 @@ export default function AdminProductDetailPage() {
           <Link href={`/products/${detail.slug}`} className="text-sm font-medium text-primary hover:underline focus-visible:underline">
             View on storefront
           </Link>
-          {live&&!demoSession&&role==="owner_admin"&&can("catalog.edit")&&detail.isPublished&&detail.withdrawalEnabled===true&&<CatalogueWithdrawal product={detail} reload={load}/>}
+          {live&&!demoSession&&role==="owner_admin"&&can("catalog.edit")&&detail.isPublished&&detail.withdrawalEnabled===true&&<CatalogueWithdrawal product={detail} reload={()=>load(true)}/>}
           {can("catalog.edit") ? (
             <Button variant="outline" className="h-10" onClick={()=>live?beginSetup("publish"):void togglePublication()} disabled={busy||(live&&detail.isPublished)}>
               {detail.isPublished ? <><EyeOff className="size-4" aria-hidden /> {live?"Published":"Unpublish"}</> : <><Eye className="size-4" aria-hidden /> Publish</>}

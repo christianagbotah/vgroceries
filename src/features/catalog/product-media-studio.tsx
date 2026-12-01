@@ -108,12 +108,13 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
     toast({ title, description, variant: "destructive" });
   }, [toast]);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (requireFresh=false) => {
     try {
       const next = await apiOps.productMedia(productId);
       setMedia(next);
     } catch (error) {
       notifyError("Could not load product media", error);
+      if(requireFresh)throw error;
     } finally {
       setLoading(false);
     }
@@ -415,7 +416,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                               <Badge variant="secondary" className="capitalize">{statusLabel(item.source)}</Badge>
                             </div>
                             <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.altText || "No alt text yet"}</p>
-                            {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={load}/>}
+                            {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={()=>load(true)}/>}
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <Button size="sm" onClick={() => void approve(item)} disabled={!canEdit || busyKey !== null}>
@@ -445,7 +446,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                     <div className="space-y-2">
                       <MediaPreview media={media.featuredMedia} featured />
                       <p className="text-xs text-muted-foreground">{media.featuredMedia.altText || "Featured product image"}</p>
-                      {role==="owner_admin"&&<MediaAltTextEditor item={media.featuredMedia} disabled={busyKey!==null} onSaved={load}/>}
+                      {role==="owner_admin"&&<MediaAltTextEditor item={media.featuredMedia} disabled={busyKey!==null} onSaved={()=>load(true)}/>}
                     </div>
                   ) : (
                     <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No featured image selected.</div>
@@ -470,7 +471,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                         <article key={item.id} className="space-y-2 rounded-xl border p-2">
                           <MediaPreview media={item} featured={featured} />
                           <p className="line-clamp-2 px-1 text-xs text-muted-foreground">{item.altText || "Approved product image"}</p>
-                          {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={load}/>}
+                          {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={()=>load(true)}/>}
                           <div className="grid grid-cols-2 gap-1.5">
                             <Button size="sm" variant={featured ? "secondary" : "outline"} onClick={() => void setFeatured(item)} disabled={!canEdit || featured || busyKey !== null}>
                               <Star className="size-3.5" aria-hidden /> {featured ? "Featured" : "Set featured"}
@@ -515,7 +516,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                           <p className="mt-1 text-xs text-muted-foreground">{job.candidateCount} candidate(s) · attempt {job.attemptCount} · {job.provider}/{job.model}</p>
                           {job.errorMessage ? <p className="mt-1 text-xs text-destructive">{job.errorMessage}</p> : null}
                         </div>
-                        <Button size="sm" variant="ghost" onClick={() => void apiOps.productMediaGeneration(job.id).then(load).catch((error) => notifyError("Could not refresh generation", error))}>
+                        <Button size="sm" variant="ghost" onClick={() => void apiOps.productMediaGeneration(job.id).then(()=>load()).catch((error) => notifyError("Could not refresh generation", error))}>
                           Refresh job
                         </Button>
                       </div>
