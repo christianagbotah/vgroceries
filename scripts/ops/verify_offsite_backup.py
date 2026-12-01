@@ -38,7 +38,11 @@ def private(path, uid, directory=False):
 
 def digest(path):
     with path.open("rb") as stream:
-        return hashlib.file_digest(stream, "sha256").hexdigest()
+        # Stream chunks on Python 3.9+; file_digest requires Python 3.11.
+        result = hashlib.sha256()
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            result.update(chunk)
+        return result.hexdigest()
 
 def verify_point(point, uid):
     private(point, uid, True)
