@@ -134,3 +134,100 @@ test("UTC Prisma deadlines hold for guest checkout, POS stock holds and inventor
     await db.$disconnect();
   }
 });
+
+test("UTC provider and internal transfer reservation deadlines preserve SQL instants and null semantics", async () => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || new URL(databaseUrl).pathname !== "/variety_foundation_test")
+    throw Error("UTC provider and transfer deadline test requires the disposable foundation PostgreSQL database");
+  const db = new Database(readConfig({
+    DATABASE_URL: databaseUrl,
+    WEB_ORIGINS: "http://localhost:3000",
+    API_STOCK_LOCATION_ID: "loc_accra",
+  }));
+  const rollback = new Error("ROLLBACK_SYNTHETIC_PROVIDER_TRANSFER_DEADLINES");
+  try {
+    await db.$connect();
+    try {
+      await db.$transaction(async tx => {
+        const clock = await tx.$queryRaw<Array<{ timezone: string; epoch_ms: number }>>`
+          SELECT current_setting('TimeZone') AS timezone,
+            (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS epoch_ms
+        `;
+        assert.equal(clock[0].timezone, "UTC");
+        const now = Math.floor(clock[0].epoch_ms);
+        const customer = await tx.user.create({
+          data: { name: "Synthetic UTC customer", role: "customer", active: true,
+            email: unique() + "@example.test", passwordHash: "unusable-fixture-only" },
+        });
+        const source = await tx.location.create({ data: { id: unique(), name: "Synthetic UTC source" } });
+        const destination = await tx.location.create({ data: { id: unique(), name: "Synthetic UTC destination" } });
+        const createOrder = () => tx.order.create({
+          data: {
+            reference: "UTC-" + unique(), customerUserId: customer.id,
+            customerName: "Synthetic UTC customer", customerPhone: "+233000000000",
+            fulfilment: "collection", paymentMethod: "mobile_money", paymentStatus: "pending",
+            fulfilmentStatus: "awaiting_confirmation", deliveryStatus: "unassigned",
+            subtotalMinor: 125, totalMinor: 125, verificationKeyVersion: 1, verificationCodeHash: digest(),
+          },
+        });
+        const order = await createOrder();
+        const unspecified = await tx.paymentAttempt.create({
+          data: { orderId: order.id, provider: "fake", method: "mobile_money",
+            amountMinor: 125, merchantReference: unique() },
+        });
+        const requested = await tx.internalTransferRequest.create({
+          data: { destinationId: destination.id, requestedBy: customer.id,
+            requestKey: unique(), requestHash: digest(), note: "Synthetic request" },
+        });
+        assert.equal(unspecified.providerExpiresAt, null);
+        assert.equal(requested.reservationExpiresAt, null);
+        assert.equal(await tx.paymentAttempt.count({ where: { id: unspecified.id, providerExpiresAt: { lte: new Date(now) } } }), 0);
+        assert.equal(await tx.internalTransferRequest.count({ where: { id: requested.id, reservationExpiresAt: { lte: new Date(now) } } }), 0);
+
+        for (const deadline of [
+          new Date(now - 60_000), new Date(now + 300_000),
+          new Date("2026-03-08T06:59:59.123Z"), new Date("2026-03-08T07:00:00.456Z"),
+          new Date("2026-11-01T05:30:00.789Z"), new Date("2026-11-01T06:30:00.789Z"),
+        ]) {
+          const paymentOrder = await createOrder();
+          const payment = await tx.paymentAttempt.create({
+            data: { orderId: paymentOrder.id, provider: "fake", method: "mobile_money",
+              amountMinor: 125, merchantReference: unique(), providerExpiresAt: deadline },
+          });
+          const reservedAt = new Date(deadline.getTime() - 600_000);
+          const transfer = await tx.internalTransferRequest.create({
+            data: { destinationId: destination.id, sourceId: source.id,
+              requestedBy: customer.id, requestKey: unique(), requestHash: digest(), note: "Synthetic request",
+              status: "reserved", version: 3, decidedBy: customer.id,
+              decidedAt: reservedAt, decisionNote: "Synthetic decision",
+              reservedBy: customer.id, reservedAt, reservationExpiresAt: deadline,
+              createdAt: reservedAt },
+          });
+          const rows = await tx.$queryRaw<Array<{ payment_ms: number; transfer_ms: number }>>`
+            SELECT (EXTRACT(EPOCH FROM p."providerExpiresAt") * 1000)::float8 AS payment_ms,
+              (EXTRACT(EPOCH FROM t."reservationExpiresAt") * 1000)::float8 AS transfer_ms
+            FROM "PaymentAttempt" p, "InternalTransferRequest" t
+            WHERE p.id = ${payment.id} AND t.id = ${transfer.id}
+          `;
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].payment_ms, deadline.getTime());
+          assert.equal(rows[0].transfer_ms, deadline.getTime());
+          assert.equal(payment.providerExpiresAt?.toISOString(), deadline.toISOString());
+          assert.equal(transfer.reservationExpiresAt?.toISOString(), deadline.toISOString());
+          for (const delta of [-1, 0, 1]) {
+            const at = new Date(deadline.getTime() + delta);
+            const elapsed = delta >= 0 ? 1 : 0;
+            assert.equal(await tx.paymentAttempt.count({ where: { id: payment.id, providerExpiresAt: { lte: at } } }), elapsed);
+            assert.equal(await tx.internalTransferRequest.count({ where: { id: transfer.id, reservationExpiresAt: { lte: at } } }), elapsed);
+          }
+        }
+        throw rollback;
+      }, { timeout: 20_000 });
+      assert.fail("Synthetic provider and transfer fixtures must always be rolled back");
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
