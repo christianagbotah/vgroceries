@@ -178,6 +178,15 @@ test("genuine catalogue setup is admin-only, idempotent and never creates stock"
  assert.equal((await save(publish,"setup-no-photo")).response.status,409);
  const image=await db.productMedia.create({data:{productId:product.id,source:"upload",status:"approved",storageKey:"synthetic-catalogue-image",publicUrl:"http://media.example.test/products/synthetic.png",mimeType:"image/png",width:100,height:100,byteSize:100,sha256:"a".repeat(64),createdBy:"admin-media@example.test",approvedBy:"admin-media@example.test",approvedAt:new Date()}});
  await db.product.update({where:{id:product.id},data:{featuredMediaId:image.id}});
+ assert.equal((await save(publish,"setup-missing-alt")).response.status,409);
+ await db.productMedia.update({where:{id:image.id},data:{altText:"Synthetic 500 gram pack"}});
+ await db.productMedia.update({where:{id:image.id},data:{approvedAt:null}});
+ assert.equal((await save(publish,"setup-missing-approval")).response.status,409);
+ await db.productMedia.update({where:{id:image.id},data:{approvedAt:new Date(),approvedBy:"  "}});
+ assert.equal((await save(publish,"setup-missing-approver")).response.status,409);
+ await db.productMedia.update({where:{id:image.id},data:{approvedBy:"admin-media@example.test"}});
+ assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,false);
+ assert.equal(await db.stockPosition.count({where:{variantId}}),0);
  const published=await save(publish,"setup-publish-product");assert.equal(published.response.status,201,JSON.stringify(published.body));
  assert.equal(published.body.data.published,true);
  assert.deepEqual((await save(publish,"setup-publish-product")).body.data,published.body.data);
