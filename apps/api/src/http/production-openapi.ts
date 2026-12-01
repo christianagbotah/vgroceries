@@ -22193,5 +22193,564 @@ export function productionOpenApi(app: INestApplication): OpenAPIObject {
     }
   }
 });
+  Object.assign(doc.components!.schemas!, {
+  "DeliverySlotScheduleCommand": {
+    "oneOf": [
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "schedule"
+            ]
+          },
+          "zoneId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:00(?:\\.000)?Z$"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:00(?:\\.000)?Z$"
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmedCapacity": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "zoneId",
+          "startsAt",
+          "endsAt",
+          "capacity",
+          "note",
+          "confirmedCapacity"
+        ],
+        "additionalProperties": false
+      },
+      {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "retire"
+            ]
+          },
+          "zoneId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "slotId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "expectedCapacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "note": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 500
+          },
+          "confirmedCapacity": {
+            "type": "boolean",
+            "enum": [
+              true
+            ]
+          }
+        },
+        "required": [
+          "action",
+          "zoneId",
+          "slotId",
+          "expectedCapacity",
+          "note",
+          "confirmedCapacity"
+        ],
+        "additionalProperties": false
+      }
+    ]
+  },
+  "DeliverySlotScheduleWorkspaceEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "zoneId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "zoneName": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "zoneActive": {
+            "type": "boolean"
+          },
+          "slotPolicy": {
+            "type": "string",
+            "enum": [
+              "required",
+              "optional",
+              "none"
+            ]
+          },
+          "serviceHours": {
+            "type": "string"
+          },
+          "slotsPerDay": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "commandsEnabled": {
+            "type": "boolean"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "zoneId": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 128
+                },
+                "startsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "endsAt": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "capacity": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "active": {
+                  "type": "boolean"
+                },
+                "activeBookings": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "id",
+                "zoneId",
+                "startsAt",
+                "endsAt",
+                "capacity",
+                "active",
+                "activeBookings"
+              ],
+              "additionalProperties": false
+            },
+            "maxItems": 50
+          },
+          "nextPage": {
+            "type": "boolean"
+          },
+          "limitReached": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "zoneId",
+          "zoneName",
+          "zoneActive",
+          "slotPolicy",
+          "serviceHours",
+          "slotsPerDay",
+          "commandsEnabled",
+          "page",
+          "rows",
+          "nextPage",
+          "limitReached"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  },
+  "DeliverySlotScheduleOutcomeEnvelope": {
+    "type": "object",
+    "properties": {
+      "ok": {
+        "type": "boolean",
+        "enum": [
+          true
+        ]
+      },
+      "data": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "zoneId": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "schedule",
+              "retire"
+            ]
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "slotId",
+          "zoneId",
+          "action",
+          "capacity",
+          "active"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "required": [
+      "ok",
+      "data"
+    ],
+    "additionalProperties": false
+  }
+});
+  Object.assign(doc.paths, {
+  "/api/v1/admin/delivery-schedules/{zoneId}": {
+    "get": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Administrator-only current and future delivery capacity, including active booking counts.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliverySlotScheduleWorkspaceEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Delivery zone not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "zoneId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "page",
+          "in": "query",
+          "required": false,
+          "schema": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          }
+        }
+      ]
+    },
+    "post": {
+      "security": [
+        {
+          "cookieAuth": []
+        },
+        {
+          "bearerAuth": []
+        }
+      ],
+      "description": "Default-off confirmed scheduling or retirement of an unbooked future slot. No cancellation of customer bookings.",
+      "responses": {
+        "200": {
+          "description": "Successful response",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeliverySlotScheduleOutcomeEnvelope"
+              }
+            }
+          }
+        },
+        "400": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "401": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "403": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "404": {
+          "description": "Delivery zone not found."
+        },
+        "409": {
+          "description": "Stale version, invalid state or idempotency conflict."
+        },
+        "413": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "422": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "429": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "500": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        },
+        "503": {
+          "description": "Safe error envelope",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApiError"
+              }
+            }
+          }
+        }
+      },
+      "parameters": [
+        {
+          "name": "zoneId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "Idempotency-Key",
+          "in": "header",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "minLength": 8,
+            "maxLength": 128
+          }
+        }
+      ],
+      "requestBody": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/DeliverySlotScheduleCommand"
+            }
+          }
+        }
+      }
+    }
+  }
+});
   return doc;
 }

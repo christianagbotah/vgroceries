@@ -10,7 +10,7 @@ export const deliverySlotScheduleCommandSchema=z.discriminatedUnion("action",[
 ]);
 export type DeliverySlotScheduleCommand=z.infer<typeof deliverySlotScheduleCommandSchema>;
 export const deliverySlotScheduleRowSchema=z.strictObject({id,zoneId:id,startsAt:z.iso.datetime(),endsAt:z.iso.datetime(),capacity:z.number().int().nonnegative(),active:z.boolean(),activeBookings:z.number().int().nonnegative()});
-export const deliverySlotScheduleWorkspaceSchema=z.strictObject({zoneId:id,zoneName:id,zoneActive:z.boolean(),slotPolicy:z.enum(["required","optional","none"]),serviceHours:z.string(),slotsPerDay:z.number().int().nonnegative(),commandsEnabled:z.boolean(),rows:z.array(deliverySlotScheduleRowSchema).max(500),nextPage:z.boolean()});
+export const deliverySlotScheduleWorkspaceSchema=z.strictObject({zoneId:id,zoneName:id,zoneActive:z.boolean(),slotPolicy:z.enum(["required","optional","none"]),serviceHours:z.string(),slotsPerDay:z.number().int().nonnegative(),commandsEnabled:z.boolean(),page:z.number().int().min(1).max(1000),rows:z.array(deliverySlotScheduleRowSchema).max(50),nextPage:z.boolean(),limitReached:z.boolean()});
 export type DeliverySlotScheduleWorkspace=z.infer<typeof deliverySlotScheduleWorkspaceSchema>;
 export const deliverySlotScheduleOutcomeSchema=z.strictObject({slotId:id,zoneId:id,action:z.enum(["schedule","retire"]),capacity,active:z.boolean()});
 export type DeliverySlotScheduleOutcome=z.infer<typeof deliverySlotScheduleOutcomeSchema>;

@@ -624,3 +624,5 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 ### 2026-12-01 — delivery slot scheduling continuation
 - [ ] Actual future delivery capacity requires owner-approved hours, staffing and slot limits. Source review confirms checkout reads existing active future slot records and never creates them.
 - [ ] Delivery scheduling authority candidate: strict confirmed input, active administrator, default-off flag, exact Ghana hours, concurrency locks, no overlap or overbooking, immutable booking history, replay/audit and integration regression. Protected API and admin UI, operational data and acceptance remain outstanding. No RC50 source changes.
+
+- [ ] Stacked delivery schedule workspace candidate: protected REST and exact OpenAPI, UI, no demo fallback, independent integration tests; commands stay default-off. Real staffing capacity, verified zone hours, owner activation and browser acceptance still required.

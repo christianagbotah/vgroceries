@@ -22,7 +22,7 @@ export class DeliverySlotAdminService{
    const z=await tx.deliveryZone.findUnique({where:{id:zoneId}});
    if(!z)throw new ApiProblem(404,"NOT_FOUND","Delivery zone not found.");
    const rows=await tx.deliverySlot.findMany({where:{zoneId,endsAt:{gt:new Date()}},orderBy:[{startsAt:"asc"},{id:"asc"}],skip:(page-1)*50,take:51,include:{_count:{select:{bookings:{where:{state:"active"}}}}}});
-   const result=deliverySlotScheduleWorkspaceSchema.safeParse({zoneId:z.id,zoneName:z.name,zoneActive:z.active,slotPolicy:z.slotPolicy,serviceHours:z.serviceHours,slotsPerDay:z.slotsPerDay,commandsEnabled:process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED==="true",rows:rows.slice(0,50).map(r=>({id:r.id,zoneId:r.zoneId,startsAt:r.startsAt.toISOString(),endsAt:r.endsAt.toISOString(),capacity:r.capacity,active:r.active,activeBookings:r._count.bookings})),nextPage:rows.length>50&&page<1000});
+   const result=deliverySlotScheduleWorkspaceSchema.safeParse({zoneId:z.id,zoneName:z.name,zoneActive:z.active,slotPolicy:z.slotPolicy,serviceHours:z.serviceHours,slotsPerDay:z.slotsPerDay,commandsEnabled:process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED==="true",rows:rows.slice(0,50).map(r=>({id:r.id,zoneId:r.zoneId,startsAt:r.startsAt.toISOString(),endsAt:r.endsAt.toISOString(),capacity:r.capacity,active:r.active,activeBookings:r._count.bookings})),page,nextPage:rows.length>50&&page<1000,limitReached:rows.length>50&&page===1000});
    if(!result.success)throw conflict("Delivery capacity evidence could not be verified.");
    return result.data;
   },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
