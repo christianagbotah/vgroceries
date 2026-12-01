@@ -11,9 +11,23 @@ class RetentionTests(unittest.TestCase):
  def test_candidates_exclude_active_rollback_and_stage(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp)
-   for name in (".rc9-rollback",".rc10-rollback",".rc11-rollback",".rc12-rollback",".rc13-rollback",".rc12-stage",".rc4-candidate.xyz"):
+   for name in (".rc9-rollback",".rc10-rollback",".rc11-rollback",".rc12-rollback",".rc13-rollback",".rc10-retry-rollback",".rc12-stage",".rc4-candidate.xyz"):
     (root/name).mkdir()
-   self.assertEqual([p.name for p in r.candidates(root,12,root/".rc12-rollback")],[".rc11-rollback",".rc10-rollback",".rc9-rollback"])
+   self.assertCountEqual([p.name for p in r.candidates(root,12,root/".rc12-rollback")],[".rc11-rollback",".rc10-rollback",".rc10-retry-rollback",".rc9-rollback"])
+ def test_stage_candidates_exclude_recent_and_current(self):
+  import os,time
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp)
+   for n in (".rc9-stage.abc",".rc12-stage.abc",".rc8-stage.recent"):
+    p=root/n;p.mkdir()
+    if not n.endswith("recent"):os.utime(p,(time.time()-90000,time.time()-90000))
+   self.assertEqual([p.name for p in r.stage_candidates(root,12)],[".rc9-stage.abc"])
+ def test_nested_link_holds_external_dependency(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);old=root/".rc9-rollback";old.mkdir()
+   (root/"active").mkdir();(root/"active"/"link").symlink_to(old)
+   with patch.object(r,"ROOT",root),patch.object(r,"SYMLINK_ROOTS",()):
+    self.assertEqual(r.nested_link_holds([old]),{old})
  def test_markers_must_match(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp)
