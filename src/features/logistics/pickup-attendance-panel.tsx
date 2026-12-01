@@ -39,6 +39,10 @@ function labelFor(reason: string) {
 
 /** Embedded in admin shipment details; observations never represent collection or refund authority. */
 export function PickupAttendancePanel({ orderId }: { orderId: string }) {
+  return <PickupAttendanceForm key={orderId} orderId={orderId} />;
+}
+
+function PickupAttendanceForm({ orderId }: { orderId: string }) {
   const { toast } = useToast();
   const [context, setContext] = useState<PickupAttendanceContext | null>(null);
   const [rows, setRows] = useState<PickupAttendanceRecord[]>([]);

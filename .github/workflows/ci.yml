@@ -169,6 +169,14 @@ jobs:
           bun build scripts/fixtures/catalogue-command-browser-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-catalogue-command-harness.js
           node scripts/catalogue-command-browser.mjs http://127.0.0.1:3000 /tmp/vg-catalogue-command-harness.js
 
+      - name: Pickup attendance booking and replay browser acceptance (synthetic REST only)
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
+        run: |
+          bun build scripts/fixtures/pickup-attendance-browser-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-pickup-attendance-harness.js
+          node scripts/pickup-attendance-browser.mjs http://127.0.0.1:3000 /tmp/vg-pickup-attendance-harness.js
+
       - name: Operational evidence browser acceptance (synthetic REST only)
         timeout-minutes: 3
         env:
