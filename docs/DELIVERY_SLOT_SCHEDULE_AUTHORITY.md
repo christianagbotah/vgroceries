@@ -5,3 +5,5 @@ An administrator must explicitly confirm actual Ghana operating capacity. No aut
 The existing customer booking authority remains unchanged. Test fixtures exercise both independent service instances and real disposable PostgreSQL; no production scheduling or activation.
 
 The stacked workspace candidate adds a protected real-admin read/command route, strict shared REST contract and administrator logistics panel. Explicit capacity confirmation, Ghana UTC windows, paginated current/future rows, active booking evidence, unchanged replay and no silent cancellation. Operational setup, feature activation and independent browser/real-capacity acceptance remain separate.
+
+Browser acceptance candidate: actual scheduling panel, intercepted synthetic REST, default-off command visibility, exact request/key retry after simulated network failure, no booked retirement selection, responsive table and invalid evidence rejection. This is not live capacity or real user acceptance.
