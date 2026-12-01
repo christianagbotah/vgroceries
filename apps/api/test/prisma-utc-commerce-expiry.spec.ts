@@ -161,7 +161,7 @@ test("UTC provider and internal transfer reservation deadlines preserve SQL inst
         });
         const source = await tx.location.create({ data: { id: unique(), name: "Synthetic UTC source" } });
         const destination = await tx.location.create({ data: { id: unique(), name: "Synthetic UTC destination" } });
-        const order = await tx.order.create({
+        const createOrder = () => tx.order.create({
           data: {
             reference: "UTC-" + unique(), customerUserId: customer.id,
             customerName: "Synthetic UTC customer", customerPhone: "+233000000000",
@@ -170,6 +170,7 @@ test("UTC provider and internal transfer reservation deadlines preserve SQL inst
             subtotalMinor: 125, totalMinor: 125, verificationKeyVersion: 1, verificationCodeHash: digest(),
           },
         });
+        const order = await createOrder();
         const unspecified = await tx.paymentAttempt.create({
           data: { orderId: order.id, provider: "fake", method: "mobile_money",
             amountMinor: 125, merchantReference: unique() },
@@ -188,8 +189,9 @@ test("UTC provider and internal transfer reservation deadlines preserve SQL inst
           new Date("2026-03-08T06:59:59.123Z"), new Date("2026-03-08T07:00:00.456Z"),
           new Date("2026-11-01T05:30:00.789Z"), new Date("2026-11-01T06:30:00.789Z"),
         ]) {
+          const paymentOrder = await createOrder();
           const payment = await tx.paymentAttempt.create({
-            data: { orderId: order.id, provider: "fake", method: "mobile_money",
+            data: { orderId: paymentOrder.id, provider: "fake", method: "mobile_money",
               amountMinor: 125, merchantReference: unique(), providerExpiresAt: deadline },
           });
           const reservedAt = new Date(deadline.getTime() - 600_000);
