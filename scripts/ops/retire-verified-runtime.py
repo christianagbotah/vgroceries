@@ -137,6 +137,10 @@ def migration_relation(active,rollback):
  return ("identical",0,0)
 def candidates(root,n,keep):
  return sorted((p for p in root.glob(".rc*-rollback") if re.fullmatch(r"\.rc\d+-rollback",p.name) and p!=keep and int(p.name[3:].split("-")[0])<n),key=lambda p:int(p.name[3:].split("-")[0]),reverse=True)
+def rollback_number_is_adjacent(active,rollback):
+ # A skipped release is legitimate for deployment, but not covered by the
+ # existing automatic retirement policy. Preserve the hold until reviewed.
+ return int(rollback['version'].split('.')[-1])==int(active['version'].split('.')[-1])-1
 def main():
  configure()
  ap=argparse.ArgumentParser(); ap.add_argument('--apply',action='store_true'); ap.add_argument('--limit',type=int,default=2); args=ap.parse_args()
@@ -147,7 +151,9 @@ def main():
    print('HOLD: shared deployment lock busy',flush=True); raise SystemExit(75)
   active=same_markers(ROOT); n=int(active['version'].split('.')[-1])
   keep=ROOT/('.rc%d-rollback'%n); rollback=same_markers(keep)
-  assert int(rollback['version'].split('.')[-1])==n-1
+  if not rollback_number_is_adjacent(active,rollback):
+   print('HOLD: non-adjacent retained rollback; independent compatibility and retention review required',active['version'],rollback['version'],flush=True)
+   raise SystemExit(75)
   assert (keep/'api/apps/api/dist/src/main.js').is_file() and (keep/'storefront/server.js').is_file()
   relation,added,changed=migration_relation(ROOT/'api/apps/api/prisma/migrations',keep/'api/apps/api/prisma/migrations')
   if relation!='identical':

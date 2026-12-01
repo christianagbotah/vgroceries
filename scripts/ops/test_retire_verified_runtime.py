@@ -42,6 +42,12 @@ class RetentionTests(unittest.TestCase):
    self.assertEqual(r.migration_relation(a,b),("diverged",1,1))
    (a/"unexpected").symlink_to(b/"001/migration.sql")
    with self.assertRaises(ValueError):r.migration_relation(a,b)
+ def test_skipped_release_does_not_authorize_retirement(self):
+  a={'version':'v1.0.0-rc.49'}
+  self.assertTrue(r.rollback_number_is_adjacent(a,{'version':'v1.0.0-rc.48'}))
+  self.assertFalse(r.rollback_number_is_adjacent(a,{'version':'v1.0.0-rc.47'}))
+  self.assertFalse(r.rollback_number_is_adjacent(a,a))
+  self.assertFalse(r.rollback_number_is_adjacent(a,{'version':'v1.0.0-rc.50'}))
  def test_missing_config_fails_closed(self):
   with patch.dict("os.environ",{},clear=True):
    with self.assertRaises(KeyError): r.configure()
