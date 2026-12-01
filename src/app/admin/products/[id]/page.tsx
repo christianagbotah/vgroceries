@@ -26,7 +26,7 @@ type ProductDetail = Awaited<ReturnType<typeof apiOps.adminProduct>>;
 
 export default function AdminProductDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const { user, can } = useStaff();
+  const { user, can, role } = useStaff();
   const { toast } = useToast();
   const [detail, setDetail] = useState<ProductDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -142,7 +142,7 @@ export default function AdminProductDetailPage() {
           <Link href={`/products/${detail.slug}`} className="text-sm font-medium text-primary hover:underline focus-visible:underline">
             View on storefront
           </Link>
-          {live&&!demoSession&&can("catalog.edit")&&detail.isPublished&&detail.withdrawalEnabled===true&&<CatalogueWithdrawal product={detail} reload={load}/>}
+          {live&&!demoSession&&role==="owner_admin"&&can("catalog.edit")&&detail.isPublished&&detail.withdrawalEnabled===true&&<CatalogueWithdrawal product={detail} reload={load}/>}
           {can("catalog.edit") ? (
             <Button variant="outline" className="h-10" onClick={()=>live?beginSetup("publish"):void togglePublication()} disabled={busy||(live&&detail.isPublished)}>
               {detail.isPublished ? <><EyeOff className="size-4" aria-hidden /> {live?"Published":"Unpublish"}</> : <><Eye className="size-4" aria-hidden /> Publish</>}
