@@ -294,6 +294,7 @@ test("production OpenAPI documents the complete product-media lifecycle authorit
   const document = await response.json() as any;
   const paths = [
     "/api/v1/admin/catalog/media/{mediaId}/approve",
+    "/api/v1/admin/catalog/media/{mediaId}/alt-text",
     "/api/v1/admin/catalog/media/{mediaId}/reject",
     "/api/v1/admin/catalog/media/{mediaId}/archive",
     "/api/v1/admin/catalog/products/{productId}/media/featured",
@@ -309,6 +310,7 @@ test("production OpenAPI documents the complete product-media lifecycle authorit
     assert.ok(operation.responses["401"] && operation.responses["403"] && operation.responses["409"]);
   }
   for (const path of [
+    "/api/v1/admin/catalog/media/{mediaId}/alt-text",
     "/api/v1/admin/catalog/media/{mediaId}/archive",
     "/api/v1/admin/catalog/products/{productId}/media/featured",
     "/api/v1/admin/catalog/products/{productId}/media/reorder",
@@ -317,7 +319,12 @@ test("production OpenAPI documents the complete product-media lifecycle authorit
 });
 
 test("alt text correction is admin-only, stale-safe, replay-safe and preserves image approval and bytes",async()=>{
- const admin=await login("admin-lifecycle@example.test"),manager=await login("inventory-lifecycle@example.test"),customer=await login("customer-lifecycle@example.test");
+ // Dedicated accounts keep this test independent of the five-login identity
+ // throttle exercised by earlier cases. Production throttles are unchanged.
+ for(const [email,role] of [["admin-alt-evidence@example.test","admin"],["inventory-alt-evidence@example.test","inventory_manager"],["customer-alt-evidence@example.test","customer"]] as const){
+  await db.user.create({data:{id:email,email,name:email,passwordHash:fixtureHash(),role}});
+ }
+ const admin=await login("admin-alt-evidence@example.test"),manager=await login("inventory-alt-evidence@example.test"),customer=await login("customer-alt-evidence@example.test");
  const product=await createProduct("alt-text-evidence-fixture");
  const m=await uploaded(product.id,admin,[22,55,88],"Before description");
  assert.equal((await approve(m.id,admin)).response.status,200);
