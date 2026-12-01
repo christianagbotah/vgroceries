@@ -1,6 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import type { AdminCategoryRow, AdminProductDetail, AdminProductRow, CatalogueIntegrityPage, CatalogueIntegrityRow, CatalogueProductSetupInput, CatalogueProductSetupOutcome } from "@variety/contracts";
+import {catalogueLaunchReviewSchema,type CatalogueLaunchReview} from "@variety/contracts";
 import { API_CONFIG, type ApiConfig } from "../config";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
@@ -52,6 +53,41 @@ export class CatalogAdminService {
     return featured?.status === "approved" && featured.archivedAt === null && featured.publicUrl
       ? featured.publicUrl
       : product.image || "/logo.svg";
+  }
+
+
+  async launchReview(q:string,page:number):Promise<CatalogueLaunchReview>{
+    return this.db.$transaction(async tx=>{
+      const where=Prisma.sql`p.published ${q?Prisma.sql`AND (p.name ILIKE ${"%"+q+"%"} OR EXISTS(SELECT 1 FROM "Variant" x WHERE x."productId"=p.id AND x.sku ILIKE ${"%"+q+"%"}))`:Prisma.empty}`;
+      const base=Prisma.sql`
+        SELECT p.id AS "productId",p.name,c.name AS "categoryName",c.active AS "categoryActive",
+          (SELECT count(*)::int FROM "Variant" v WHERE v."productId"=p.id) AS "variantCount",
+          (SELECT count(*)::int FROM "Variant" v WHERE v."productId"=p.id AND v.active AND v."priceMinor">0 AND v.sku !~* '^(UAT|DEMO|TEST)([-_]|$)') AS "nonTestActivePriced",
+          (SELECT count(*)::int FROM "Variant" v WHERE v."productId"=p.id AND v.sku ~* '^(UAT|DEMO|TEST)([-_]|$)') AS "testLabelled",
+          coalesce(m.status='approved' AND m."productId"=p.id AND m."archivedAt" IS NULL AND m."approvedAt" IS NOT NULL AND nullif(btrim(m."approvedBy"),'') IS NOT NULL AND nullif(btrim(m."publicUrl"),'') IS NOT NULL,false) AS "approvedFeatured",
+          coalesce(m.status='approved' AND m."productId"=p.id AND m."archivedAt" IS NULL AND nullif(btrim(m."altText"),'') IS NOT NULL,false) AS "featuredAltText"
+        FROM "Product" p JOIN "Category" c ON c.id=p."categoryId" LEFT JOIN "ProductMedia" m ON m.id=p."featuredMediaId" WHERE ${where}`;
+      const [counts]=await tx.$queryRaw<Array<CatalogueLaunchReview["summary"]&{total:number}>>`
+        WITH selected AS (${base})
+        SELECT count(*)::int AS total,count(*) FILTER(WHERE "testLabelled">0)::int AS "withTestLabels",
+          count(*) FILTER(WHERE "nonTestActivePriced"=0)::int AS "withoutNonTestPricedVariant",
+          count(*) FILTER(WHERE NOT "approvedFeatured")::int AS "withoutApprovedFeatured",
+          count(*) FILTER(WHERE NOT "approvedFeatured" OR NOT "featuredAltText")::int AS "withoutAltText",
+          count(*) FILTER(WHERE NOT "categoryActive")::int AS "inactiveCategory" FROM selected`;
+      const rows=await tx.$queryRaw<CatalogueLaunchReview["rows"]>`
+        WITH selected AS (${base} ORDER BY p.name,p.id LIMIT 50 OFFSET ${(page-1)*50})
+        SELECT s.*,
+          (SELECT count(*)::int FROM "StockLot" l JOIN "StockPosition" sp ON sp.id=l."positionId" JOIN "Variant" v ON v.id=sp."variantId" WHERE v."productId"=s."productId" AND l.quantity>0) AS "positiveLots",
+          (SELECT count(*)::int FROM "Reservation" r JOIN "StockPosition" sp ON sp.id=r."positionId" JOIN "Variant" v ON v.id=sp."variantId" WHERE v."productId"=s."productId" AND r.state='active') AS "activeClaims",
+          (SELECT count(*)::int FROM "OrderLine" l JOIN "Variant" v ON v.id=l."variantId" WHERE v."productId"=s."productId") AS "orderLines",
+          (SELECT count(*)::int FROM "PosCashReceiptLine" l JOIN "Variant" v ON v.id=l."variantId" WHERE v."productId"=s."productId") AS "posReceiptLines",
+          (SELECT count(*)::int FROM "ProcurementPurchaseLine" l JOIN "Variant" v ON v.id=l."variantId" WHERE v."productId"=s."productId") AS "purchaseLines",
+          (SELECT count(*)::int FROM "InternalTransferRequestLine" l JOIN "Variant" v ON v.id=l."variantId" WHERE v."productId"=s."productId") AS "transferLines",
+          (SELECT count(*)::int FROM "PosStockHoldLine" l JOIN "Variant" v ON v.id=l."variantId" WHERE v."productId"=s."productId") AS "posHoldLines"
+        FROM selected s ORDER BY s.name,s."productId"`;
+      const {total,...summary}=counts;
+      return catalogueLaunchReviewSchema.parse({q,page,total,summary,rows,hasNext:page<1000&&page*50<total,limitReached:page===1000&&page*50<total});
+    },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
   }
 
   async integrityReview(q:string,page:number):Promise<CatalogueIntegrityPage>{

@@ -626,3 +626,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Delivery scheduling authority candidate: strict confirmed input, active administrator, default-off flag, exact Ghana hours, concurrency locks, no overlap or overbooking, immutable booking history, replay/audit and integration regression. Protected API and admin UI, operational data and acceptance remain outstanding. No RC50 source changes.
 
 - [ ] Stacked delivery schedule workspace candidate: protected REST and exact OpenAPI, UI, no demo fallback, independent integration tests; commands stay default-off. Real staffing capacity, verified zone hours, owner activation and browser acceptance still required.
+
+### 2026-12-01 — commercial onboarding continuation
+- [x] RC50 exact-main CI/API and release 46584433368 passed; deployed 75237c3b2c72ba8664db74e84d229eb562e01958; 86 migrations, local backup checksum, readiness, canonical headers and protected routes verified. RC49 retained. See issue #187 verification.
+- [x] Delivery authority #310 and protected workspace #311 exact CI/API passed and merged; main 1fa0c35ec82cf9bda3dbed924ccf1b23fa67f839, integrated checks pending. No real capacity or feature activation.
+- [ ] Published commercial catalogue review candidate: real-admin, read-only metadata/stock/transaction evidence and paginated UI. No change of product identity, publication, media, stock or history. Verify exact candidate and owner-approved commercial data review.
