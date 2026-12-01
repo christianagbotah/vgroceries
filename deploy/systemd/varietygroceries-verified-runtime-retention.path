@@ -1,0 +1,8 @@
+[Unit]
+Description=Recheck Variety Groceries retention on runtime marker changes
+[Path]
+PathChanged=/home/lightworld/apps/varietygroceries/API_RELEASE
+PathChanged=/home/lightworld/apps/varietygroceries/STOREFRONT_RELEASE
+Unit=varietygroceries-verified-runtime-retention.service
+[Install]
+WantedBy=multi-user.target

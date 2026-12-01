@@ -59,6 +59,15 @@ def refs(p):
   try: s=os.readlink(f)
   except OSError: continue
   assert not (s==q or s.startswith(q+'/')), 'active process'
+ for proc in P('/proc').glob('[0-9]*'):
+  for name in ('cmdline','maps'):
+   try:data=(proc/name).read_bytes()
+   except OSError:continue
+   assert q.encode() not in data,'active command or mapping reference'
+ for f in ('/root/.pm2/dump.pm2','/home/lightworld/.pm2/dump.pm2','/etc/crontab','/var/spool/cron/root','/var/spool/cron/lightworld'):
+  try:data=P(f).read_bytes()
+  except FileNotFoundError:continue
+  assert q.encode() not in data,'scheduler or PM2 reference'
  for root in REFERENCE_ROOTS:
   for dp,ds,fs in os.walk(root,followlinks=False):
    for n in fs:
@@ -81,8 +90,36 @@ def compare(p,a,tmp):
  subprocess.run([CAPACITY,'artifact',str((asset['size']+1048575)//1048576)],check=True,stdout=subprocess.DEVNULL,timeout=30)
  subprocess.run(['gh','release','download',a['version'],'--repo',REPO,'--dir',str(tmp)],check=True,timeout=150)
  subprocess.run(['python3',str(OPS/'verify-github-runtime.py'),str(tmp),'--sha',a['source_sha'],'--version',a['version'],'--archive-sha256',a['archive_sha256']],check=True,timeout=90)
+ compare_tree(p,a,tmp/"runtime.tar.gz",{"API_RELEASE","STOREFRONT_RELEASE"})
+
+def stage_candidates(root,n):
+ return sorted(p for p in root.glob(".rc*-stage.*") if re.fullmatch(r"\.rc\d+-stage\.[A-Za-z0-9_]+",p.name) and int(p.name.split("-")[0][3:])<n and time.time()-p.lstat().st_mtime>=86400)
+
+def stage_marker(p):
+ a={"version":(p/"version.txt").read_text().strip(),"source_sha":(p/"source-sha.txt").read_text().strip()}
+ entries=[l.split()[0] for l in (p/"SHA256SUMS").read_text().splitlines() if re.fullmatch(r"[a-f0-9]{64} [ *]runtime\.tar\.gz",l)]
+ assert len(entries)==1 and re.fullmatch(r"v1\.0\.0-rc\.\d+",a["version"]) and re.fullmatch("[a-f0-9]{40}",a["source_sha"])
+ a["archive_sha256"]=entries[0]
+ return a
+
+def verify_stage(p,a):
+ release=json.loads(run("gh","release","view",a["version"],"--repo",REPO,"--json","targetCommitish,assets"))
+ assert release["targetCommitish"]==a["source_sha"]
+ asset=next(x for x in release["assets"] if x["name"]=="runtime.tar.gz")
+ assert asset["digest"]=="sha256:"+a["archive_sha256"] and asset["size"]==(p/"runtime.tar.gz").stat().st_size
+ subprocess.run(["python3",str(OPS/"verify-github-runtime.py"),str(p),"--sha",a["source_sha"],"--version",a["version"],"--archive-sha256",a["archive_sha256"]],check=True,timeout=90)
+ allowed={"runtime.tar.gz","SHA256SUMS","source-sha.txt","version.txt","format.txt"}
+ if (p/"schema-engine").exists():
+  engine=P(os.environ["VG_SCHEMA_ENGINE"])
+  assert engine.is_absolute() and engine.resolve()==engine and engine.is_file()
+  assert (p/"schema-engine").is_file() and not (p/"schema-engine").is_symlink()
+  with engine.open("rb") as e,(p/"schema-engine").open("rb") as c:assert digest(e)==digest(c),"unverified engine"
+  allowed.add("schema-engine")
+ compare_tree(p,a,p/"runtime.tar.gz",allowed)
+
+def compare_tree(p,a,archive,allowed):
  seen=set(); mismatches=[]
- with tarfile.open(tmp/'runtime.tar.gz','r|gz') as t:
+ with tarfile.open(archive,'r|gz') as t:
   for m in t:
    n=m.name.rstrip('/'); seen.add(n); x=p/n
    if m.isdir():
@@ -100,7 +137,7 @@ def compare(p,a,tmp):
  for dp,ds,fs in os.walk(p,followlinks=False):
   for n in ds+fs:
    x=P(dp)/n; r=str(x.relative_to(p))
-   if r in seen or r in ('API_RELEASE','STOREFRONT_RELEASE'): continue
+   if r in seen or r in allowed: continue
    if r in ('api/API_RELEASE','storefront/STOREFRONT_RELEASE') and x.is_file() and not x.is_symlink() and marker(x)==a: continue
    if r=='storefront/.next/cache' or r.startswith('storefront/.next/cache/'):
     if not x.is_symlink() and (x.is_dir() or x.is_file()): continue
@@ -136,7 +173,7 @@ def migration_relation(active,rollback):
  if added: return ("additive-descendant",added,0)
  return ("identical",0,0)
 def candidates(root,n,keep):
- return sorted((p for p in root.glob(".rc*-rollback") if re.fullmatch(r"\.rc\d+-rollback",p.name) and p!=keep and int(p.name[3:].split("-")[0])<n),key=lambda p:int(p.name[3:].split("-")[0]),reverse=True)
+ return sorted((p for p in root.glob(".rc*-rollback") if re.fullmatch(r"\.rc\d+(?:-retry)?-rollback",p.name) and p!=keep and int(p.name[3:].split("-")[0])<n),key=lambda p:int(p.name[3:].split("-")[0]),reverse=True)
 def rollback_number_is_adjacent(active,rollback):
  # A skipped release is legitimate for deployment, but not covered by the
  # existing automatic retirement policy. Preserve the hold until reviewed.
@@ -163,15 +200,19 @@ def main():
    raise SystemExit(75)
   health()
   print('ACTIVE',active['version'],'KEEP',keep.name,rollback['version'],flush=True)
-  pending=candidates(ROOT,n,keep)
+  pending=stage_candidates(ROOT,n)+candidates(ROOT,n,keep)
   if pending:
    with tempfile.TemporaryDirectory(prefix="vg-retention-rollback-") as tmp: compare(keep,rollback,P(tmp))
   for p in pending[:args.limit]:
    try:
     assert p.is_dir() and not p.is_symlink() and p.resolve()==p
-    a=same_markers(p); assert int(a['version'].split('.')[-1])<n-1
+    is_stage='-stage.' in p.name
+    a=stage_marker(p) if is_stage else same_markers(p)
+    assert int(a['version'].split('.')[-1])<n-1
     refs(p)
-    with tempfile.TemporaryDirectory(prefix='vg-retention-') as tmp: compare(p,a,P(tmp))
+    if is_stage:verify_stage(p,a)
+    else:
+     with tempfile.TemporaryDirectory(prefix='vg-retention-') as tmp: compare(p,a,P(tmp))
     assert same_markers(ROOT)==active and same_markers(keep)==rollback
     refs(p); health()
     size=int(run('du','-sx','-B1',str(p)).split()[0]); before=shutil.disk_usage('/').free
