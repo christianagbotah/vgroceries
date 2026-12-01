@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {planPayablePosting,type PayableCommand,type PayablePeriod} from "../src/admin-suppliers/supplier-payable-posting";
+import {planPayablePosting,projectPayableDocumentState,type PayableCommand,type PayablePeriod} from "../src/admin-suppliers/supplier-payable-posting";
 const periods:PayablePeriod[]=[{from:"2026-10-01",to:"2026-10-31",open:false},{from:"2026-11-01",to:"2026-11-30",open:true}];
 const invoice:PayableCommand={kind:"invoice",sourceId:"invoice-1",amountMinor:1051,postingOn:"2026-11-01"};
 const credit:PayableCommand={kind:"credit",sourceId:"credit-1",amountMinor:51,postingOn:"2026-11-02"};
@@ -42,4 +42,17 @@ test("supplier reversal is an equal and opposite immutable posting, never deleti
  assert.throws(()=>plan([invoice,payment,reverse("reverse-payment","payment-1"),reverse("reverse-reversal","reverse-payment")]),/cannot be reversed/);
  const all=plan([invoice,credit,payment,reverse("reverse-payment","payment-1"),reverse("reverse-credit","credit-1"),reverse("reverse-invoice","invoice-1")]);
  assert.equal(all.balanceMinor,0);assert.equal(all.invoicePosted,false);assert.equal(all.entries.length,6);
+});
+
+test("document review distinguishes no liability, posted balance, settlement and reversal without inferring payment",()=>{
+ const absent=projectPayableDocumentState(plan([]),1051,1,true);
+ assert.deepEqual(absent,{ledgerState:"unposted",postedBalanceMinor:null,pendingPostingCount:1,overduePosted:false});
+ const open=projectPayableDocumentState(plan([invoice,credit,payment]),1051,0,true);
+ assert.deepEqual(open,{ledgerState:"open",postedBalanceMinor:600,pendingPostingCount:0,overduePosted:true});
+ const settled=projectPayableDocumentState(plan([invoice,{...payment,amountMinor:1051}]),1051,0,true);
+ assert.equal(settled.ledgerState,"settled");assert.equal(settled.postedBalanceMinor,0);assert.equal(settled.overduePosted,false);
+ const reversed=projectPayableDocumentState(plan([invoice,{kind:"reversal",sourceId:"reverse",reversesSourceId:"invoice-1",postingOn:"2026-11-05"}]),1051,0,true);
+ assert.equal(reversed.ledgerState,"reversed");assert.equal(reversed.postedBalanceMinor,null);
+ assert.throws(()=>projectPayableDocumentState(plan([invoice]),1052,0,true));
+ assert.throws(()=>projectPayableDocumentState(plan([]),1051,-1,false));
 });

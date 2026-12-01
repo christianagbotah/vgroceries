@@ -157,7 +157,7 @@ export interface SupplierReturnRow{id:string;reference:string;receiptLineId:stri
 export interface SupplierReturnPage{locationId:string;locationName:string;q:string;page:number;pageSize:number;hasNext:boolean;limitReached:boolean;rows:SupplierReturnRow[]}
 
 export interface SupplierDocumentReconciliationRow {
- invoiceId:string;receiptId:string;invoiceReference:string;supplierName:string;supplierCode:string;orderReference:string;deliveryReference:string;issuedOn:string;dueOn:string|null;invoiceMinor:number;creditEvidenceMinor:string;creditDocumentCount:number;documentAgeDays:number;dueDatePassed:boolean;
+ invoiceId:string;receiptId:string;invoiceReference:string;supplierName:string;supplierCode:string;orderReference:string;deliveryReference:string;issuedOn:string;dueOn:string|null;invoiceMinor:number;creditEvidenceMinor:string;creditDocumentCount:number;documentAgeDays:number;dueDatePassed:boolean;ledgerState:"unposted"|"open"|"settled"|"reversed";postedBalanceMinor:number|null;pendingPostingCount:number;overduePosted:boolean;
 }
 export interface SupplierDocumentReconciliationPage {
  locationId:string;locationName:string;q:string;page:number;pageSize:number;observedOn:string;hasNext:boolean;limitReached:boolean;rows:SupplierDocumentReconciliationRow[];

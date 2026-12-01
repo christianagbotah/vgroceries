@@ -604,3 +604,10 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] #304 isolated migration rehearsal passed (133 existing table fingerprints unchanged, two empty new tables); initial API failure exposed a 500 on dependent admission reversal; explicit locked conflict checks added at 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13. Await exact CI/API.
 - [ ] Stacked workspace: authenticated custody commands and read evidence, idempotent replay, audit, administrator panel, combined report and exact OpenAPI. Verify isolated API/CI and real browser/operational acceptance.
 - [ ] Resolve late custody recognition/closed-period correction and physical custody vs period closure concurrency policy; do not activate accounting commands until accepted.
+
+### 2026-12-01 — custody workspace and supplier reconciliation integration
+- [x] #304 corrected exact head 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13 passed CI 46531920621/API 46531920635; migration 078 isolated rehearsal preserved 133 existing table fingerprints and two new empty tables. Merged aa0b89fcbd7a335147456f2bb3063037a01f3be8; integrated checks 46533296254/46533296270 passed.
+- [x] #305 exact head 3d2145e47aa8d04d998dee32ed414bc53b46c459 passed CI 46533740276/API 46533740262; merged c8e0235e9f6e4514a501db7d265b5d0ff4a3230f with identical tested tree. Protected custody workspace, combined reports and CSV; commands default off.
+- [x] #306 original exact head 6b28d5f837f4094dcdcb2e4a926d740027bb0496 passed CI 46533213125/API 46533213334. Reconciled shared OpenAPI with #305; verify fresh integrated head before merge.
+- [ ] RC50 package/deployment: exact combined source, additive 077/078, new fresh backup, isolated restore, shared capacity check, rollback and protected route/bundle checks. RC49 remains live; 83 static page HTTP checks and 16 actual protected API GET checks passed; authenticated browser acceptance is separate.
+- [ ] Independent offsite encrypted recovery destination and authorized financial acceptance; no live stock/financial command activation or fabricated transactions.
