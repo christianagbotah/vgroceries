@@ -1,0 +1,5 @@
+# Delivery capacity scheduling authority
+
+An administrator must explicitly confirm actual Ghana operating capacity. No automatic generation from display-only zone hours, no invented future slots and no financial/COD change. This foundation uses the existing DeliverySlot and booking records. Future same-day UTC windows must fit verified zone service hours, existing active slot limits and a 90-day horizon. Capacity 1–1000. Zone row locks serialize scheduling; slot row locks serialize retirement with checkout booking. An overlapping slot, inactive or unscheduled zone, stale capacity, historical slot or active booking fails closed. Retirement marks an eligible slot inactive without deleting booking history. The command is default-off, actor-bound, idempotent and audited. No HTTP command or UI yet: protected endpoint, contracts/registry, explicit operational approval and real capacity acceptance remain separate.
+
+The existing customer booking authority remains unchanged. Test fixtures exercise both independent service instances and real disposable PostgreSQL; no production scheduling or activation.

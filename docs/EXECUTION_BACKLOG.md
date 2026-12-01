@@ -620,3 +620,7 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Combined candidate includes both browser/accessibility and canonical header changes; require exact combined CI/API, exact-main CI/API, artifact build/checksum, fresh backup and shared capacity lock, protected route and runtime verification before RC50.
 - [ ] Commercial acceptance: owner-approved product/variant master and image provenance, physical stock reconciliation, supplier setup, delivery schedule/capacity, registered-customer notification and staff/cashier/rider UAT; private snapshot evidence retained outside GitHub. Domain decision #157 and Hubtel refund parity #164 remain open.
 - [ ] Independent authorized offsite encrypted backup destination and recovery proof, external financial/accounting acceptance and production approval. No fabricated data, provider transactions, or financial/stock activation.
+
+### 2026-12-01 — delivery slot scheduling continuation
+- [ ] Actual future delivery capacity requires owner-approved hours, staffing and slot limits. Source review confirms checkout reads existing active future slot records and never creates them.
+- [ ] Delivery scheduling authority candidate: strict confirmed input, active administrator, default-off flag, exact Ghana hours, concurrency locks, no overlap or overbooking, immutable booking history, replay/audit and integration regression. Protected API and admin UI, operational data and acceptance remain outstanding. No RC50 source changes.
