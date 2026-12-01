@@ -1,5 +1,6 @@
 "use client";
 
+import {MediaAltTextEditor} from "./media-alt-text-editor";
 import {SearchableDropdown} from "@/components/ui/searchable-dropdown";
 import Image from "next/image";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -414,6 +415,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                               <Badge variant="secondary" className="capitalize">{statusLabel(item.source)}</Badge>
                             </div>
                             <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{item.altText || "No alt text yet"}</p>
+                            {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={load}/>}
                           </div>
                           <div className="grid grid-cols-2 gap-2">
                             <Button size="sm" onClick={() => void approve(item)} disabled={!canEdit || busyKey !== null}>
@@ -443,6 +445,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                     <div className="space-y-2">
                       <MediaPreview media={media.featuredMedia} featured />
                       <p className="text-xs text-muted-foreground">{media.featuredMedia.altText || "Featured product image"}</p>
+                      {role==="owner_admin"&&<MediaAltTextEditor item={media.featuredMedia} disabled={busyKey!==null} onSaved={load}/>}
                     </div>
                   ) : (
                     <div className="rounded-lg border border-dashed p-8 text-center text-sm text-muted-foreground">No featured image selected.</div>
@@ -467,6 +470,7 @@ export function ProductMediaStudio({ productId, productName }: ProductMediaStudi
                         <article key={item.id} className="space-y-2 rounded-xl border p-2">
                           <MediaPreview media={item} featured={featured} />
                           <p className="line-clamp-2 px-1 text-xs text-muted-foreground">{item.altText || "Approved product image"}</p>
+                          {role==="owner_admin"&&<MediaAltTextEditor item={item} disabled={busyKey!==null} onSaved={load}/>}
                           <div className="grid grid-cols-2 gap-1.5">
                             <Button size="sm" variant={featured ? "secondary" : "outline"} onClick={() => void setFeatured(item)} disabled={!canEdit || featured || busyKey !== null}>
                               <Star className="size-3.5" aria-hidden /> {featured ? "Featured" : "Set featured"}

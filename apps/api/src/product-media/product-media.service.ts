@@ -8,6 +8,8 @@ import type {
   ProductMediaStatus,
   ProductMediaView,
 } from "@variety/contracts";
+import {productMediaAltTextOutcomeSchema,type ProductMediaAltTextCorrection,type ProductMediaAltTextOutcome} from "@variety/contracts";
+import {tokenHash} from "../identity/crypto";
 import { basename } from "node:path";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
@@ -324,6 +326,33 @@ export class ProductMediaService {
       return media;
     });
     return this.mediaView(row);
+  }
+
+
+  async correctAltText(mediaId:string,actorId:string,requestId:string,key:string,input:ProductMediaAltTextCorrection):Promise<ProductMediaAltTextOutcome>{
+    const operation="catalog.media.alt-text",hash=tokenHash(JSON.stringify({mediaId,input}));
+    return this.db.$transaction(async tx=>{
+      const actor=await tx.user.findUnique({where:{id:actorId},select:{active:true,role:true}});
+      if(!actor?.active||actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([actorId,operation,key])},0))`;
+      const where={actorId_operation_key:{actorId,operation,key}},prior=await tx.idempotency.findUnique({where});
+      if(prior){
+        if(prior.requestHash!==hash)throw new ApiProblem(409,"IDEMPOTENCY_CONFLICT","This key belongs to different media evidence.");
+        return productMediaAltTextOutcomeSchema.parse(prior.outcome);
+      }
+      const original=await tx.productMedia.findUnique({where:{id:mediaId},select:{productId:true}});
+      if(!original)throw new ApiProblem(404,"MEDIA_NOT_FOUND","Product media not found.");
+      await this.lockProductMedia(tx,original.productId);
+      const current=await tx.productMedia.findUnique({where:{id:mediaId}});
+      if(!current||current.productId!==original.productId||current.archivedAt!==null||!["draft","ready_for_review","approved"].includes(current.status))throw new ApiProblem(409,"CONFLICT","This image is not eligible for metadata correction.");
+      if(current.altText!==input.expectedAltText)throw new ApiProblem(409,"CONFLICT","Image metadata changed. Refresh and review before editing.");
+      if(current.altText===input.altText)throw new ApiProblem(409,"CONFLICT","Enter a changed image description.");
+      await tx.productMedia.update({where:{id:mediaId},data:{altText:input.altText}});
+      const result=productMediaAltTextOutcomeSchema.parse({mediaId,productId:current.productId,altText:input.altText,status:current.status});
+      await tx.auditEvent.create({data:{actorId,requestId,action:"media.alt_text.corrected",entityId:mediaId,details:{productId:current.productId,beforeAltText:current.altText,afterAltText:input.altText,note:input.note,status:current.status}}});
+      await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:result}});
+      return result;
+    },{maxWait:5000,timeout:15000});
   }
 
   async setFeatured(productId: string, mediaId: string | null, actorId: string, requestId: string): Promise<AdminProductMediaView> {
