@@ -609,7 +609,7 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #304 corrected exact head 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13 passed CI 46531920621/API 46531920635; migration 078 isolated rehearsal preserved 133 existing table fingerprints and two new empty tables. Merged aa0b89fcbd7a335147456f2bb3063037a01f3be8; integrated checks 46533296254/46533296270 passed.
 - [x] #305 exact head 3d2145e47aa8d04d998dee32ed414bc53b46c459 passed CI 46533740276/API 46533740262; merged c8e0235e9f6e4514a501db7d265b5d0ff4a3230f with identical tested tree. Protected custody workspace, combined reports and CSV; commands default off.
 - [x] #306 original exact head 6b28d5f837f4094dcdcb2e4a926d740027bb0496 passed CI 46533213125/API 46533213334. Reconciled shared OpenAPI with #305; verify fresh integrated head before merge.
-- [ ] RC50 package/deployment: exact combined source, additive 077/078, new fresh backup, isolated restore, shared capacity check, rollback and protected route/bundle checks. RC49 remains live; 83 static page HTTP checks and 16 actual protected API GET checks passed; authenticated browser acceptance is separate.
+- [x] RC50 package/deployment: exact combined source, additive 077/078, fresh backup, isolated restore, shared capacity check, rollback and protected route/bundle checks passed. RC49 retained; authenticated operational acceptance remains separate.
 - [ ] Independent offsite encrypted recovery destination and authorized financial acceptance; no live stock/financial command activation or fabricated transactions.
 
 ### 2026-12-01 — RC50 release and acceptance gates
@@ -617,6 +617,25 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Fresh RC49 checksum backup restored in isolated PostgreSQL 18; 84 historical migrations restored, exact 077 and 078 applied, 133 existing table fingerprints unchanged, two new tables empty, unknown custody evidence absent. Aggregate read-only payment/stock checks completed privately; no live financial actions.
 - [x] #307 exact browser candidate a3d0901b5ab37ba2e758bd06b9bea2e77517c654 passed frontend CI 46547507674 including actual component synthetic acceptance (default-off gate, submit/review UI, exact CSV, four supplier states, invalid projection rejection, mobile geometry). Earlier exact accessible-name and status-label issues fixed. Await exact API and merge.
 - [x] #308 initial header candidate f17683ff99f83bc8dbe826c09fb7521bb1a607e0 passed CI 46547815097. Canonical-only HSTS, referrer, nosniff and report-only CSP; no enforcement, external reporting, apex or DNS change.
-- [ ] Combined candidate includes both browser/accessibility and canonical header changes; require exact combined CI/API, exact-main CI/API, artifact build/checksum, fresh backup and shared capacity lock, protected route and runtime verification before RC50.
+- [x] Combined browser/accessibility and canonical header changes integrated and deployed in RC50; exact main CI/API, release, backup, protected routes and runtime verification passed.
 - [ ] Commercial acceptance: owner-approved product/variant master and image provenance, physical stock reconciliation, supplier setup, delivery schedule/capacity, registered-customer notification and staff/cashier/rider UAT; private snapshot evidence retained outside GitHub. Domain decision #157 and Hubtel refund parity #164 remain open.
 - [ ] Independent authorized offsite encrypted backup destination and recovery proof, external financial/accounting acceptance and production approval. No fabricated data, provider transactions, or financial/stock activation.
+
+### 2026-12-01 — delivery slot scheduling continuation
+- [ ] Actual future delivery capacity requires owner-approved hours, staffing and slot limits. Source review confirms checkout reads existing active future slot records and never creates them.
+- [x] Delivery scheduling authority implemented and deployed in RC51: strict confirmed input, active administrator, default-off flag, exact Ghana hours, concurrency locks, no overlap or overbooking, immutable booking history, replay/audit and integration regression. Protected API and admin UI deployed in RC51; real capacity and operational acceptance remain outstanding.
+
+- [x] Delivery schedule workspace deployed in RC51: protected REST and exact OpenAPI, UI, no demo fallback, independent integration tests; commands stay default-off. Real staffing capacity, verified zone hours and owner activation still required; isolated browser acceptance passed.
+
+### 2026-12-01 — commercial onboarding continuation
+- [x] RC50 exact-main CI/API and release 46584433368 passed; deployed 75237c3b2c72ba8664db74e84d229eb562e01958; 86 migrations, local backup checksum, readiness, canonical headers and protected routes verified. RC49 retained. See issue #187 verification.
+- [x] Delivery authority #310 and protected workspace #311 exact CI/API passed and merged; main 1fa0c35ec82cf9bda3dbed924ccf1b23fa67f839, integrated checks passed and RC51 deployed. No real capacity or feature activation.
+- [x] Published commercial catalogue review merged (#312): real-admin, read-only metadata/stock/transaction evidence and paginated UI. No change of product identity, publication, media, stock or history. Exact candidate CI/API passed; deployment and owner-approved commercial data review remain separate.
+
+### 2026-12-01 — RC51 and next integration checkpoint
+- [x] RC51 deployed exact main 1fa0c35ec82cf9bda3dbed924ccf1b23fa67f839, CI 46587439816/API 46587439626, release 46588320261. All 86 migration hashes unchanged; backup verified; 12 live bundles and protected delivery route verified; RC50 rollback retained. Issue #187 evidence.
+- [x] Commercial review #312 exact head 5cddcf262c4b7796c546ca9e8e9437ac0eb9b515 CI 46588185760/API 46588185750 passed; merged a8df466e6c4cdd58f85256f2810bcafeb76d923f with exact tree. Integrated tests and runtime release remain separate.
+- [x] Delivery browser acceptance #313 original exact head 1963eb2b4a86543ed2b6e97f509b7f0380987d3b CI 46588510783/API 46588510707 passed. Reconciled with #312 at e3c926e0a50e057af11f73691e8c71a3cd9a798b; combined checks pending.
+- [ ] Retention diagnostic #309 original exact head 00815102764c4072b74e0558d30f32a385fe7f03 CI 46583450727/API 46583450805 passed. Stack with #313 and verify combined. Read-only host audit with explicit root GitHub config verified RC50, RC49 and RC47 archive parity; no retirement applied or backup deletion. Host service credential configuration and safe retention adoption remain separate.
+- [ ] RC52 exact combined CI/API and artifact deployment; no new database migrations planned. Commercial metadata review is not physical verification or permission to change stock.
+- [ ] Owner-approved commercial catalogue, actual images, inventory reconciliation, suppliers, delivery capacity, offsite recovery and independent provider/accounting acceptance remain open.

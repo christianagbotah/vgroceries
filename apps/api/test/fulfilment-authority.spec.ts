@@ -54,7 +54,7 @@ function assertAdminMutation(op: any, requestSchema: string) {
 
 test("production OpenAPI exposes exactly eight Fulfilment Authority paths on a 177-path surface", () => {
   for (const path of Object.values(fulfilmentPaths)) assert.ok(document.paths[path], `missing ${path}`);
-  assert.equal(Object.keys(document.paths).length, 218);
+  assert.equal(Object.keys(document.paths).length, 220);
 
   assert.ok(document.paths[fulfilmentPaths.queue].get);
   assert.ok(document.paths[fulfilmentPaths.detail].get);

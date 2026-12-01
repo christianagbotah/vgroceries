@@ -185,3 +185,18 @@ test("genuine catalogue setup is admin-only, idempotent and never creates stock"
  assert.equal(await db.stockPosition.count({where:{variantId}}),0);
  assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,true);
 });
+
+test("commercial review exposes metadata gaps, with no mutation",async()=>{
+ const admin=await login("admin-media@example.test"),customer=await login("customer-media@example.test");
+ const p=await db.product.create({data:{slug:"commercial-review-synthetic",name:"Commercial review fixture",categoryId:"cat-media",published:true,tags:[],variants:{create:{sku:"TEST-COMMERCIAL-REVIEW",name:"Synthetic pack",unit:"pack",priceMinor:1200}}}});
+ const path="/admin/catalog/integrity/launch-review";
+ assert.equal((await request(path)).response.status,401);
+ assert.equal((await request(path,undefined,customer)).response.status,403);
+ assert.equal((await request(path+"?page=1001",undefined,admin)).response.status,400);
+ const result=await request(path+"?q=TEST-COMMERCIAL-REVIEW",undefined,admin);
+ assert.equal(result.response.status,200,JSON.stringify(result.body));assert.equal(result.body.data.total,1);
+ assert.deepEqual(result.body.data.summary,{withTestLabels:1,withoutNonTestPricedVariant:1,withoutApprovedFeatured:1,withoutAltText:1,inactiveCategory:0});
+ assert.equal(result.body.data.rows[0].productId,p.id);assert.equal(result.body.data.rows[0].positiveLots,0);
+ assert.equal((await db.product.findUniqueOrThrow({where:{id:p.id}})).published,true);
+ assert.equal(await db.variant.count({where:{productId:p.id}}),1);
+});
