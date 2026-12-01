@@ -22,6 +22,10 @@ def verified_remote(sha,remote):
   return evidence.get('status') in ('ahead','identical') and evidence.get('behind_by')==0
  except (subprocess.SubprocessError,ValueError,OSError):return False
 
+def no_stale_metadata(common):
+ result=subprocess.run(['git','--git-dir='+common,'worktree','prune','--dry-run','--verbose','--expire','14.days.ago'],check=True,text=True,capture_output=True,timeout=90)
+ return not (result.stdout.strip() or result.stderr.strip())
+
 def scope(root):
  return root.parent in BASES and root.name.startswith(PREFIXES) and root.resolve()==root and (root/'.git').exists()
 def inside(p,r):
@@ -151,6 +155,7 @@ def main():
     if cmd('git','-C',r,'status','--porcelain','--untracked-files=all','--ignored').strip():print('SKIP worktree with remaining files',r);continue
     if any(inside(dst,r) and not inside(src,r) for src,dst in links):print('SKIP linked dependency',r);continue
     if any(r in v for v in configured_refs()+process_refs()):print('SKIP active worktree',r);continue
+    if any(inside(line.split()[4],r) for line in Path('/proc/self/mountinfo').read_text().splitlines()):print('SKIP worktree mount',r);continue
     common=cmd('git','-C',r,'rev-parse','--path-format=absolute','--git-common-dir').strip()
     if not Path(common).is_dir() or inside(common,r):print('SKIP unsafe common git dir',r);continue
     print(('REMOVE_WORKTREE' if args.apply else 'CANDIDATE_WORKTREE'),r,sha,flush=True)
@@ -158,7 +163,7 @@ def main():
      cmd('git','--git-dir='+common,'worktree','remove',r)
      if root.exists():raise RuntimeError('Worktree remains after normal git removal')
      # Do not prune stale entries unless dry-run proves no unresolved metadata.
-     if not cmd('git','--git-dir='+common,'worktree','prune','--dry-run','--verbose','--expire','14.days.ago').strip():
+     if no_stale_metadata(common):
       cmd('git','--git-dir='+common,'worktree','prune','--expire','14.days.ago')
   print('SUMMARY',('removed' if args.apply else 'eligible'),removed,'bytes',total)
  return 0
