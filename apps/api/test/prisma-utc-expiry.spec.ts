@@ -106,3 +106,101 @@ test("PrismaPg stores session and invitation deadlines in UTC regardless of data
     await db.$disconnect();
   }
 });
+
+test("UTC password reset and OTP deadlines preserve exact instants across DST boundaries", async () => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || new URL(databaseUrl).pathname !== "/variety_foundation_test")
+    throw new Error("UTC recovery deadline test requires the disposable foundation test DB");
+  const db = new Database(readConfig({
+    DATABASE_URL: databaseUrl,
+    WEB_ORIGINS: "http://localhost:3000",
+    API_STOCK_LOCATION_ID: "loc_accra",
+  }));
+  const rollback = new Error("ROLLBACK_SYNTHETIC_UTC_RECOVERY_FIXTURES");
+  const digest = () => randomBytes(32).toString("hex");
+
+  try {
+    await db.$connect();
+    try {
+      await db.$transaction(async tx => {
+        const clock = await tx.$queryRaw<Array<{ timezone: string; epoch_ms: number }>>`
+          SELECT current_setting('TimeZone') AS timezone,
+            (EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::float8 AS epoch_ms
+        `;
+        assert.equal(clock[0].timezone, "UTC");
+        const now = Math.floor(clock[0].epoch_ms);
+        const user = await tx.user.create({
+          data: {
+            name: "Synthetic UTC recovery test",
+            role: "customer", active: true, phone: "",
+            email: randomUUID() + "@example.test",
+            passwordHash: "unusable-test-fixture",
+          },
+        });
+        // Absolute instants on opposite sides of the North American spring
+        // transition and the repeated local clock hour in autumn.
+        const deadlines = [
+          new Date(now - 60_000),
+          new Date(now + 300_000),
+          new Date("2026-03-08T06:59:59.123Z"),
+          new Date("2026-03-08T07:00:00.456Z"),
+          new Date("2026-11-01T05:30:00.789Z"),
+          new Date("2026-11-01T06:30:00.789Z"),
+        ];
+        for (const expiresAt of deadlines) {
+          const reset = await tx.passwordResetToken.create({
+            data: { userId: user.id, tokenHash: digest(), expiresAt },
+          });
+          const otp = await tx.customerOtpChallenge.create({
+            data: {
+              userId: user.id, purpose: "phone_verification",
+              recipientFingerprint: digest(), recipientEncrypted: "synthetic-fixture-only",
+              codeDigest: digest(), expiresAt,
+            },
+          });
+          const rows = await tx.$queryRaw<Array<{
+            reset_ms: number; otp_ms: number;
+            reset_after_boundary: boolean; otp_after_boundary: boolean;
+          }>>`
+            SELECT
+              (EXTRACT(EPOCH FROM r."expiresAt") * 1000)::float8 AS reset_ms,
+              (EXTRACT(EPOCH FROM o."expiresAt") * 1000)::float8 AS otp_ms,
+              r."expiresAt" > ${expiresAt}::timestamptz AS reset_after_boundary,
+              o."expiresAt" > ${expiresAt}::timestamptz AS otp_after_boundary
+            FROM "PasswordResetToken" r, "CustomerOtpChallenge" o
+            WHERE r.id = ${reset.id} AND o.id = ${otp.id}
+          `;
+          assert.equal(rows.length, 1);
+          assert.equal(rows[0].reset_ms, expiresAt.getTime());
+          assert.equal(rows[0].otp_ms, expiresAt.getTime());
+          assert.equal(rows[0].reset_after_boundary, false);
+          assert.equal(rows[0].otp_after_boundary, false);
+          for (const delta of [-1, 0, 1]) {
+            const boundary = new Date(expiresAt.getTime() + delta);
+            const eligible = delta < 0 ? 1 : 0;
+            assert.equal(await tx.passwordResetToken.count({
+              where: { id: reset.id, consumedAt: null, expiresAt: { gt: boundary } },
+            }), eligible);
+            assert.equal(await tx.customerOtpChallenge.count({
+              where: { id: otp.id, status: "pending", expiresAt: { gt: boundary } },
+            }), eligible);
+          }
+          const roundTripReset = await tx.passwordResetToken.findUniqueOrThrow({
+            where: { id: reset.id },
+          });
+          const roundTripOtp = await tx.customerOtpChallenge.findUniqueOrThrow({
+            where: { id: otp.id },
+          });
+          assert.equal(roundTripReset.expiresAt.toISOString(), expiresAt.toISOString());
+          assert.equal(roundTripOtp.expiresAt.toISOString(), expiresAt.toISOString());
+        }
+        throw rollback;
+      }, { timeout: 20_000 });
+      assert.fail("Synthetic recovery fixtures must always be rolled back");
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
