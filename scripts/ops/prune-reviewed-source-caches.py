@@ -5,8 +5,8 @@ A root-owned manifest pins reviewed Git source commits. Default is audit.
 import argparse, fcntl, json, os, re, shutil, stat, subprocess, time
 from pathlib import Path
 
-BASES=tuple(Path(p) for p in ('/home/lightworld/dev','/home/lightworld/src','/home/lightworld/workspaces','/tmp','/var/tmp'))
-PREFIXES=('vgroceries-','vg-')
+BASES=tuple(Path(p) for p in ('/home/lightworld/dev','/home/lightworld/src','/home/lightworld/workspaces','/home/lightworld/builds','/home/lightworld/.worktrees','/home/lightworld/worktrees','/tmp','/var/tmp'))
+PREFIXES=('vgroceries-','vg-','varietygroceries-')
 CACHE_NAMES=('node_modules','.next','.turbo','apps/api/node_modules','apps/api/dist','packages/contracts/dist','packages/contracts/node_modules')
 MAX_PATHS=20
 MAX_BYTES=6*1024**3
@@ -15,6 +15,17 @@ LOCK=Path('/run/lock/lightworld-deploy/heavy-deploy.lock')
 REPO='christianagbotah/vgroceries'
 def cmd(*args):
  return subprocess.run(args,check=True,text=True,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=90).stdout
+def verified_remote(sha,remote):
+ if sha in remote:return True
+ try:
+  evidence=json.loads(cmd('gh','api','repos/'+REPO+'/compare/'+sha+'...main','--jq','{status,behind_by}'))
+  return evidence.get('status') in ('ahead','identical') and evidence.get('behind_by')==0
+ except (subprocess.SubprocessError,ValueError,OSError):return False
+
+def no_stale_metadata(common):
+ result=subprocess.run(['git','--git-dir='+common,'worktree','prune','--dry-run','--verbose','--expire','14.days.ago'],check=True,text=True,capture_output=True,timeout=90)
+ return not (result.stdout.strip() or result.stderr.strip())
+
 def scope(root):
  return root.parent in BASES and root.name.startswith(PREFIXES) and root.resolve()==root and (root/'.git').exists()
 def inside(p,r):
@@ -92,8 +103,9 @@ def main():
   roots=[]
   for row in rows:
    root=Path(row['root']);sha=row['sha']
+   if not root.exists() and not root.is_symlink():print('SKIP absent reviewed root',root);continue
    if not scope(root) or not re.fullmatch('[0-9a-f]{40}',sha):raise RuntimeError('Invalid source scope')
-   if any((root/n).is_dir() and not (root/n).is_symlink() for n in CACHE_NAMES):roots.append(root)
+   if row.get('removeWorktree') is True or any((root/n).is_dir() and not (root/n).is_symlink() for n in CACHE_NAMES):roots.append(root)
   if not roots:print('No reviewed generated caches remain');return 0
   remote=set(line.split()[0] for line in cmd('git','ls-remote','--heads','--tags','https://github.com/'+REPO+'.git').splitlines() if line)
   refs=configured_refs()+process_refs()
@@ -105,7 +117,7 @@ def main():
    # Remote identity and exact reachable branch/tag are required, not stale local refs.
    origin=cmd('git','-C',r,'config','--get','remote.origin.url').strip()
    if not (origin.endswith('/'+REPO+'.git') or origin.endswith('/'+REPO) or origin.endswith(':'+REPO+'.git') or origin.endswith(':'+REPO)):print('SKIP remote mismatch',r);continue
-   if sha not in remote or cmd('git','-C',r,'rev-parse','HEAD').strip()!=sha or cmd('git','-C',r,'status','--porcelain','--untracked-files=normal').strip():
+   if not verified_remote(sha,remote) or cmd('git','-C',r,'rev-parse','HEAD').strip()!=sha or cmd('git','-C',r,'status','--porcelain','--untracked-files=normal').strip():
     print('SKIP unpreserved or changed source',r);continue
    if time.time()-int(cmd("git","-C",r,"show","-s","--format=%ct","HEAD").strip())<MIN_AGE:
     print('SKIP recent source tree',r);continue
@@ -118,14 +130,41 @@ def main():
     if subprocess.run(['git','-C',r,'check-ignore','-q',name]).returncode!=0 or cmd('git','-C',r,'ls-files','--',name).strip():continue
     if any(not inside(src,r) and (inside(dst,p) or inside(p,dst)) for src,dst in links):print('SKIP external link',p);continue
     if suspicious(path):print('SKIP possible private data',p);continue
+    # Hard links are unlinked only within the reviewed cache; never mutate
+    # shared package stores or follow symlinks. Record allocation accurately.
+    hardlinks=0
+    mounted=False
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+     mount=line.split()[4]
+     if inside(mount,p):mounted=True;break
+    if mounted:print('SKIP nested mount',p);continue
+    for dp,ds,fs in os.walk(path,followlinks=False):
+     for n in fs:
+      f=Path(dp)/n
+      if not f.is_symlink() and f.is_file() and f.stat().st_nlink>1:hardlinks+=1
     size=int(cmd('du','-sx','-B1','--',p).split()[0])
     if total+size>MAX_BYTES:print('SKIP batch limit',p);continue
     if any(r in s for s in process_refs()):print('SKIP new active reference',r);break
-    print(('REMOVE' if args.apply else 'CANDIDATE'),size,p,sha,flush=True)
+    print(('REMOVE' if args.apply else 'CANDIDATE'),size,p,sha,'shared_file_links',hardlinks,flush=True)
     if args.apply:
      shutil.rmtree(path)
      if path.exists():raise RuntimeError('Cache remains after deletion')
     total+=size;removed+=1
+   if row.get('removeWorktree') is True:
+    if not (root/'.git').is_file() or time.time()-root.stat().st_mtime<MIN_AGE:print('SKIP non-linked or recent worktree',r);continue
+    if cmd('git','-C',r,'status','--porcelain','--untracked-files=all','--ignored').strip():print('SKIP worktree with remaining files',r);continue
+    if any(inside(dst,r) and not inside(src,r) for src,dst in links):print('SKIP linked dependency',r);continue
+    if any(r in v for v in configured_refs()+process_refs()):print('SKIP active worktree',r);continue
+    if any(inside(line.split()[4],r) for line in Path('/proc/self/mountinfo').read_text().splitlines()):print('SKIP worktree mount',r);continue
+    common=cmd('git','-C',r,'rev-parse','--path-format=absolute','--git-common-dir').strip()
+    if not Path(common).is_dir() or inside(common,r):print('SKIP unsafe common git dir',r);continue
+    print(('REMOVE_WORKTREE' if args.apply else 'CANDIDATE_WORKTREE'),r,sha,flush=True)
+    if args.apply:
+     cmd('git','--git-dir='+common,'worktree','remove',r)
+     if root.exists():raise RuntimeError('Worktree remains after normal git removal')
+     # Do not prune stale entries unless dry-run proves no unresolved metadata.
+     if no_stale_metadata(common):
+      cmd('git','--git-dir='+common,'worktree','prune','--expire','14.days.ago')
   print('SUMMARY',('removed' if args.apply else 'eligible'),removed,'bytes',total)
  return 0
 if __name__=='__main__':raise SystemExit(main())
