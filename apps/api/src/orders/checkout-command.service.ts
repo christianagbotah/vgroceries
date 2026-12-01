@@ -1,3 +1,4 @@
+import {lockSalePublication} from "../catalog/sale-publication-lock";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
 import { randomUUID } from "node:crypto";
@@ -48,6 +49,7 @@ export class CheckoutCommandService {
       const location=await tx.location.findUnique({where:{id:commerce.locationId},select:{active:true}});
       if(!location?.active) throw new ApiProblem(503,"UNAVAILABLE","Commerce stock location is unavailable.");
       const ids=[...new Set(input.lines.map(x=>x.variantId))];
+      await lockSalePublication(tx,ids);
       const variants=await tx.variant.findMany({where:{id:{in:ids},active:true,product:{published:true,category:{active:true}}},include:{product:true}});
       if(variants.length!==ids.length)throw new ApiProblem(404,"NOT_FOUND","One or more products are unavailable.");
       const byId=new Map(variants.map(v=>[v.id,v])); validateCheckoutLines(input.lines,new Map(variants.map(v=>[v.id,v.unit])));

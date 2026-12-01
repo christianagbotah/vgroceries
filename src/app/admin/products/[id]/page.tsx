@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import { api, apiOps, ApiError } from "@/services/client";
 import { ProductMediaStudio } from "@/features/catalog/product-media-studio";
+import {CatalogueWithdrawal} from "./catalogue-withdrawal";
 import { useStaff } from "@/features/staff/role-context";
 import { LoadingState, ErrorState } from "@/components/shared/states";
 import { Badge } from "@/components/ui/badge";
@@ -141,6 +142,7 @@ export default function AdminProductDetailPage() {
           <Link href={`/products/${detail.slug}`} className="text-sm font-medium text-primary hover:underline focus-visible:underline">
             View on storefront
           </Link>
+          {live&&!demoSession&&can("catalog.edit")&&detail.isPublished&&detail.withdrawalEnabled===true&&<CatalogueWithdrawal product={detail} reload={load}/>}
           {can("catalog.edit") ? (
             <Button variant="outline" className="h-10" onClick={()=>live?beginSetup("publish"):void togglePublication()} disabled={busy||(live&&detail.isPublished)}>
               {detail.isPublished ? <><EyeOff className="size-4" aria-hidden /> {live?"Published":"Unpublish"}</> : <><Eye className="size-4" aria-hidden /> Publish</>}

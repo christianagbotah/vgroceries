@@ -120,3 +120,48 @@ test("checkout captures immutable server-owned Ghana currency and source locatio
  assert.equal(forged.r.status,400);
  assert.equal(await db.order.count(),1);
 });
+
+test("controlled product withdrawal preserves stock, blocks open checkout and replays exact evidence",async()=>{
+ const old=process.env.CATALOGUE_WITHDRAWAL_ENABLED;
+ const admin=await native("admin-commerce@example.test"),customer=await native("customer-a@example.test");
+ const auth={authorization:"Bearer "+customer},staff={authorization:"Bearer "+admin};
+ const payload=(id:string,name:string)=>({action:"withdraw",expectedPublished:true,expectedProductName:name,expectedVariantIds:[id],confirmedWithdrawal:true,note:"Reviewed synthetic product withdrawal"});
+ const save=(productId:string,body:unknown,key:string,headers=staff)=>post("/admin/catalog/products/"+productId+"/setup",body,{...headers,"idempotency-key":key});
+ try{
+  process.env.CATALOGUE_WITHDRAWAL_ENABLED="false";
+  const salt=payload("var-salt","Fixture Salt"),rice=payload("var-rice","Fixture Rice");
+  assert.equal((await save("product-salt",salt,"withdraw-disabled")).r.status,503);
+  process.env.CATALOGUE_WITHDRAWAL_ENABLED="true";
+  assert.equal((await save("product-salt",salt,"withdraw-customer",auth)).r.status,403);
+  assert.equal((await save("product-salt",{...salt,expectedProductName:"Stale"},"withdraw-stale")).r.status,409);
+  const created=await complete(collectionBody(),"withdraw-open-order",auth);assert.equal(created.r.status,201);
+  assert.equal((await save("product-rice",rice,"withdraw-open-rice")).r.status,409);
+  const original=await db.stockLot.findUniqueOrThrow({where:{id:"lot-salt"}});
+  const before=await db.reservation.count();
+  const first=await save("product-salt",salt,"withdraw-salt-1");assert.equal(first.r.status,201,JSON.stringify(first.body));
+  assert.deepEqual(first.body.data,{productId:"product-salt",published:false});
+  assert.deepEqual((await save("product-salt",salt,"withdraw-salt-1")).body.data,first.body.data);
+  assert.equal((await save("product-salt",{...salt,note:"Different synthetic reason"},"withdraw-salt-1")).r.status,409);
+  assert.equal((await db.variant.findUniqueOrThrow({where:{id:"var-salt"}})).active,true);
+  assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot-salt"}})).quantity.toString(),original.quantity.toString());
+  assert.equal(await db.reservation.count(),before);
+  assert.equal(await db.auditEvent.count({where:{entityId:"product-salt",action:"catalog.product.withdrawn"}}),1);
+  assert.equal((await complete({...collectionBody(),lines:[{variantId:"var-salt",quantity:"1"}]},"withdrawn-checkout",auth)).r.status,404);
+  assert.deepEqual((await complete(collectionBody(),"withdraw-open-order",auth)).body.data,created.body.data);
+ }finally{if(old===undefined)delete process.env.CATALOGUE_WITHDRAWAL_ENABLED;else process.env.CATALOGUE_WITHDRAWAL_ENABLED=old;}
+});
+
+test("new checkout racing publication withdrawal either reserves first or fails closed",async()=>{
+ const old=process.env.CATALOGUE_WITHDRAWAL_ENABLED;
+ const admin=await native("admin-commerce@example.test"),customer=await native("customer-a@example.test");
+ try{
+  process.env.CATALOGUE_WITHDRAWAL_ENABLED="true";
+  const [withdrawal,checkout]=await Promise.all([
+   post("/admin/catalog/products/product-rice/setup",{action:"withdraw",expectedPublished:true,expectedProductName:"Fixture Rice",expectedVariantIds:["var-rice"],confirmedWithdrawal:true,note:"Reviewed synthetic race withdrawal"},{authorization:"Bearer "+admin,"idempotency-key":"withdraw-race-1"}),
+   complete(collectionBody(),"checkout-withdraw-race",{authorization:"Bearer "+customer}),
+  ]);
+  const product=await db.product.findUniqueOrThrow({where:{id:"product-rice"}});
+  if(withdrawal.r.status===201){assert.equal(checkout.r.status,404);assert.equal(product.published,false);assert.equal(await db.order.count(),0);assert.equal(await db.reservation.count(),0);}
+  else{assert.equal(withdrawal.r.status,409,JSON.stringify(withdrawal.body));assert.equal(checkout.r.status,201,JSON.stringify(checkout.body));assert.equal(product.published,true);assert.equal(await db.order.count(),1);assert.ok(await db.reservation.count()>0);}
+ }finally{if(old===undefined)delete process.env.CATALOGUE_WITHDRAWAL_ENABLED;else process.env.CATALOGUE_WITHDRAWAL_ENABLED=old;}
+});

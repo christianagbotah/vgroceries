@@ -193,6 +193,7 @@ export class CatalogAdminService {
       shortDescription: product.shortDescription,
       tags: product.tags,
       isPublished: product.published,
+      withdrawalEnabled:process.env.CATALOGUE_WITHDRAWAL_ENABLED==="true",
       categoryName: product.category.name,
       image: this.image(product),
       variants: product.variants.map((variant) => {
@@ -278,6 +279,28 @@ export class CatalogAdminService {
         await tx.$queryRaw`SELECT id FROM "Product" WHERE id=${id} FOR UPDATE`;
         const product=await tx.product.findUnique({where:{id},include:{category:true,variants:true,featuredMedia:true}});
         if(!product)throw new ApiProblem(404,"NOT_FOUND","Product not found.");
+
+        if(input.action==="withdraw"){
+          const actor=await tx.user.findUnique({where:{id:actorId},select:{active:true,role:true}});
+          if(!actor?.active||actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
+          if(process.env.CATALOGUE_WITHDRAWAL_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Catalogue withdrawal is not enabled.");
+          const variants=product.variants.map(v=>v.id).sort();
+          if(!product.published||input.expectedProductName!==product.name||JSON.stringify(variants)!==JSON.stringify(input.expectedVariantIds))
+            throw new ApiProblem(409,"CONFLICT","Publication or product identity changed. Refresh and review.");
+          // Do not silently cancel any order, hold, or stock claim. A checkout
+          // or new POS hold shares this product lock until its transaction commits.
+          const [claims,orders,holds]=await Promise.all([
+            tx.reservation.count({where:{state:"active",position:{variant:{productId:id}}}}),
+            tx.orderLine.count({where:{OR:[{productId:id},{variantId:{in:variants}}],order:{cancelledAt:null,stockConsumedAt:null}}}),
+            tx.posStockHoldLine.count({where:{variantId:{in:variants},hold:{status:"held"}}}),
+          ]);
+          if(claims||orders||holds)throw new ApiProblem(409,"CONFLICT","Unresolved orders or stock claims prevent withdrawal. Complete or release them through their existing authority.");
+          await tx.product.update({where:{id},data:{published:false}});
+          const result:CatalogueProductSetupOutcome={productId:id,published:false};
+          await tx.auditEvent.create({data:{actorId,requestId:req.requestId,action:"catalog.product.withdrawn",entityId:id,details:{beforePublished:true,afterPublished:false,variantIds:variants,note:input.note}}});
+          await tx.idempotency.create({data:{actorId,operation,key,requestHash:hash,outcome:{...result}}});
+          return result;
+        }
         if(product.published)throw new ApiProblem(409,"CONFLICT","Setup is limited to unpublished products. Existing live products require a separate reviewed change.");
         if(!product.category.active)throw new ApiProblem(409,"CONFLICT","Select an active category before completing setup.");
         await tx.$queryRaw`SELECT id FROM "Category" WHERE id=${product.categoryId} FOR SHARE`;

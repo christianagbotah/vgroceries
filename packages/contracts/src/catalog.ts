@@ -141,6 +141,7 @@ export interface AdminVariantDetail {
 }
 
 export interface AdminProductDetail {
+  withdrawalEnabled?: boolean;
   id: string;
   name: string;
   slug: string;
@@ -183,7 +184,8 @@ export interface CatalogueIntegrityPage {
 
 export const catalogueProductSetupSchema=z.discriminatedUnion("action",[
  z.strictObject({action:z.literal("add_variant"),sku:z.string().trim().min(2).max(80).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*$/).transform(v=>v.toUpperCase()).refine(v=>!/^(UAT|DEMO|TEST)([-_]|$)/i.test(v),"Use a genuine stock-keeping code"),name:z.string().trim().min(1).max(120),unit:z.enum(["piece","pack","bottle","box","bag","kg","litre"]),unitSize:z.string().trim().min(1).max(80),priceMinor:z.number().int().positive().max(1000000000),barcode:z.string().trim().regex(/^[0-9]{8,14}$/).optional(),note:z.string().trim().min(8).max(500)}),
- z.strictObject({action:z.literal("publish"),confirmedCatalogue:z.literal(true),note:z.string().trim().min(8).max(500)})
+ z.strictObject({action:z.literal("publish"),confirmedCatalogue:z.literal(true),note:z.string().trim().min(8).max(500)}),
+ z.strictObject({action:z.literal("withdraw"),expectedPublished:z.literal(true),expectedProductName:z.string().min(1).max(300),expectedVariantIds:z.array(z.string().min(1).max(128)).max(100).refine(v=>new Set(v).size===v.length).transform(v=>[...v].sort()),confirmedWithdrawal:z.literal(true),note:z.string().trim().min(8).max(500)})
 ]);
 export type CatalogueProductSetupInput=z.infer<typeof catalogueProductSetupSchema>;
 export type CatalogueProductSetupOutcome={productId:string;published:boolean;variantId?:string};

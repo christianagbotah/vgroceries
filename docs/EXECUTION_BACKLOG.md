@@ -641,3 +641,5 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Owner-approved commercial catalogue, actual images, inventory reconciliation, suppliers, delivery capacity, offsite recovery and independent provider/accounting acceptance remain open.
 
 - [ ] Publication evidence alignment: reject missing featured approval metadata or alt text for new draft publication; preserve existing published products and stock. Require exact integration tests.
+
+- [ ] Controlled publication withdrawal candidate: default-off, per-product exact identity and reviewed reason, rejects unresolved orders/active reservations/held POS carts; checkout and POS hold serialization, audit/replay and customer checkout race tests. No live stock mutation or activation.
