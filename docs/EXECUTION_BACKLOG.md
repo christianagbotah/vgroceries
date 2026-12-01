@@ -637,14 +637,14 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Commercial review #312 exact head 5cddcf262c4b7796c546ca9e8e9437ac0eb9b515 CI 46588185760/API 46588185750 passed; merged a8df466e6c4cdd58f85256f2810bcafeb76d923f with exact tree. Integrated tests and runtime release remain separate.
 - [x] Delivery browser acceptance #313 original exact head 1963eb2b4a86543ed2b6e97f509b7f0380987d3b CI 46588510783/API 46588510707 passed. Reconciled with #312 at e3c926e0a50e057af11f73691e8c71a3cd9a798b; combined checks pending.
 - [ ] Retention diagnostic #309 original exact head 00815102764c4072b74e0558d30f32a385fe7f03 CI 46583450727/API 46583450805 passed. Stack with #313 and verify combined. Read-only host audit with explicit root GitHub config verified RC50, RC49 and RC47 archive parity; no retirement applied or backup deletion. Host service credential configuration and safe retention adoption remain separate.
-- [ ] RC52 exact combined CI/API and artifact deployment; no new database migrations planned. Commercial metadata review is not physical verification or permission to change stock.
+- [x] RC52 exact combined CI/API and artifact deployment; no new database migrations planned. Commercial metadata review is not physical verification or permission to change stock.
 - [ ] Owner-approved commercial catalogue, actual images, inventory reconciliation, suppliers, delivery capacity, offsite recovery and independent provider/accounting acceptance remain open.
 
-- [ ] Publication evidence alignment: reject missing featured approval metadata or alt text for new draft publication; preserve existing published products and stock. Require exact integration tests.
+- [x] Publication evidence alignment: reject missing featured approval metadata or alt text for new draft publication; preserve existing published products and stock. Require exact integration tests.
 
-- [ ] Product Media Studio alt-text correction candidate: admin-only, stale-safe, idempotent metadata correction and audit, strict contract and browser form; actual image review and exact CI/API required.
+- [x] Product Media Studio alt-text correction deployed in RC53: admin-only, stale-safe, idempotent metadata correction and audit, strict contract and browser form; actual image review and exact CI/API required.
 
-- [ ] Controlled publication withdrawal candidate: default-off, per-product exact identity and reviewed reason, rejects unresolved orders/active reservations/held POS carts; checkout and POS hold serialization, audit/replay and customer checkout race tests. No live stock mutation or activation.
+- [x] Controlled publication withdrawal deployed default-off in RC53: default-off, per-product exact identity and reviewed reason, rejects unresolved orders/active reservations/held POS carts; checkout and POS hold serialization, audit/replay and customer checkout race tests. No live stock mutation or activation.
 
 ### 2026-12-01 — RC52 and next commercial controls
 - [x] #309 and #314 exact candidate CI/API passed and merged; final RC52 main a38b8ef854f5db63792c547621a39461c74f434d, CI 46605552544/API 46605552841, release 46606654046. RC52 deployed; 86 identical migration hashes, verified fresh local backup, 12 live bundles and protected catalogue review; RC51 retained.
@@ -653,6 +653,12 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #316 controlled withdrawal: combined head 8c245690dd175eaa6205ec92c3469385f76cff10 passed CI 46607798523/API 46607798493 and merged f8028ecc9585647af1600db7d56f778efbb18a4f; release pending. Default-off; no production withdrawal, payment, inventory or historical record changes.
 - [ ] Next release requires green integrated checks, available storage, verified backup and rollback; no unnecessary release per small change. Offsite recovery, actual catalogue/stock/suppliers/capacity and operational acceptance remain open.
 
-- [ ] Confirmed catalogue write versus failed refresh: separate read-only recovery and synthetic browser exact retry acceptance for both commands.
+- [x] Confirmed catalogue write versus failed refresh deployed in RC53: separate read-only recovery and synthetic browser exact retry acceptance for both commands.
 
-- [ ] Current operational evidence admin report: read-only, strict fixed-category message and expired claim/payment counts, no recipient/provider identifiers or mutation. Tests and deployment pending.
+- [x] Current operational evidence admin report implemented and merged: read-only, strict fixed-category message and expired claim/payment counts, no recipient/provider identifiers or mutation. Tests and deployment pending.
+
+### 2026-12-01 — RC53 and RC54 operational evidence checkpoint
+- [x] RC53 deployed exact main da171d014c2fc88ad1edddd68b50992ae6dc1da4, CI 46619817791/API 46619817811 (1049/1049 plus UTC regressions), release 46620873032. Fresh verified backup, 86 identical migrations, 12 live bundles and protected routes passed; RC52 retained. Media editor, withdrawal default-off, exact browser retry and confirmed write/failed read separated.
+- [x] #318 exact head a01b227fbcc79b77b646b28221e8d44b227810c1 CI/API passed; merged 1faccf088bf8fc66f41bba8e904aa47fa5c9ace5. Exact main CI 46621588079/API 46621588076 passed; independent backup SQL rehearsal verified. RC54 release 46638673818 passed and deployed exact main; archive verified, 86 unchanged migrations, fresh verified backup, 13 live bundles, protected endpoint, checkout and readiness passed. Deployed report read-only execution passed; RC53 retained. See #187 evidence.
+- [ ] Operational evidence browser tests: exact category rendering, responsive table, invalid/PII-containing response rejection, denial/offline recovery and no demo fallback. No live mutation.
+- [ ] Owner-confirmed catalogue and stock, paid claim review, unsettled payment, provider receipt evidence, supplier onboarding, delivery capacity, independent offsite restore, physical/POS/COD/refund/pickup acceptance remain required. Do not send messages or change operational records to manufacture acceptance.
