@@ -662,3 +662,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #318 exact head a01b227fbcc79b77b646b28221e8d44b227810c1 CI/API passed; merged 1faccf088bf8fc66f41bba8e904aa47fa5c9ace5. Exact main CI 46621588079/API 46621588076 passed; independent backup SQL rehearsal verified. RC54 release 46638673818 passed and deployed exact main; archive verified, 86 unchanged migrations, fresh verified backup, 13 live bundles, protected endpoint, checkout and readiness passed. Deployed report read-only execution passed; RC53 retained. See #187 evidence.
 - [ ] Operational evidence browser tests: exact category rendering, responsive table, invalid/PII-containing response rejection, denial/offline recovery and no demo fallback. No live mutation.
 - [ ] Owner-confirmed catalogue and stock, paid claim review, unsettled payment, provider receipt evidence, supplier onboarding, delivery capacity, independent offsite restore, physical/POS/COD/refund/pickup acceptance remain required. Do not send messages or change operational records to manufacture acceptance.
+
+### 2026-12-01 — owner-directed VPS retention
+- [x] #320 exact CI/API passed and merged; worker rearm and Python 3.9 offsite compatibility.
+- [ ] Owner-authorized obsolete runtime retirement, bounded shared-lock batches and verified previous rollback; preserve dirty worktrees, legacy service dependencies and all backups/media. Marker-trigger and recurring timer installed; expanded stage/retry and reference checks require exact CI and verified host adoption.
+- [ ] Continue ordinary backlog after cleanup; commercial/provider/offsite evidence remains externally blocked.

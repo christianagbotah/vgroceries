@@ -178,6 +178,32 @@ def rollback_number_is_adjacent(active,rollback):
  # A skipped release is legitimate for deployment, but not covered by the
  # existing automatic retirement policy. Preserve the hold until reviewed.
  return int(rollback['version'].split('.')[-1])==int(active['version'].split('.')[-1])-1
+def nested_link_holds(candidates):
+ # Run once under the same lock as deployment/retirement, including held
+ # runtime trees and other project-named workspaces. Never follow links.
+ blocked=set()
+ targets={str(p):p for p in candidates}
+ def inspect(link):
+  try:target=str(link.resolve())
+  except (OSError,RuntimeError):return
+  source=str(link)
+  for q,p in targets.items():
+   if (target==q or target.startswith(q+"/")) and not (source==q or source.startswith(q+"/")):
+    blocked.add(p)
+ def failed(error):raise RuntimeError("incomplete project symlink inventory")
+ roots={ROOT}
+ for base in SYMLINK_ROOTS:
+  for p in P(base).iterdir():
+   if p.is_symlink():inspect(p)
+   elif p.is_dir() and ("varietygrocer" in p.name.lower() or p.name.lower().startswith(("vgroceries","vg-"))):roots.add(p)
+ for root in roots:
+  for dp,ds,fs in os.walk(root,followlinks=False,onerror=failed):
+   ds[:]=[n for n in ds if n not in (".git","data","backups","uploads","product-media")]
+   for n in ds+fs:
+    p=P(dp)/n
+    if p.is_symlink():inspect(p)
+ return blocked
+
 def main():
  configure()
  ap=argparse.ArgumentParser(); ap.add_argument('--apply',action='store_true'); ap.add_argument('--limit',type=int,default=2); args=ap.parse_args()
@@ -198,14 +224,21 @@ def main():
    # Retain every candidate. An additive migration can still change runtime
    # behaviour; never infer compatibility or delete from a checksum subset.
    raise SystemExit(75)
+  record=json.loads(run('gh','release','view',active['version'],'--repo',REPO,'--json','targetCommitish,assets'))
+  assert record['targetCommitish']==active['source_sha']
+  assert any(a['name']=='runtime.tar.gz' and a['digest']=='sha256:'+active['archive_sha256'] for a in record['assets'])
   health()
   print('ACTIVE',active['version'],'KEEP',keep.name,rollback['version'],flush=True)
   pending=stage_candidates(ROOT,n)+candidates(ROOT,n,keep)
+  blocked=nested_link_holds(pending) if pending else set()
   if pending:
    with tempfile.TemporaryDirectory(prefix="vg-retention-rollback-") as tmp: compare(keep,rollback,P(tmp))
-  for p in pending[:args.limit]:
+  retired=0
+  for p in pending:
+   if retired>=args.limit:break
    try:
     assert p.is_dir() and not p.is_symlink() and p.resolve()==p
+    assert p not in blocked,"nested project symlink reference"
     is_stage='-stage.' in p.name
     a=stage_marker(p) if is_stage else same_markers(p)
     assert int(a['version'].split('.')[-1])<n-1
@@ -216,10 +249,11 @@ def main():
     assert same_markers(ROOT)==active and same_markers(keep)==rollback
     refs(p); health()
     size=int(run('du','-sx','-B1',str(p)).split()[0]); before=shutil.disk_usage('/').free
-    if not args.apply: print('ELIGIBLE',p,size,flush=True); continue
+    if not args.apply: print('ELIGIBLE',p,size,flush=True); retired+=1; continue
     shutil.rmtree(p); assert not p.exists()
     after=shutil.disk_usage('/').free
     print('REMOVED',str(p),'allocated_bytes',size,'filesystem_free_delta',after-before,'version',a['version'],'source',a['source_sha'],flush=True)
+    retired+=1
     health(); print('HEALTH_OK',p.name,flush=True)
    except Exception as e:
     print('HOLD',p.name,type(e).__name__,str(e)[:180],flush=True)

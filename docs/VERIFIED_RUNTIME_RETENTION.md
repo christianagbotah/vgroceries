@@ -14,3 +14,5 @@ A deployment may legitimately skip a release number. Under the current automatic
 
 ## Owner two-release policy
 Authorized bounded apply mode after verified deployment, with marker-change trigger and serialized periodic retries. Retain active and one verified compatible rollback. Retry-named snapshots and old stage directories require exact GitHub archive identity and byte comparison; old stages may contain only verified assets/runtime and an exact trusted schema-engine copy (VG_SCHEMA_ENGINE). Preserve any HOLD, independently deployed legacy service, protected data or dirty worktree.
+
+The active marker is checked against GitHub release identity, and nested project symlinks are inventoried under the deployment lock. A held earlier candidate does not prevent later safe candidates from being processed; at most nine actual retirements per run.

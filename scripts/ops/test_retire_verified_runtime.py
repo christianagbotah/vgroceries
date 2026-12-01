@@ -22,6 +22,12 @@ class RetentionTests(unittest.TestCase):
     p=root/n;p.mkdir()
     if not n.endswith("recent"):os.utime(p,(time.time()-90000,time.time()-90000))
    self.assertEqual([p.name for p in r.stage_candidates(root,12)],[".rc9-stage.abc"])
+ def test_nested_link_holds_external_dependency(self):
+  with tempfile.TemporaryDirectory() as tmp:
+   root=Path(tmp);old=root/".rc9-rollback";old.mkdir()
+   (root/"active").mkdir();(root/"active"/"link").symlink_to(old)
+   with patch.object(r,"ROOT",root),patch.object(r,"SYMLINK_ROOTS",()):
+    self.assertEqual(r.nested_link_holds([old]),{old})
  def test_markers_must_match(self):
   with tempfile.TemporaryDirectory() as tmp:
    root=Path(tmp)
