@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { replayKeySchema, pickupAttendanceCommandSchema } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
@@ -21,19 +21,19 @@ export class AdminPickupAttendanceController {
       throw new ApiProblem(403, "FORBIDDEN", "Administrator access required.");
   }
 
-  @Get()
+  @Get() @Header("Cache-Control", "private, no-store")
   async list(@Req() req: AuthRequest, @Param("orderId") orderId: string) {
     this.admin(req);
     return { ok: true, data: await this.attendance.list(orderId) };
   }
 
-  @Get("context")
+  @Get("context") @Header("Cache-Control", "private, no-store")
   async context(@Req() req: AuthRequest, @Param("orderId") orderId: string) {
     this.admin(req);
     return { ok: true, data: await this.attendance.context(orderId) };
   }
 
-  @Post() @HttpCode(200)
+  @Post() @HttpCode(200) @Header("Cache-Control", "private, no-store")
   async record(@Req() req: AuthRequest, @Param("orderId") orderId: string, @Body() raw: unknown) {
     this.admin(req);
     const parsed = pickupAttendanceCommandSchema.safeParse(raw);
