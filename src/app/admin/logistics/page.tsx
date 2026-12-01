@@ -1,5 +1,6 @@
 "use client";
 
+import {DeliverySchedulePanel} from "./delivery-schedule";
 import { LogisticsWorkspace } from "@/features/logistics/logistics-workspace";
 import { useStaff } from "@/features/staff/role-context";
 import { ShieldAlert } from "lucide-react";
@@ -21,5 +22,5 @@ export default function AdminLogisticsPage() {
       </div>
     );
   }
-  return <LogisticsWorkspace />;
+  return <div className="space-y-6"><LogisticsWorkspace/><DeliverySchedulePanel/></div>;
 }

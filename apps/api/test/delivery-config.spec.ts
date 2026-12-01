@@ -6,7 +6,7 @@ import { Database } from "../src/database/database";
 import { ApiProblem } from "../src/http/errors";
 import { DeliveryConfigService } from "../src/delivery-config/delivery-config.service";
 import {DeliverySlotAdminService} from "../src/delivery-config/delivery-slot-admin.service";
-import { seedCommerceFixtures } from "./commerce-fixtures";
+import { seedCommerceFixtures,commerceTestPassword } from "./commerce-fixtures";
 import { readConfig } from "../src/config";
 
 let app: INestApplication;
@@ -130,5 +130,29 @@ test("explicit approved slot administration is default-off, replay-safe, non-ove
   assert.ok(!(await delivery.listSlots("zone-required")).some(s=>s.id===created.slotId));
   assert.equal(await db.auditEvent.count({where:{entityId:created.slotId,action:{in:["delivery.slot.schedule","delivery.slot.retire"]}}}),2);
   assert.equal(await db.deliverySlotBooking.count({where:{slotId:created.slotId,state:"released"}}),1);
+ }finally{if(old===undefined)delete process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED;else process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED=old;}
+});
+
+test("delivery scheduling HTTP requires real admin, matching zone and default-off authority",async()=>{
+ const route="/api/v1/admin/delivery-schedules/zone-required";
+ const call=async(path:string,method="GET",body?:unknown,token?:string,key?:string)=>{
+  const r=await fetch(base+path,{method,headers:{...(body===undefined?{}:{"content-type":"application/json"}),...(token?{authorization:"Bearer "+token}:{}),...(key?{"idempotency-key":key}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})});
+  return {status:r.status,headers:r.headers,payload:await r.json()};
+ };
+ const login=async(id:string)=>{const r=await call("/api/v1/auth/sessions","POST",{email:id+"@example.test",password:commerceTestPassword,client:"native"});assert.equal(r.status,201);return r.payload.data.accessToken as string;};
+ const admin=await login("admin-commerce"),customer=await login("customer-a"),old=process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED;
+ const day=new Date(Date.now()+20*86400000).toISOString().slice(0,10),input={action:"schedule",zoneId:"zone-required",startsAt:day+"T09:00:00Z",endsAt:day+"T11:00:00Z",capacity:2,note:"Synthetic HTTP capacity evidence",confirmedCapacity:true};
+ try{
+  process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED="false";
+  assert.equal((await call(route)).status,401);assert.equal((await call(route,"GET",undefined,customer)).status,403);
+  const w=await call(route+"?page=1","GET",undefined,admin);assert.equal(w.status,200);assert.equal(w.payload.data.commandsEnabled,false);assert.equal(w.headers.get("cache-control"),"private, no-store");
+  assert.equal((await call(route,"POST",input,admin,"slot-http-1")).status,503);
+  process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED="true";
+  assert.equal((await call(route,"POST",input,admin)).status,400);
+  assert.equal((await call(route,"POST",{...input,zoneId:"zone-optional"},admin,"slot-http-2")).status,400);
+  assert.equal((await call(route,"POST",input,customer,"slot-http-2")).status,403);
+  const r=await call(route,"POST",input,admin,"slot-http-3");assert.equal(r.status,200,JSON.stringify(r.payload));assert.equal(r.payload.data.active,true);
+  assert.deepEqual((await call(route,"POST",input,admin,"slot-http-3")).payload.data,r.payload.data);
+  assert.equal((await call(route,"POST",{...input,capacity:3},admin,"slot-http-3")).status,409);
  }finally{if(old===undefined)delete process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED;else process.env.DELIVERY_SLOT_ADMIN_COMMANDS_ENABLED=old;}
 });

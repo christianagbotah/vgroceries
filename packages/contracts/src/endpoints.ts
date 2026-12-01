@@ -141,6 +141,8 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.purchases": {"method": "GET", "path": "/admin/purchases"},
   "admin.purchases.create": {"method": "POST", "path": "/admin/purchases/create"},
   "admin.purchases.send": {"method": "POST", "path": "/admin/purchases/send"},
+  "admin.delivery.schedule": {"method":"GET","path":"/admin/delivery-schedules/{zoneId}"},
+  "admin.delivery.schedule.command": {"method":"POST","path":"/admin/delivery-schedules/{zoneId}","replayTransport":"headerOnly"},
   "admin.logistics.nodes": {"method": "GET", "path": "/admin/logistics/nodes"},
   "admin.logistics.node": {"method": "GET", "path": "/admin/logistics/nodes/{nodeId}"},
   "admin.logistics.node.create": {"method": "POST", "path": "/admin/logistics/nodes"},

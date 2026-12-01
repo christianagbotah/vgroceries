@@ -257,6 +257,27 @@ export const apiOps = {
     if(!p.success||p.data.scope.from!==query.from||p.data.scope.to!==query.to||p.data.scope.sourceId!==query.sourceId||p.data.scope.destinationId!==query.destinationId)throw new ApiError("BAD_RESPONSE","Journal report scope could not be verified.");
     return p.data;
   },
+  deliveryScheduleZones:async()=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const raw=await api<unknown>("checkout.zones");
+    if(!Array.isArray(raw)||raw.length>1000||raw.some(z=>!z||typeof z.id!=="string"||typeof z.name!=="string"||!["required","optional","none"].includes(z.slotPolicy)))throw new ApiError("BAD_RESPONSE","Delivery zones could not be verified.");
+    return (raw as {id:string;name:string;slotPolicy:string}[]).filter(z=>z.slotPolicy!=="none").map(z=>({id:z.id,name:z.name}));
+  },
+  deliverySchedule:async(zoneId:string,page:number)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {deliverySlotScheduleWorkspaceSchema}=await import("../../packages/contracts/src/delivery-slot-schedule");
+    const p=deliverySlotScheduleWorkspaceSchema.safeParse(await api("admin.delivery.schedule",{query:{zoneId,page}}));
+    if(!p.success||p.data.zoneId!==zoneId||p.data.page!==page||p.data.rows.some(r=>r.zoneId!==zoneId||r.startsAt>=r.endsAt||r.activeBookings>r.capacity))throw new ApiError("BAD_RESPONSE","Delivery schedule evidence could not be verified.");
+    return p.data;
+  },
+  deliveryScheduleCommand:async(raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
+    const {deliverySlotScheduleCommandSchema,deliverySlotScheduleOutcomeSchema}=await import("../../packages/contracts/src/delivery-slot-schedule");
+    const body=deliverySlotScheduleCommandSchema.parse(raw);
+    const p=deliverySlotScheduleOutcomeSchema.safeParse(await api("admin.delivery.schedule.command",{query:{zoneId:body.zoneId},body,idempotencyKey:key}));
+    if(!p.success||p.data.zoneId!==body.zoneId||p.data.action!==body.action||p.data.active!==(body.action==="schedule")||p.data.capacity!==(body.action==="schedule"?body.capacity:body.expectedCapacity)||(body.action==="retire"&&p.data.slotId!==body.slotId))throw new ApiError("BAD_RESPONSE","Schedule outcome unknown; retry unchanged request.");
+    return p.data;
+  },
   transferCustodyJournal:async(id:string)=>{
     if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real staff session required.");
     const {transferCustodyJournalWorkspaceSchema}=await import("../../packages/contracts/src/transfer-custody-journal");
