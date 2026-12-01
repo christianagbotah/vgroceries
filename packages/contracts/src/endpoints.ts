@@ -128,6 +128,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.product-media.upload": {"method": "POST", "path": "/admin/catalog/products/{productId}/media/uploads"},
   "admin.product-media.generate": {"method": "POST", "path": "/admin/catalog/products/{productId}/media/generations"},
   "admin.product-media.generation": {"method": "GET", "path": "/admin/catalog/media/generations/{jobId}"},
+  "admin.product-media.alt-text": {"method":"POST","path":"/admin/catalog/media/{mediaId}/alt-text","replayTransport":"headerOnly"},
   "admin.product-media.approve": {"method": "POST", "path": "/admin/catalog/media/{mediaId}/approve"},
   "admin.product-media.reject": {"method": "POST", "path": "/admin/catalog/media/{mediaId}/reject"},
   "admin.product-media.archive": {"method": "POST", "path": "/admin/catalog/media/{mediaId}/archive"},

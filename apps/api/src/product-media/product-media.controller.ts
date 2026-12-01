@@ -12,6 +12,8 @@ import {
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
+import {ApiExcludeEndpoint} from "@nestjs/swagger";
+import {productMediaAltTextCorrectionSchema} from "@variety/contracts";
 import { FileInterceptor } from "@nestjs/platform-express";
 import {
   createGenerationRequestSchema,
@@ -98,6 +100,17 @@ export class ProductMediaController {
         bytes: file.buffer,
       }),
     };
+  }
+
+
+  @Post("media/:mediaId/alt-text")
+  @HttpCode(200)
+  @ApiExcludeEndpoint()
+  async correctAltText(@Req() req:AuthRequest,@Param("mediaId") mediaId:string,@Headers("idempotency-key") key:string|undefined,@Body() raw:unknown){
+    if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
+    const parsed=productMediaAltTextCorrectionSchema.safeParse(raw);
+    if(!parsed.success||!mediaId||mediaId.length>128||!key||!/^[A-Za-z0-9:_-]{8,128}$/.test(key))throw new ApiProblem(400,"VALIDATION_FAILED","Valid accurate image description, review note and Idempotency-Key required.");
+    return {ok:true,data:await this.media.correctAltText(mediaId,req.actor.id,req.requestId,key,parsed.data)};
   }
 
   @Post("media/:mediaId/approve")
