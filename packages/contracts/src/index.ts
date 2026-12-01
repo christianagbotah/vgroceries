@@ -83,3 +83,5 @@ export * from "./transfer-event-journal";
 export * from "./transfer-custody-journal";
 
 export * from "./delivery-slot-schedule";
+
+export * from "./catalogue-launch-review";

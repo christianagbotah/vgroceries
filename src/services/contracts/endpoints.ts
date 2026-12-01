@@ -42,6 +42,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.inventory.expiry.verified":{method:"GET",path:"/inventory/expiry"},
   "admin.reports.verified":{method:"GET",path:"/admin/reports"},
   "admin.catalog.setup":{method:"POST",path:"/admin/catalog/products/{id}/setup",replayTransport:"headerOnly"},
+  "admin.catalog.launch-review":{method:"GET",path:"/admin/catalog/integrity/launch-review"},
   "admin.catalog.integrity":{method:"GET",path:"/admin/catalog/integrity/test-labelled"},
   "admin.audit.verified":{method:"GET",path:"/admin/audit"},
   "careers.list":{method:"GET",path:"/careers"},
