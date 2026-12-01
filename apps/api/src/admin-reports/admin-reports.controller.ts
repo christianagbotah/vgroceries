@@ -21,6 +21,11 @@ export function reportRange(raw:unknown){
 @UseGuards(AccessGuard)
 export class AdminReportsController{
  constructor(private readonly reports:AdminReportsService){}
+ @Get("operational-evidence") async operationalEvidence(@Req()req:AuthRequest,@Query()query:unknown){
+  if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
+  if(!z.strictObject({}).safeParse(query).success)throw new ApiProblem(400,"VALIDATION_FAILED","Operational evidence is a current snapshot without date filters.");
+  return {ok:true,data:await this.reports.operationalEvidence()};
+ }
  @Get() async view(@Req()req:AuthRequest,@Query()query:unknown){
   if(req.actor.role!=="admin")throw new ApiProblem(403,"FORBIDDEN","Administrator access required.");
   return {ok:true,data:await this.reports.view(reportRange(query))};

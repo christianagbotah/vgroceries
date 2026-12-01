@@ -654,3 +654,5 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Next release requires green integrated checks, available storage, verified backup and rollback; no unnecessary release per small change. Offsite recovery, actual catalogue/stock/suppliers/capacity and operational acceptance remain open.
 
 - [ ] Confirmed catalogue write versus failed refresh: separate read-only recovery and synthetic browser exact retry acceptance for both commands.
+
+- [ ] Current operational evidence admin report: read-only, strict fixed-category message and expired claim/payment counts, no recipient/provider identifiers or mutation. Tests and deployment pending.
