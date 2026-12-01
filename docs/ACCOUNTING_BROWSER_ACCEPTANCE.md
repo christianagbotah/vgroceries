@@ -1,0 +1,3 @@
+# Accounting browser acceptance (isolated)
+
+The browser harness mounts the actual custody journal panel, combined report and supplier document register with intercepted synthetic REST on localhost. It checks default-off commands, synthetic request and independent review presentation, exact CSV minor units, unposted/open/settled/reversed document states, invalid projection rejection and responsive scroll containment. The API foundation suite independently tests actual disposable PostgreSQL authorization and persistence. This is not live staff, provider, accounting policy or external settlement acceptance.
