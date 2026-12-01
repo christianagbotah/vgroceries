@@ -54,7 +54,7 @@ try{
   scenario=mode;const prior=requests;
   await page.getByRole("button",{name:"Refresh evidence",exact:true}).click();
   if(mode==="invalid"||mode==="pii"||mode==="duplicates")await page.getByText("Operational evidence could not be verified.",{exact:true}).waitFor();
-  else await page.getByRole("button",{name:/retry/i}).waitFor();
+  else await page.getByRole("button",{name:"Try again",exact:true}).waitFor();
   assert.ok(requests>prior);assert.equal(await page.getByRole("table").count(),0);assert.equal(await page.getByText("synthetic-forbidden-identifier").count(),0);
   scenario="valid";await page.getByRole("button",{name:"Refresh evidence",exact:true}).click();await row.waitFor();
  }
