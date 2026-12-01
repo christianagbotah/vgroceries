@@ -300,7 +300,7 @@ test("production OpenAPI documents the complete product-media lifecycle authorit
     "/api/v1/admin/catalog/products/{productId}/media/reorder",
     "/api/v1/admin/catalog/products/{productId}/media/brand-mode",
   ];
-  assert.equal(Object.keys(document.paths).length, 220);
+  assert.equal(Object.keys(document.paths).length, 221);
   for (const path of paths) {
     const operation = document.paths[path]?.post;
     assert.ok(operation, `missing ${path}`);
@@ -314,4 +314,30 @@ test("production OpenAPI documents the complete product-media lifecycle authorit
     "/api/v1/admin/catalog/products/{productId}/media/reorder",
     "/api/v1/admin/catalog/products/{productId}/media/brand-mode",
   ]) assert.ok(document.paths[path].post.requestBody, `${path} must document its request body`);
+});
+
+test("alt text correction is admin-only, stale-safe, replay-safe and preserves image approval and bytes",async()=>{
+ const admin=await login("admin-lifecycle@example.test"),manager=await login("inventory-lifecycle@example.test"),customer=await login("customer-lifecycle@example.test");
+ const product=await createProduct("alt-text-evidence-fixture");
+ const m=await uploaded(product.id,admin,[22,55,88],"Before description");
+ assert.equal((await approve(m.id,admin)).response.status,200);
+ const before=await db.productMedia.findUniqueOrThrow({where:{id:m.id}});
+ const path="/admin/catalog/media/"+m.id+"/alt-text";
+ const body={expectedAltText:before.altText,altText:"Reviewed blue synthetic product image",note:"Verified visible synthetic fixture",confirmedAccurate:true};
+ const save=(payload:unknown,key:string,auth=admin)=>request(path,payload,{...auth,"idempotency-key":key});
+ assert.equal((await save(body,"alt-unauth",{} as SessionHeaders)).response.status,401);
+ assert.equal((await save(body,"alt-customer",customer)).response.status,403);
+ assert.equal((await save(body,"alt-manager",manager)).response.status,403);
+ assert.equal((await request(path,body,admin)).response.status,400);
+ assert.equal((await save({...body,confirmedAccurate:false},"alt-unconfirmed")).response.status,400);
+ assert.equal((await save({...body,expectedAltText:"stale"},"alt-stale")).response.status,409);
+ const first=await save(body,"alt-correct-1");assert.equal(first.response.status,200,JSON.stringify(first.body));
+ assert.deepEqual((await save(body,"alt-correct-1")).body.data,first.body.data);
+ assert.equal((await save({...body,altText:"Changed retry"},"alt-correct-1")).response.status,409);
+ assert.equal((await save(body,"alt-stale-new-key")).response.status,409);
+ const after=await db.productMedia.findUniqueOrThrow({where:{id:m.id}});
+ assert.equal(after.altText,body.altText);
+ for(const field of ["status","storageKey","publicUrl","sha256","byteSize","width","height","approvedBy","approvedAt","galleryOrder"] as const)assert.deepEqual(after[field],before[field],field);
+ assert.equal(await db.auditEvent.count({where:{entityId:m.id,action:"media.alt_text.corrected"}}),1);
+ assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,false);
 });

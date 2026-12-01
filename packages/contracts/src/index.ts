@@ -85,3 +85,5 @@ export * from "./transfer-custody-journal";
 export * from "./delivery-slot-schedule";
 
 export * from "./catalogue-launch-review";
+
+export * from "./product-media-alt-text";

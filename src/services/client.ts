@@ -643,6 +643,14 @@ export const apiOps = {
     api<ImageGenerationJobView>("admin.product-media.generate", { query: { productId }, body: body as unknown as Record<string, unknown>, idempotencyKey }),
   productMediaGeneration: (jobId: string) =>
     api<ImageGenerationJobView>("admin.product-media.generation", { query: { jobId } }),
+  productMediaCorrectAltText:async(mediaId:string,productId:string,raw:unknown,key:string)=>{
+    if(!process.env.NEXT_PUBLIC_API_BASE_URL||isDemoStaffSessionActive())throw new ApiError("FORBIDDEN","Real administrator session required.");
+    const {productMediaAltTextCorrectionSchema,productMediaAltTextOutcomeSchema}=await import("../../packages/contracts/src/product-media-alt-text");
+    const body=productMediaAltTextCorrectionSchema.parse(raw);
+    const p=productMediaAltTextOutcomeSchema.safeParse(await api("admin.product-media.alt-text",{query:{mediaId},body,idempotencyKey:key}));
+    if(!p.success||p.data.mediaId!==mediaId||p.data.productId!==productId||p.data.altText!==body.altText)throw new ApiError("BAD_RESPONSE","Image metadata outcome unknown. Retry the unchanged request.");
+    return p.data;
+  },
   productMediaApprove: (mediaId: string) =>
     api<ProductMediaView>("admin.product-media.approve", { query: { mediaId }, body: {} }),
   productMediaReject: (mediaId: string) =>
