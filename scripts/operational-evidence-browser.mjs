@@ -41,8 +41,8 @@ async function mount(demo=false){
 }
 try{
  const page=await mount();
- const row=page.getByRole("row").filter({has:page.getByRole("rowheader",{name:"sms",exact:true})});
- await row.waitFor();
+ const row=page.locator("tbody tr").filter({has:page.locator("th").filter({hasText:/^sms$/i})});
+ try{await row.waitFor();}catch(e){console.error("SYNTHETIC_REPORT_STATE",JSON.stringify({requests,errors,unexpected,text:(await page.locator("body").innerText()).slice(0,1500)}));throw e;}
  assert.deepEqual((await row.getByRole("cell").allTextContents()).map(s=>s.trim()),["0","8","0 / 0 / 0","0","0","5"]);
  assert.ok(await page.getByText("Paid is the stored order projection, not an independent capture verification.",{exact:false}).isVisible());
  assert.equal(await page.getByRole("link",{name:"Fulfilment exceptions"}).getAttribute("href"),"/admin/fulfilment/exceptions");
