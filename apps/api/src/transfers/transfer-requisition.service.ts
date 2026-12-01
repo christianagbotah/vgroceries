@@ -11,6 +11,7 @@ import {normalizeAllocationQuantity} from "../inventory/allocation.values";
 import {mayActOnTransfer,type TransferActor} from "./transfer-policy";
 import {previewTransferReceipt} from "./transfer-receipt-preview";
 import {planTransferDiscrepancy,mayResolveLocatedMissing,type DiscrepancyKind} from "./transfer-discrepancy-policy";
+import {transferCustodyJournalWorkspaceSchema,type TransferCustodyJournalCommand} from "@variety/contracts";
 import {transferEventWorkspaceSchema,type TransferEventCommand} from "@variety/contracts";
 import {transferJournalReportSchema,type TransferJournalReportQuery} from "@variety/contracts";
 import {transferCustodyWorkspaceSchema,type TransferCustodyCommand} from "@variety/contracts";
@@ -465,8 +466,9 @@ export class TransferRequisitionService{
    const where={postingOn:{gte:new Date(scope.from+"T00:00:00Z"),lte:new Date(scope.to+"T00:00:00Z")},decision:{is:{outcome:"approved"}},period:{...(scope.sourceId?{sourceId:scope.sourceId}:{}),...(scope.destinationId?{destinationId:scope.destinationId}:{})}};
    const legacy=await tx.transferJournalRequest.findMany({where,include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
    const events=await tx.transferEventJournalRequest.findMany({where,include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
-   if(legacy.length+events.length>500)throw new ApiProblem(409,"CONFLICT","Narrow report filters to at most 500 approved journals across both accounting modes.");
-   const rows=[...legacy,...events.map(r=>({...r,kind:r.kind==="reversal"?"event_reversal":"event"}))].sort((a,b)=>a.postingOn.getTime()-b.postingOn.getTime()||a.id.localeCompare(b.id));
+   const custody=await tx.transferCustodyJournalRequest.findMany({where,include:{decision:true,period:true},orderBy:[{postingOn:"asc"},{id:"asc"}],take:501});
+   if(legacy.length+events.length+custody.length>500)throw new ApiProblem(409,"CONFLICT","Narrow report filters to at most 500 approved journals across all accounting modes.");
+   const rows=[...legacy,...events.map(r=>({...r,kind:r.kind==="reversal"?"event_reversal":"event"})),...custody.map(r=>({...r,kind:r.kind==="reversal"?"custody_reversal":"custody"}))].sort((a,b)=>a.postingOn.getTime()-b.postingOn.getTime()||a.id.localeCompare(b.id));
    const items=rows.map(r=>({journalId:r.id,transferId:r.transferId,periodId:r.periodId,sourceId:r.period.sourceId,destinationId:r.period.destinationId,kind:r.kind,reversalOfId:r.reversalOfId,postingOn:r.postingOn.toISOString().slice(0,10),approvedAt:r.decision?.decidedAt.toISOString(),reference:r.reference,totalMinor:r.totalMinor.toString(),lines:r.lines}));
    const total=rows.reduce((v,r)=>v+r.totalMinor,0n).toString();
    const parsed=transferJournalReportSchema.safeParse({scope,currency:"GHS",items,debitMinor:total,creditMinor:total,zeroValueCount:rows.filter(r=>r.totalMinor===0n).length,externalPostingCreated:false});
@@ -540,6 +542,56 @@ export class TransferRequisitionService{
   }
  }
 
+ private async custodyJournalView(tx:Prisma.TransactionClient,ctx:Awaited<ReturnType<TransferRequisitionService["journalScope"]>>){
+  const {row,actor,sourceId,destinationId}=ctx;
+  const sources=await tx.$queryRaw<Array<{custodyDecisionId:string;dispositionId:string;action:string;nominalMinor:string;resolvedOn:string;admissionId:string|null;admissionKind:string|null;quarantineAccount:string|null;activeJournalId:string|null}>>`SELECT d.id AS "custodyDecisionId",x.id AS "dispositionId",q.action,q."nominalValueMinor"::text AS "nominalMinor",to_char(d."decidedAt" AT TIME ZONE 'UTC','YYYY-MM-DD') AS "resolvedOn",a.admission_id AS "admissionId",a.admission_kind AS "admissionKind",a.quarantine_account AS "quarantineAccount",j.id AS "activeJournalId" FROM "TransferCustodyDecision" d JOIN "TransferCustodyRequest" q ON q.id=d."requestId" JOIN "InternalTransferDispositionDecision" x ON x.id=q."dispositionId" JOIN "InternalTransferDispositionRequest" z ON z.id=x."requestId" JOIN "InternalTransferDiscrepancy" o ON o.id=z."discrepancyId" LEFT JOIN LATERAL transfer_custody_accounting_source(d.id) a ON true LEFT JOIN LATERAL transfer_custody_journal_active(d.id) j ON true WHERE d.outcome='approved' AND o."transferId"=${row.id} ORDER BY d."decidedAt",d.id LIMIT 501`;
+  const periods=await tx.transferAccountingPeriod.findMany({where:{sourceId,destinationId,decision:{is:{outcome:"approved"}},closure:{is:null}},orderBy:[{from:"asc"},{id:"asc"}],take:101});
+  const journals=await tx.transferCustodyJournalRequest.findMany({where:{transferId:row.id},include:{decision:true},orderBy:[{requestedAt:"asc"},{id:"asc"}],take:501});
+  const open=periods.map(p=>({id:p.id,from:p.from.toISOString().slice(0,10),to:p.to.toISOString().slice(0,10),quarantineAccount:p.quarantineInventory}));
+  const parsed=transferCustodyJournalWorkspaceSchema.safeParse({transferId:row.id,actorId:actor.id,commandsEnabled:process.env.INTERNAL_TRANSFER_CUSTODY_JOURNALS_ENABLED==="true",sources:sources.map(({quarantineAccount,...s})=>({...s,periodId:open.find(p=>s.admissionId&&p.quarantineAccount===quarantineAccount&&p.from<=s.resolvedOn&&p.to>=s.resolvedOn)?.id??null})),periods:open,journals:journals.map(j=>({id:j.id,custodyDecisionId:j.custodyDecisionId,periodId:j.periodId,admissionId:j.admissionAggregateId??j.admissionEventId,admissionKind:j.admissionAggregateId?"aggregate":"event",kind:j.kind,reversalOfId:j.reversalOfId,postingOn:j.postingOn.toISOString().slice(0,10),lines:j.lines,totalMinor:j.totalMinor.toString(),reference:j.reference,note:j.note,requestedBy:j.requestedBy,requestedAt:j.requestedAt.toISOString(),decision:j.decision?{id:j.decision.id,outcome:j.decision.outcome,reviewedBy:j.decision.reviewedBy,reference:j.decision.reference,note:j.decision.note,decidedAt:j.decision.decidedAt.toISOString()}:null})),externalPostingCreated:false,fundsMoved:false});
+  if(!parsed.success)throw new ApiProblem(409,"CONFLICT","Custody journal evidence could not be reconciled.");return parsed.data;
+ }
+ async custodyJournal(req:AuthRequest,id:string){return this.db.$transaction(async tx=>this.custodyJournalView(tx,await this.journalScope(tx,req,id)),{timeout:20000});}
+ async custodyJournalCommand(req:AuthRequest,id:string,input:TransferCustodyJournalCommand,key:string){
+  if(process.env.INTERNAL_TRANSFER_CUSTODY_JOURNALS_ENABLED!=="true")throw new ApiProblem(503,"FEATURE_DISABLED","Custody journal commands are disabled.");
+  try{return await this.db.$transaction(async tx=>{
+   const ctx=await this.journalScope(tx,req,id),{actor,row}=ctx;
+   const hash=tokenHash(JSON.stringify(input)),base={reference:input.reference,note:input.note,requestKey:key,requestHash:hash};
+   const replay=(r:{requestKey:string;requestHash:string},who:string)=>{if(r.requestKey!==key||r.requestHash!==hash||who!==actor.id)throw conflict();};
+   const audit=async(entityId:string,action:string)=>tx.auditEvent.create({data:{actorId:actor.id,requestId:req.requestId,action:"transfer.custody_accounting_"+action,entityId,details:{transferId:id,reference:input.reference,externalPostingCreated:false,fundsMoved:false}}});
+   if(input.action==="decide"){
+    const j=await tx.transferCustodyJournalRequest.findFirst({where:{id:input.journalId,transferId:id},include:{decision:true,period:{include:{closure:true,decision:true}},custodyDecision:{include:{request:true}}}});
+    if(!j)throw missing();if(j.decision){replay(j.decision,j.decision.reviewedBy);return this.custodyJournalView(tx,ctx);}
+    if(j.period.closure||j.period.decision?.outcome!=="approved")throw conflict();
+    if([j.requestedBy,row.requestedBy,row.dispatch?.dispatchedBy,row.closure?.closedBy,j.custodyDecision.reviewedBy,j.custodyDecision.request.requestedBy].includes(actor.id)
+      ||await tx.internalTransferReceipt.findFirst({where:{transferId:id,receivedBy:actor.id},select:{id:true}})
+      ||await tx.internalTransferDiscrepancy.findFirst({where:{transferId:id,OR:[{observedBy:actor.id},{resolution:{is:{reviewedBy:actor.id}}},{dispositionRequests:{some:{decision:{is:{outcome:"approved"}},OR:[{requestedBy:actor.id},{decision:{is:{reviewedBy:actor.id}}}]}}}]},select:{id:true}}))throw deny();
+    const d=await tx.transferCustodyJournalDecision.create({data:{requestId:j.id,outcome:input.outcome,reviewedBy:actor.id,...base}});await audit(d.id,input.action);
+   }else{
+    const old=await tx.transferCustodyJournalRequest.findUnique({where:{transferId_requestKey:{transferId:id,requestKey:key}}});
+    if(old){replay(old,old.requestedBy);return this.custodyJournalView(tx,ctx);}
+    const w=await this.custodyJournalView(tx,ctx);
+    if(w.journals.some(j=>!j.decision)||w.journals.length>=500)throw conflict();
+    const period=w.periods.find(p=>p.id===input.periodId);if(!period)throw conflict();
+    let cid:string,posting:string,reverseId:string|null=null;
+    if(input.action==="submit"){
+     const s=w.sources.find(s=>s.custodyDecisionId===input.custodyDecisionId);
+     if(!s?.admissionId||s.activeJournalId||s.periodId!==period.id)throw conflict();cid=s.custodyDecisionId;posting=s.resolvedOn;
+    }else{
+     const j=w.journals.find(j=>j.id===input.journalId),s=w.sources.find(s=>s.activeJournalId===input.journalId);
+     if(!j||!s||j.totalMinor==="0"||input.postingOn<j.postingOn)throw conflict();cid=s.custodyDecisionId;posting=input.postingOn;reverseId=j.id;
+    }
+    if(posting<period.from||posting>period.to||posting>new Date().toISOString().slice(0,10))throw conflict();
+    const plan=await tx.$queryRaw<Array<{admission_aggregate_id:string|null;admission_event_id:string|null;expected_lines:Prisma.JsonValue;total_minor:string}>>`SELECT admission_aggregate_id,admission_event_id,expected_lines,total_minor::text FROM transfer_custody_journal_plan(${id},${cid},${period.id},${reverseId}::text,${posting}::date)`;
+    if(plan.length!==1||!Array.isArray(plan[0].expected_lines))throw conflict();
+    const p=plan[0],j=await tx.transferCustodyJournalRequest.create({data:{transferId:id,custodyDecisionId:cid,periodId:period.id,admissionAggregateId:p.admission_aggregate_id,admissionEventId:p.admission_event_id,kind:reverseId?"reversal":"original",reversalOfId:reverseId,postingOn:new Date(posting+"T00:00:00Z"),lines:p.expected_lines as Prisma.InputJsonValue,totalMinor:BigInt(p.total_minor),requestedBy:actor.id,...base}});await audit(j.id,input.action);
+   }
+   return this.custodyJournalView(tx,ctx);
+  },{timeout:20000});}catch(e){
+   if(e instanceof Prisma.PrismaClientKnownRequestError&&((e.code==="P2010"&&String(e.meta?.code)==="23514")||e.code==="P2004"||e.code==="P2002"))throw conflict();
+   throw e;
+  }
+ }
  private async ensureAdmissionReversible(tx:Prisma.TransactionClient,id:string,admissionId:string,mode:"aggregate"|"event"){
   const rows=await tx.$queryRaw<Array<{blocked:boolean}>>`SELECT EXISTS(SELECT 1 FROM "TransferCustodyJournalRequest" r LEFT JOIN "TransferCustodyJournalDecision" d ON d."requestId"=r.id WHERE r."transferId"=${id} AND (CASE WHEN ${mode}='aggregate' THEN r."admissionAggregateId" ELSE r."admissionEventId" END)=${admissionId} AND (d.id IS NULL OR (r.kind='original' AND d.outcome='approved' AND EXISTS(SELECT 1 FROM transfer_custody_journal_active(r."custodyDecisionId") a WHERE a.id=r.id)))) AS blocked`;
   if(rows[0]?.blocked)throw new ApiProblem(409,"CONFLICT","Reverse dependent custody recognition first.");

@@ -599,3 +599,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 ### 2026-11-30 — custody source and journal authority
 - [x] #303 exact CI 46461587655/API 46461586709 passed; isolated rehearsal 83 restored migrations plus 076, then 077 with 133 existing table fingerprints unchanged and unknown sources rejected. Merged 51b734ec00ef1b4bd6927eb788c3e38674c1d1ec. Integrated checks and release remain separate.
 - [ ] Custody journal database authority candidate: append-only requests and decisions, exact evidence, independent review, admission reversal dependency, period close protection, schema and integration regressions. API/UI/report/idempotent audit and isolated upgrade rehearsal still required; no operational activation.
+
+### 2026-11-30 — custody journal workspace candidate
+- [ ] #304 isolated migration rehearsal passed (133 existing table fingerprints unchanged, two empty new tables); initial API failure exposed a 500 on dependent admission reversal; explicit locked conflict checks added at 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13. Await exact CI/API.
+- [ ] Stacked workspace: authenticated custody commands and read evidence, idempotent replay, audit, administrator panel, combined report and exact OpenAPI. Verify isolated API/CI and real browser/operational acceptance.
+- [ ] Resolve late custody recognition/closed-period correction and physical custody vs period closure concurrency policy; do not activate accounting commands until accepted.
