@@ -70,7 +70,8 @@ describe("Physical Returns R1 browser authority",()=>{
     expect(restEndpoints["admin.physical-return.inspect"].method).toBe("POST");
     expect(invalidatesTags("admin.physical-return.receive")).toContain("returns");
     expect(invalidatesTags("admin.physical-return.inspect")).toContain("stock");
-    expect(readTags("admin.physical-returns")).toContain("returns");
+    expect(readTags("admin.physical-returns")).toEqual([]);
+    expect(readTags("admin.physical-return.detail")).toEqual([]);
   });
   test("mock transport refuses physically fabricated evidence",async()=>{
     const mock=new MockServiceAdapter();

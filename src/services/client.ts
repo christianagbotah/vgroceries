@@ -413,31 +413,82 @@ export const apiOps = {
       query:{claimId},body:body as unknown as Record<string,unknown>,idempotencyKey,
     }),
 
-  /* production Physical Returns R1 — confirmed receipt and terminal inspection */
-  physicalReturns: (query: {orderId?:string;page?:number;perPage?:number} = {}) =>
-    api<PhysicalReturnList>("admin.physical-returns", {query}),
-  physicalReturnReceive: (body:PhysicalReturnReceive,idempotencyKey:string) =>
-    api<PhysicalReturnView>("admin.physical-return.receive",{
-      body:body as unknown as Record<string,unknown>,idempotencyKey,
-    }),
-  physicalReturnQuarantine: (itemId:string,body:PhysicalReturnQuarantineRequest,idempotencyKey:string) =>
-    api<PhysicalReturnCustodyView>("admin.physical-return.quarantine",{
-      query:{itemId},body:body as unknown as Record<string,unknown>,idempotencyKey,
-    }),
-  physicalReturnResalePropose: (itemId:string,body:PhysicalReturnResalePropose,idempotencyKey:string) =>
-    api<PhysicalReturnResaleReviewView>("admin.physical-return.resale-propose",{
-      query:{itemId},body:body as unknown as Record<string,unknown>,idempotencyKey,
-    }),
-  physicalReturnResaleDecision: (itemId:string,body:PhysicalReturnResaleDecision,idempotencyKey:string) =>
-    api<PhysicalReturnResaleReviewView>("admin.physical-return.resale-decision",{
-      query:{itemId},body:body as unknown as Record<string,unknown>,idempotencyKey,
-    }),
-  physicalReturnDetail: (returnId:string) =>
-    api<PhysicalReturnView>("admin.physical-return.detail",{query:{returnId}}),
-  physicalReturnInspect: (returnId:string,body:PhysicalReturnInspect,idempotencyKey:string) =>
-    api<PhysicalReturnView>("admin.physical-return.inspect",{
-      query:{returnId},body:body as unknown as Record<string,unknown>,idempotencyKey,
-    }),
+  /* Physical return evidence is real-admin only, strictly validated, and bound to the requested resource. */
+  physicalReturns: async (query: {orderId?:string;page?:number;perPage?:number} = {}):Promise<PhysicalReturnList> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnQuerySchema,physicalReturnListSchema}=await import("../../packages/contracts/src/physical-returns");
+    const scope=physicalReturnQuerySchema.parse(query);
+    const p=physicalReturnListSchema.safeParse(await api("admin.physical-returns",{query:scope}));
+    if(!p.success||p.data.page!==scope.page||p.data.perPage!==scope.perPage||
+       p.data.items.length>scope.perPage||p.data.total<p.data.items.length||
+       (scope.orderId&&p.data.items.some(r=>r.orderId!==scope.orderId)))
+      throw new ApiError("BAD_RESPONSE","Physical return ledger could not be verified.");
+    return p.data;
+  },
+  physicalReturnReceive: async (raw:PhysicalReturnReceive,idempotencyKey:string):Promise<PhysicalReturnView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnReceiveSchema,physicalReturnViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const body=physicalReturnReceiveSchema.parse(raw);
+    const p=physicalReturnViewSchema.safeParse(await api("admin.physical-return.receive",{body,idempotencyKey}));
+    const qty=(v:string)=>v.includes(".")?v.replace(/0+$/,"").replace(/\.$/,""):v;
+    if(!p.success||p.data.orderId!==body.orderId||p.data.status!=="received"||
+       (p.data.customerClaimId??null)!==(body.customerClaimId??null)||
+       p.data.reason!==body.reason||p.data.evidenceNote!==body.evidenceNote||
+       p.data.lines.length!==body.lines.length||body.lines.some(l=>!p.data.lines.some(r=>
+         r.orderLineId===l.orderLineId&&qty(r.quantity)===qty(l.quantity)&&r.condition===l.condition&&r.disposition==="awaiting_inspection")))
+      throw new ApiError("BAD_RESPONSE","Receipt outcome could not be verified. Retry the unchanged request.");
+    return p.data;
+  },
+  physicalReturnQuarantine: async (itemId:string,raw:PhysicalReturnQuarantineRequest,idempotencyKey:string):Promise<PhysicalReturnCustodyView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnQuarantineRequestSchema,physicalReturnCustodyViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const body=physicalReturnQuarantineRequestSchema.parse(raw);
+    const p=physicalReturnCustodyViewSchema.safeParse(await api("admin.physical-return.quarantine",{query:{itemId},body,idempotencyKey}));
+    if(!p.success||p.data.itemId!==itemId||p.data.custodyNote!==body.custodyNote)
+      throw new ApiError("BAD_RESPONSE","Quarantine outcome could not be verified. Retry unchanged request.");
+    return p.data;
+  },
+  physicalReturnResalePropose: async (itemId:string,raw:PhysicalReturnResalePropose,idempotencyKey:string):Promise<PhysicalReturnResaleReviewView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnResaleProposeSchema,physicalReturnResaleReviewViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const body=physicalReturnResaleProposeSchema.parse(raw);
+    const p=physicalReturnResaleReviewViewSchema.safeParse(await api("admin.physical-return.resale-propose",{query:{itemId},body,idempotencyKey}));
+    if(!p.success||p.data.itemId!==itemId||p.data.status!=="pending"||p.data.evidenceNote!==body.evidenceNote||
+       p.data.decidedBy!==null||p.data.saleableLotId!==null||p.data.transferReceiptId!==null)
+      throw new ApiError("BAD_RESPONSE","Resale proposal outcome could not be verified. Retry unchanged request.");
+    return p.data;
+  },
+  physicalReturnResaleDecision: async (itemId:string,raw:PhysicalReturnResaleDecision,idempotencyKey:string):Promise<PhysicalReturnResaleReviewView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnResaleDecisionSchema,physicalReturnResaleReviewViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const body=physicalReturnResaleDecisionSchema.parse(raw);
+    const p=physicalReturnResaleReviewViewSchema.safeParse(await api("admin.physical-return.resale-decision",{query:{itemId},body,idempotencyKey}));
+    const approved=body.decision==="approve";
+    if(!p.success||p.data.itemId!==itemId||p.data.status!==(approved?"approved":"rejected")||
+       p.data.decisionNote!==body.decisionNote||!p.data.decidedBy||!p.data.decidedAt||
+       p.data.decidedBy===p.data.proposedBy||
+       (approved?(!p.data.saleableLotId||!p.data.transferReceiptId):(p.data.saleableLotId!==null||p.data.transferReceiptId!==null)))
+      throw new ApiError("BAD_RESPONSE","Resale decision outcome could not be verified. Retry unchanged request.");
+    return p.data;
+  },
+  physicalReturnDetail: async (returnId:string):Promise<PhysicalReturnView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const p=physicalReturnViewSchema.safeParse(await api("admin.physical-return.detail",{query:{returnId}}));
+    if(!p.success||p.data.id!==returnId)throw new ApiError("BAD_RESPONSE","Receipt evidence could not be verified.");
+    return p.data;
+  },
+  physicalReturnInspect: async (returnId:string,raw:PhysicalReturnInspect,idempotencyKey:string):Promise<PhysicalReturnView> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const {physicalReturnInspectSchema,physicalReturnViewSchema}=await import("../../packages/contracts/src/physical-returns");
+    const body=physicalReturnInspectSchema.parse(raw);
+    const p=physicalReturnViewSchema.safeParse(await api("admin.physical-return.inspect",{query:{returnId},body,idempotencyKey}));
+    if(!p.success||p.data.id!==returnId||p.data.status!=="inspected"||p.data.inspectionSummary!==body.summary||
+       p.data.lines.length!==body.lines.length||body.lines.some(l=>!p.data.lines.some(r=>r.id===l.itemId&&
+         r.disposition===l.disposition&&r.inspectionNote===l.note&&r.inspectedAt!==null)))
+      throw new ApiError("BAD_RESPONSE","Inspection outcome could not be verified. Retry unchanged request.");
+    return p.data;
+  },
 
   // Only callable with an explicitly enabled, real email-recovery backend.
   passwordRecoveryRequest: (email: string) =>

@@ -150,6 +150,31 @@ describe("production HTTP contract", () => {
     expect(calls).toHaveLength(0);
   });
 
+  test("all physical-return authority commands use header-only replay and exact strict bodies", async () => {
+    const http = new HttpServiceAdapter(`${base}/api/v1`);
+    const key = "physical-return-wire-test";
+    const commands = [
+      {op:"admin.physical-return.receive",query:{},path:"/admin/physical-returns",
+       body:{orderId:"order-a",reason:"Synthetic receipt",evidenceNote:"Verified synthetic physical goods in quarantine",lines:[{orderLineId:"line-a",quantity:"1",condition:"sealed"}]}},
+      {op:"admin.physical-return.inspect",query:{returnId:"return-a"},path:"/admin/physical-returns/return-a/inspect",
+       body:{summary:"Synthetic final inspection",lines:[{itemId:"item-a",disposition:"quarantine",note:"Verified synthetic quarantine evidence"}]}},
+      {op:"admin.physical-return.quarantine",query:{itemId:"item-a"},path:"/admin/physical-returns/items/item-a/quarantine",
+       body:{custodyNote:"Verified synthetic physical custody evidence"}},
+      {op:"admin.physical-return.resale-propose",query:{itemId:"item-a"},path:"/admin/physical-returns/items/item-a/resale-review",
+       body:{safetyClassification:"non_food_factory_sealed",factorySealIntact:true,tamperAndContaminationAbsent:true,sourceTraceabilityVerified:true,expiryAndStorageVerified:true,evidenceNote:"Verified synthetic sealed non-food return and original expiry evidence"}},
+      {op:"admin.physical-return.resale-decision",query:{itemId:"item-a"},path:"/admin/physical-returns/items/item-a/resale-decision",
+       body:{decision:"reject",decisionNote:"Independent synthetic evidence review decision"}},
+    ];
+    for(const c of commands){
+      await http.request({op:c.op,query:c.query,body:c.body,idempotencyKey:key});
+      expect(calls.at(-1)?.path).toBe("/api/v1"+c.path);
+      expect(calls.at(-1)?.key).toBe(key);
+      expect(calls.at(-1)?.body).toEqual(c.body);
+      await expect(http.request({op:c.op,query:c.query,body:{...c.body,refundMinor:1},idempotencyKey:key})).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+    }
+    expect(calls).toHaveLength(5);
+  });
+
   test("conflicting header and body keys are rejected before sending", async () => {
     await expect(new HttpServiceAdapter(`${base}/api/v1`).request({ op: "checkout.complete", body: checkout,
       idempotencyKey: "different-key" })).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT" });
