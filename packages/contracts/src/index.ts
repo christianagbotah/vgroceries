@@ -79,3 +79,5 @@ export * from "./transfer-custody";
 export * from "./transfer-journal-report";
 
 export * from "./transfer-event-journal";
+
+export * from "./transfer-custody-journal";

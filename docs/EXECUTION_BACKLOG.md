@@ -595,3 +595,19 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] #302 exact candidate CI 46439405273/API 46439405382 passed; merged 46812a6e1ef9214b4525da498bb61efacdecfb52 with exact tree match. Pure custody accounting policy only.
 - [ ] Read-only custody source reconstruction against approved active aggregate/event journals, nominal allocation and actual approved custody evidence: candidate migration and integration regression. Exact CI/restore rehearsal required; no mutation or route activation.
 - [ ] Persistent custody journal request/decision/reversal authority, admission dependency, period closure, contract/UI/report and external GL/operational acceptance. Independent encrypted offsite recovery remains outstanding.
+
+### 2026-11-30 — custody source and journal authority
+- [x] #303 exact CI 46461587655/API 46461586709 passed; isolated rehearsal 83 restored migrations plus 076, then 077 with 133 existing table fingerprints unchanged and unknown sources rejected. Merged 51b734ec00ef1b4bd6927eb788c3e38674c1d1ec. Integrated checks and release remain separate.
+- [ ] Custody journal database authority candidate: append-only requests and decisions, exact evidence, independent review, admission reversal dependency, period close protection, schema and integration regressions. API/UI/report/idempotent audit and isolated upgrade rehearsal still required; no operational activation.
+
+### 2026-11-30 — custody journal workspace candidate
+- [ ] #304 isolated migration rehearsal passed (133 existing table fingerprints unchanged, two empty new tables); initial API failure exposed a 500 on dependent admission reversal; explicit locked conflict checks added at 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13. Await exact CI/API.
+- [ ] Stacked workspace: authenticated custody commands and read evidence, idempotent replay, audit, administrator panel, combined report and exact OpenAPI. Verify isolated API/CI and real browser/operational acceptance.
+- [ ] Resolve late custody recognition/closed-period correction and physical custody vs period closure concurrency policy; do not activate accounting commands until accepted.
+
+### 2026-12-01 — custody workspace and supplier reconciliation integration
+- [x] #304 corrected exact head 0b1114f950dc28b71c7b9aeb33bfeb5c88276a13 passed CI 46531920621/API 46531920635; migration 078 isolated rehearsal preserved 133 existing table fingerprints and two new empty tables. Merged aa0b89fcbd7a335147456f2bb3063037a01f3be8; integrated checks 46533296254/46533296270 passed.
+- [x] #305 exact head 3d2145e47aa8d04d998dee32ed414bc53b46c459 passed CI 46533740276/API 46533740262; merged c8e0235e9f6e4514a501db7d265b5d0ff4a3230f with identical tested tree. Protected custody workspace, combined reports and CSV; commands default off.
+- [x] #306 original exact head 6b28d5f837f4094dcdcb2e4a926d740027bb0496 passed CI 46533213125/API 46533213334. Reconciled shared OpenAPI with #305; verify fresh integrated head before merge.
+- [ ] RC50 package/deployment: exact combined source, additive 077/078, new fresh backup, isolated restore, shared capacity check, rollback and protected route/bundle checks. RC49 remains live; 83 static page HTTP checks and 16 actual protected API GET checks passed; authenticated browser acceptance is separate.
+- [ ] Independent offsite encrypted recovery destination and authorized financial acceptance; no live stock/financial command activation or fabricated transactions.
