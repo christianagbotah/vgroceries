@@ -45,6 +45,12 @@ class OffsiteTests(unittest.TestCase):
     def tearDown(self):self.tmp.cleanup()
     def write_config(self):
         self.config.write_text(json.dumps(self.cfg));self.config.chmod(0o600)
+    def test_streaming_digest_handles_multiple_chunks(self):
+        payload = b"synthetic-recovery-bytes" * 100000
+        path = self.root / "hash-test"
+        path.write_bytes(payload)
+        self.assertEqual(m.digest(path), hashlib.sha256(payload).hexdigest())
+
     def test_verified_copy_and_restore(self):
         cfg=m.load_config(self.config,self.uid);p,h=m.newest(self.source,self.uid)
         fake=FakeRestic(p,h,cfg["repositoryId"])
