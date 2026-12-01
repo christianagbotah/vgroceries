@@ -1,5 +1,6 @@
 import {Inject,Injectable} from "@nestjs/common";
 import {Prisma} from "@prisma/client";
+import {operationalEvidenceSchema,type OperationalEvidence} from "@variety/contracts";
 import type {ReportBundleView} from "@variety/contracts";
 import {API_CONFIG,type ApiConfig} from "../config";
 import {Database} from "../database/database";
@@ -19,6 +20,42 @@ const quantity=(value:unknown)=>{
 @Injectable()
 export class AdminReportsService{
  constructor(private readonly db:Database,@Inject(API_CONFIG)private readonly config:ApiConfig){}
+
+ async operationalEvidence():Promise<OperationalEvidence>{
+  return this.db.$transaction(async tx=>{
+   // This is an all-time current-state exception snapshot, not a dated sales report.
+   // No customer identity, message contents, destinations, provider IDs or amounts.
+   await tx.$executeRawUnsafe("SET TRANSACTION READ ONLY");
+   const [clock]=await tx.$queryRaw<Array<{asOf:Date}>>`SELECT now() AS "asOf"`;
+   const messages=await tx.$queryRaw<OperationalEvidence["messages"]>`
+    WITH channels(channel) AS (VALUES ('sms'),('email'),('whatsapp'))
+    SELECT c.channel,count(m.id)::int AS total,
+     count(m.id) FILTER(WHERE m.status='pending')::int AS pending,
+     count(m.id) FILTER(WHERE m.status='sending' AND m."lastErrorCode"='accepted_awaiting_delivery')::int AS "acceptedAwaitingDelivery",
+     count(m.id) FILTER(WHERE m.status='sending' AND m."lastErrorCode"='provider_outcome_unknown')::int AS "outcomeUnknown",
+     count(m.id) FILTER(WHERE m.status='sending' AND m."lastErrorCode"='attempt_started')::int AS "attemptStarted",
+     count(m.id) FILTER(WHERE m.status='sending' AND (m."lastErrorCode" IS NULL OR m."lastErrorCode" NOT IN ('accepted_awaiting_delivery','provider_outcome_unknown','attempt_started')))::int AS "otherSending",
+     count(m.id) FILTER(WHERE m.status='delivered')::int AS delivered,
+     count(m.id) FILTER(WHERE m.status='failed')::int AS failed,
+     count(m.id) FILTER(WHERE m.status='suppressed')::int AS suppressed
+    FROM channels c LEFT JOIN "CustomerMessageDelivery" m ON m.channel=c.channel GROUP BY c.channel ORDER BY c.channel`;
+   const [expiredClaims]=await tx.$queryRaw<Array<OperationalEvidence["expiredClaims"]>>`
+    SELECT count(*)::int AS "reservationRows",
+     count(DISTINCT o.id) FILTER(WHERE o."paymentStatus"='succeeded')::int AS "paidProjectionOrders",
+     count(DISTINCT o.id) FILTER(WHERE o."paymentStatus"='pending')::int AS "pendingPaymentOrders",
+     count(DISTINCT o.id) FILTER(WHERE o."paymentStatus" NOT IN ('succeeded','pending'))::int AS "otherOrders",
+     count(*) FILTER(WHERE r."claimType"='order' AND o.id IS NULL)::int AS "missingOrderRows",
+     count(*) FILTER(WHERE r."claimType"<>'order')::int AS "nonOrderRows"
+    FROM "Reservation" r LEFT JOIN "Order" o ON r."claimType"='order' AND o.id=r."claimId"
+    WHERE r.state='active' AND r."expiresAt"<=now()`;
+   const [payments]=await tx.$queryRaw<Array<OperationalEvidence["payments"]>>`
+    SELECT (SELECT count(*)::int FROM "PaymentAttempt" WHERE status='pending') AS "pendingAttempts",
+     (SELECT count(*)::int FROM "PaymentAttempt" WHERE "settlementState"='exception') AS "settlementExceptions",
+     (SELECT count(*)::int FROM "Order" WHERE "paymentStatus"='requires_review') AS "ordersRequiringReview"`;
+   return operationalEvidenceSchema.parse({asOf:clock.asOf.toISOString(),scope:"connected_database_current",messages,expiredClaims,payments});
+  },{isolationLevel:Prisma.TransactionIsolationLevel.RepeatableRead,timeout:10000});
+ }
+
  async view(range:ReportRange):Promise<ReportBundleView>{
   const {from,to,start,end,days}=range;
   const location=this.config.stockLocationId;

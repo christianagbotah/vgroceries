@@ -40,6 +40,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.procurement.suppliers.create":{method:"POST",path:"/admin/suppliers",replayTransport:"headerOnly"},
   "admin.procurement.suppliers.update":{method:"POST",path:"/admin/suppliers/{id}/update",replayTransport:"headerOnly"},
   "admin.inventory.expiry.verified":{method:"GET",path:"/inventory/expiry"},
+  "admin.reports.operational-evidence":{method:"GET",path:"/admin/reports/operational-evidence"},
   "admin.reports.verified":{method:"GET",path:"/admin/reports"},
   "admin.catalog.setup":{method:"POST",path:"/admin/catalog/products/{id}/setup",replayTransport:"headerOnly"},
   "admin.catalog.launch-review":{method:"GET",path:"/admin/catalog/integrity/launch-review"},

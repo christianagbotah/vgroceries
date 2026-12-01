@@ -165,3 +165,30 @@ test("new checkout racing publication withdrawal either reserves first or fails 
   else{assert.equal(withdrawal.r.status,409,JSON.stringify(withdrawal.body));assert.equal(checkout.r.status,201,JSON.stringify(checkout.body));assert.equal(product.published,true);assert.equal(await db.order.count(),1);assert.ok(await db.reservation.count()>0);}
  }finally{if(old===undefined)delete process.env.CATALOGUE_WITHDRAWAL_ENABLED;else process.env.CATALOGUE_WITHDRAWAL_ENABLED=old;}
 });
+
+test("operational evidence is administrator-only, counts expired claims and redacts external delivery evidence",async()=>{
+ const token=await native("customer-a@example.test"),admin=await native("admin-commerce@example.test");
+ const auth={authorization:"Bearer "+token},staff={authorization:"Bearer "+admin};
+ const created=await complete(collectionBody(),"operational-evidence-order",auth);assert.equal(created.r.status,201);
+ const id=created.body.data.orderId;
+ // Fixture only: expire the existing claim without changing its active state.
+ await db.reservation.updateMany({where:{claimId:id},data:{expiresAt:new Date(Date.now()-60000)}});
+ const before=await db.reservation.count({where:{claimId:id,state:"active"}});
+ assert.ok(before>0);
+ const statuses=[["sending","accepted_awaiting_delivery"],["sending","provider_outcome_unknown"],["sending","attempt_started"],["suppressed","dispatch_evidence_invalid"]] as const;
+ const fixtureIds=statuses.map((_,i)=>"operational-evidence-message-"+i);
+ await db.customerMessageDelivery.createMany({data:statuses.map(([status,lastErrorCode],i)=>({id:fixtureIds[i],sourceEventId:fixtureIds[i],channel:"sms",recipientFingerprint:"synthetic-private-fingerprint-"+i,recipientEncrypted:"synthetic-private-recipient-"+i,templateKey:"synthetic-template",status,attempts:status==="sending"?1:0,lastErrorCode,providerMessageId:i===0?"synthetic-private-provider":null}))});
+ const get=async(headers:Record<string,string>={})=>{const r=await fetch(base+"/api/v1/admin/reports/operational-evidence",{headers});return {r,body:await r.json()};};
+ assert.equal((await get()).r.status,401);assert.equal((await get(auth)).r.status,403);
+ const result=await get(staff);assert.equal(result.r.status,200,JSON.stringify(result.body));
+ const data=result.body.data;
+ assert.equal(data.scope,"connected_database_current");
+ assert.ok(data.expiredClaims.reservationRows>=before);
+ assert.ok(data.expiredClaims.otherOrders>=1);
+ const sms=data.messages.find((x:any)=>x.channel==="sms");
+ assert.ok(sms.acceptedAwaitingDelivery>=1&&sms.outcomeUnknown>=1&&sms.attemptStarted>=1&&sms.suppressed>=1);
+ assert.equal(sms.total,sms.pending+sms.acceptedAwaitingDelivery+sms.outcomeUnknown+sms.attemptStarted+sms.otherSending+sms.delivered+sms.failed+sms.suppressed);
+ assert.doesNotMatch(JSON.stringify(data),/synthetic-private|recipientEncrypted|providerMessageId/);
+ assert.equal(await db.reservation.count({where:{claimId:id,state:"active"} }),before);
+ assert.equal(await db.customerMessageDelivery.count({where:{id:{in:fixtureIds}}}),4);
+});

@@ -87,3 +87,5 @@ export * from "./delivery-slot-schedule";
 export * from "./catalogue-launch-review";
 
 export * from "./product-media-alt-text";
+
+export * from "./operational-evidence";
