@@ -142,6 +142,14 @@ jobs:
           bun build scripts/fixtures/purchase-form-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-purchase-form-harness.js
           node scripts/purchase-form-browser.mjs http://127.0.0.1:3000 /tmp/vg-purchase-form-harness.js
 
+      - name: Custody and supplier accounting browser acceptance (synthetic REST only)
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
+        run: |
+          bun build scripts/fixtures/accounting-browser-harness.tsx --target browser --define 'process.env.NEXT_PUBLIC_API_BASE_URL="/api/v1"' --define 'process.env.NEXT_PUBLIC_CACHE_TTL_MS="0"' --outfile /tmp/vg-accounting-harness.js
+          node scripts/accounting-browser.mjs http://127.0.0.1:3000 /tmp/vg-accounting-harness.js
+
       # Candidate only: this does not deploy or authorize a production cutover.
       - name: Package source-light storefront candidate (exact SHA)
         shell: bash
