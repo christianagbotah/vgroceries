@@ -40,7 +40,7 @@ function buildRequest(base: string, req: ServiceRequest, body: Record<string, un
       query.delete(screenKey);
     }
   }
-  const suffix = method === "GET" && query.size > 0 ? `?${query}` : "";
+  const suffix = (method === "GET" || (protocol === "mock" && req.op === "payments.initiate")) && query.size > 0 ? `?${query}` : "";
   return { url: `${base.replace(/\/+$/, "")}${path}${suffix}`, method };
 }
 
