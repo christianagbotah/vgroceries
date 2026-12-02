@@ -142,6 +142,21 @@ export default function CheckoutStatusPage() {
     }
   };
 
+  const simulateProviderOutcome = async (outcome: "succeeded" | "failed") => {
+    if (process.env.NEXT_PUBLIC_API_BASE_URL || !order || initiating ||
+        electronicPaymentPhase(order) !== "verifying") return;
+    setInitiating(true);
+    setInitiationError(null);
+    try {
+      await apiOps.paymentOutcome(id, outcome);
+      await load();
+    } catch (e) {
+      setInitiationError(e instanceof ApiError ? e.message : "Could not simulate the provider response.");
+    } finally {
+      setInitiating(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-10 pt-8">
@@ -168,6 +183,11 @@ export default function CheckoutStatusPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-8">
+      {!process.env.NEXT_PUBLIC_API_BASE_URL ? (
+        <div className="mb-4 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm font-semibold text-amber-950" role="note">
+          DEMO ONLY — fictional order and simulated payment. No money is transferred.
+        </div>
+      ) : null}
       {/* headline state */}
       <div className="rounded-2xl border bg-card p-5 sm:p-6" role="status" aria-live="polite">
         {order.fulfilmentStatus === "cancelled" ? (
@@ -244,14 +264,14 @@ export default function CheckoutStatusPage() {
 
       {needsAction ? (
         <div className="mt-4 rounded-2xl border border-warning/40 bg-warning/10 p-4 sm:p-5">
-          <h2 className="font-semibold">Secure payment · {formatMoney(order.totalMinor)}</h2>
+          <h2 className="font-semibold">{process.env.NEXT_PUBLIC_API_BASE_URL ? "Secure payment" : "Simulated payment"} · {formatMoney(order.totalMinor)}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {PAYMENT_METHOD_LABELS[order.paymentMethod]} to Variety Groceries. The provider handles the payment screen; Variety never collects card or wallet secrets in this page.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="lg" className="h-12" onClick={startPayment} disabled={initiating}>
               {initiating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShieldQuestion className="size-5" aria-hidden />}
-              {initiating ? "Opening secure payment…" : "Continue to secure payment"}
+              {initiating ? "Opening secure payment…" : process.env.NEXT_PUBLIC_API_BASE_URL ? "Continue to secure payment" : "Start simulated payment"}
             </Button>
           </div>
           {paymentMessage ? <p role="status" className="mt-3 rounded-lg bg-white/70 p-3 text-sm text-foreground">{paymentMessage}</p> : null}
@@ -268,6 +288,15 @@ export default function CheckoutStatusPage() {
             Do not start another payment or approve a second prompt for this order. A pending transaction is not proof of payment, and a provider access error is not proof of failure.
           </p>
           {paymentMessage ? <p role="status" className="mt-3 text-sm">{paymentMessage}</p> : null}
+          {!process.env.NEXT_PUBLIC_API_BASE_URL ? (
+            <div className="mt-3 space-y-2 border-t pt-3">
+              <p className="text-sm font-medium">Demo provider outcome — no real charge.</p>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" disabled={initiating || refreshing} onClick={() => void simulateProviderOutcome("succeeded")}>Simulate payment success</Button>
+                <Button type="button" variant="outline" disabled={initiating || refreshing} onClick={() => void simulateProviderOutcome("failed")}>Simulate payment failure</Button>
+              </div>
+            </div>
+          ) : null}
           {error ? <p role="alert" className="mt-2 text-sm text-destructive">Unable to refresh: {error}. Do not pay again.</p> : null}
           <p role="status" aria-live="polite" className="mt-2 text-xs text-muted-foreground">{refreshing ? "Checking our verified order status…" : lastChecked ? `Last checked ${formatDateTime(lastChecked)} UTC. Awaiting verified provider evidence.` : "Awaiting verified provider evidence."}</p>
           <div className="mt-3 grid grid-cols-2 gap-2">

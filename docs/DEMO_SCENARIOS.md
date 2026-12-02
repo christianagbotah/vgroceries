@@ -106,3 +106,5 @@ records.
 
 ## Presentation freeze — 2026-12-02
 Use an isolated fictional rehearsal, not the real checkout or actual inventory. The browser walkthrough identified category counts missing from the mock categories response and slug filters using only category IDs. Both are corrected in the mock adapter contract; production catalogue authority is unchanged. Verify the candidate artifact before replacing the presentation runtime. Actual client acceptance and commercial activation remain separate.
+
+The fictional electronic checkout status explicitly labels the simulation. Start simulated payment, then choose Simulate payment success or failure. The command is unavailable in the compiled production adapter; real payments still require provider verification.
