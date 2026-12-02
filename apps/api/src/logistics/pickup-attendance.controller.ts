@@ -1,10 +1,10 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiExcludeController } from "@nestjs/swagger";
-import { replayKeySchema } from "@variety/contracts";
+import { replayKeySchema, pickupAttendanceCommandSchema } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
 import { AccessGuard } from "../identity/access.guard";
 import type { AuthRequest } from "../identity/identity.service";
-import { PickupAttendanceService, pickupAttendanceInputSchema } from "./pickup-attendance.service";
+import { PickupAttendanceService } from "./pickup-attendance.service";
 
 /**
  * Admin-only first rollout. Do not assume a location-scoped staff permission
@@ -21,22 +21,22 @@ export class AdminPickupAttendanceController {
       throw new ApiProblem(403, "FORBIDDEN", "Administrator access required.");
   }
 
-  @Get()
+  @Get() @Header("Cache-Control", "private, no-store")
   async list(@Req() req: AuthRequest, @Param("orderId") orderId: string) {
     this.admin(req);
     return { ok: true, data: await this.attendance.list(orderId) };
   }
 
-  @Get("context")
+  @Get("context") @Header("Cache-Control", "private, no-store")
   async context(@Req() req: AuthRequest, @Param("orderId") orderId: string) {
     this.admin(req);
     return { ok: true, data: await this.attendance.context(orderId) };
   }
 
-  @Post() @HttpCode(200)
+  @Post() @HttpCode(200) @Header("Cache-Control", "private, no-store")
   async record(@Req() req: AuthRequest, @Param("orderId") orderId: string, @Body() raw: unknown) {
     this.admin(req);
-    const parsed = pickupAttendanceInputSchema.safeParse(raw);
+    const parsed = pickupAttendanceCommandSchema.safeParse(raw);
     if (!parsed.success)
       throw new ApiProblem(400, "VALIDATION_FAILED", "Invalid pickup attendance evidence.",
         parsed.error.issues.map(issue => ({

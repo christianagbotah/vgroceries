@@ -24,7 +24,7 @@ import { physicalReturnReceiveSchema,physicalReturnInspectSchema,physicalReturnQ
 import { pickupAppointmentViewSchema,bookPickupAppointmentRequestSchema,
   cancelPickupAppointmentRequestSchema,pickupAppointmentPolicyInputSchema,
   pickupCentreClosureInputSchema } from "./pickup-appointments";
-import { pickupAttendanceInputSchema } from "./pickup-attendance";
+import { pickupAttendanceCommandSchema } from "./pickup-attendance";
 import { loginRequestSchema, registerRequestSchema } from "./identity";
 import { requestAdjustmentSchema, decideAdjustmentSchema } from "./inventory-adjustments";
 import { paymentInitiationRequestSchema } from "./payments";
@@ -687,7 +687,7 @@ export const requestSchemas: Record<string, z.ZodTypeAny> = {
   "pickup.appointment.cancel": withoutTransportReplay(cancelPickupAppointmentRequestSchema),
   "admin.logistics.pickup-policy.save": withoutTransportReplay(pickupAppointmentPolicyInputSchema),
   "admin.logistics.pickup-closures.save": withoutTransportReplay(pickupCentreClosureInputSchema),
-  "admin.logistics.pickup-attendance.record": withoutTransportReplay(pickupAttendanceInputSchema),
+  "admin.logistics.pickup-attendance.record": pickupAttendanceCommandSchema,
   "account.return-claim.create": withoutTransportReplay(customerReturnClaimRequestSchema),
   "account.return-claim.cancel": withoutTransportReplay(customerReturnClaimCancelSchema),
   "admin.return-claim.decision": withoutTransportReplay(customerReturnClaimDecisionSchema),

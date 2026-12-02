@@ -113,7 +113,7 @@ import type {
   TeamRow,
   ZoneView,
   ShipmentListItem, ShipmentDetailView, PickupCollectRequest, PickupCollectResponse,
-  PickupAttendanceInput, PickupAttendanceRecord, PickupAttendanceContext,
+  PickupAttendanceCommand, PickupAttendanceRecord, PickupAttendanceContext,
   LogisticsNodeView,
   LogisticsLaneView,
   DeliveryWorkflowView,
@@ -732,14 +732,34 @@ export const apiOps = {
     api<RouteSimulationResponse>("admin.logistics.route-rule.simulate", { body: body as unknown as Record<string, unknown> }),
 
   /* admin-only, evidence-only pickup attendance: never handover authority */
-  pickupAttendance: (orderId: string) =>
-    api<PickupAttendanceRecord[]>("admin.logistics.pickup-attendance", { query: { orderId } }),
-  pickupAttendanceContext: (orderId: string) =>
-    api<PickupAttendanceContext>("admin.logistics.pickup-attendance.context", { query: { orderId } }),
-  pickupAttendanceRecord: (orderId: string, body: PickupAttendanceInput, idempotencyKey: string) =>
-    api<PickupAttendanceRecord>("admin.logistics.pickup-attendance.record", {
-      query: { orderId }, body: body as Record<string, unknown>, idempotencyKey,
-    }),
+  pickupAttendance: async (orderId: string): Promise<PickupAttendanceRecord[]> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const { pickupAttendanceRecordSchema } = await import("../../packages/contracts/src/pickup-attendance");
+    const parsed = pickupAttendanceRecordSchema.array().max(50).safeParse(await api("admin.logistics.pickup-attendance", { query: { orderId } }));
+    if (!parsed.success || parsed.data.some(row => row.orderId !== orderId))
+      throw new ApiError("BAD_RESPONSE", "Attendance evidence could not be verified.");
+    return parsed.data;
+  },
+  pickupAttendanceContext: async (orderId: string): Promise<PickupAttendanceContext> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const { pickupAttendanceContextSchema } = await import("../../packages/contracts/src/pickup-attendance");
+    const parsed = pickupAttendanceContextSchema.safeParse(await api("admin.logistics.pickup-attendance.context", { query: { orderId } }));
+    if (!parsed.success) throw new ApiError("BAD_RESPONSE", "Booking evidence could not be verified.");
+    return parsed.data;
+  },
+  pickupAttendanceRecord: async (orderId: string, raw: PickupAttendanceCommand, idempotencyKey: string): Promise<PickupAttendanceRecord> => {
+    if (!process.env.NEXT_PUBLIC_API_BASE_URL || isDemoStaffSessionActive()) throw new ApiError("FORBIDDEN", "A real administrator session is required.");
+    const { pickupAttendanceCommandSchema, pickupAttendanceRecordSchema } = await import("../../packages/contracts/src/pickup-attendance");
+    const body = pickupAttendanceCommandSchema.parse(raw);
+    const parsed = pickupAttendanceRecordSchema.safeParse(await api("admin.logistics.pickup-attendance.record", { query: { orderId }, body, idempotencyKey }));
+    if (!parsed.success || parsed.data.orderId !== orderId ||
+        parsed.data.appointmentBookedAt !== body.expectedBooking.bookedAt ||
+        parsed.data.startsAt !== body.expectedBooking.startsAt || parsed.data.endsAt !== body.expectedBooking.endsAt ||
+        parsed.data.kind !== body.observation.kind || parsed.data.reason !== body.observation.reason ||
+        parsed.data.note !== (body.observation.note ?? null))
+      throw new ApiError("BAD_RESPONSE", "Attendance outcome could not be verified. Retry the same reviewed request.");
+    return parsed.data;
+  },
 
   /* shipment execution — L2 read-only list/detail and gated verified customer handover */
   logisticsShipments: (query: { page?: number; perPage?: number; status?: ShipmentListItem["status"] } = {}) =>

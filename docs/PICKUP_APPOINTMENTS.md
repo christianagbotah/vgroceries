@@ -99,3 +99,10 @@ Deploy the additive schema only after protected UAT backup and migration
 rehearsal. Both feature flags stay off until a separate activation approval.
 Application deployments must not silently flip them. Disabled appointments
 must continue to show earlier stored history without generating fake slots.
+
+### Booking-bound attendance commands
+The administrator attendance POST requires an exact reviewed booking snapshot (bookedAt, startsAt, endsAt) and the observation. The order lock rejects a replacement booking with 409 before recording evidence. The full booking and observation form the replay hash; an exact committed replay returns the original evidence even after rescheduling. The interface retains the exact reviewed request/key for unconfirmed writes and requires a successful refresh before discarding it. No pickup activation or physical collection/payment authority changes.
+
+The synthetic browser harness checks disabled command gates, stable reviewed booking and idempotency key after a failed POST and changed booking, confirmed-write/failed-refresh distinction, and a fresh review of the replacement appointment. It does not contact production or simulate physical handover.
+
+The shared browser validation uses the exact booking-bound command schema and sends the replay key only in the Idempotency-Key header. Private attendance reads bypass browser TTL caching and use no-store HTTP responses. The real staff adapter validates response shape and verifies returned order, booking, reason and note before accepting a command as committed.

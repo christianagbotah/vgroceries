@@ -173,7 +173,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.logistics.shipment.collect": {"method": "POST", "path": "/admin/logistics/shipments/{shipmentId}/collect"},
   "admin.logistics.pickup-attendance": {"method": "GET", "path": "/admin/logistics/orders/{orderId}/pickup-attendance"},
   "admin.logistics.pickup-attendance.context": {"method": "GET", "path": "/admin/logistics/orders/{orderId}/pickup-attendance/context"},
-  "admin.logistics.pickup-attendance.record": {"method": "POST", "path": "/admin/logistics/orders/{orderId}/pickup-attendance"},
+  "admin.logistics.pickup-attendance.record": {"method": "POST", "path": "/admin/logistics/orders/{orderId}/pickup-attendance", "replayTransport": "headerOnly"},
   "admin.dispatch.queue": {"method": "GET", "path": "/dispatch/queue"},
   "admin.dispatch.assign": {"method": "POST", "path": "/dispatch/assign"},
   "admin.dispatch.job.action": {"method": "POST", "path": "/dispatch/jobs/{jobId}/actions"},

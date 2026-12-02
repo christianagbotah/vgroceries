@@ -5,7 +5,7 @@ import { AlertTriangle, CalendarClock, ClipboardCheck, History, RefreshCw } from
 import { apiOps, ApiError } from "@/services/client";
 import {
   pickupAttendanceInputSchema,
-  type PickupAttendanceContext, type PickupAttendanceInput, type PickupAttendanceRecord,
+  type PickupAttendanceContext, type PickupAttendanceInput, type PickupAttendanceRecord, type PickupAttendanceCommand,
 } from "@/services/contracts";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -39,6 +39,10 @@ function labelFor(reason: string) {
 
 /** Embedded in admin shipment details; observations never represent collection or refund authority. */
 export function PickupAttendancePanel({ orderId }: { orderId: string }) {
+  return <PickupAttendanceForm key={orderId} orderId={orderId} />;
+}
+
+function PickupAttendanceForm({ orderId }: { orderId: string }) {
   const { toast } = useToast();
   const [context, setContext] = useState<PickupAttendanceContext | null>(null);
   const [rows, setRows] = useState<PickupAttendanceRecord[]>([]);
@@ -52,6 +56,9 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
   const replayKey = useRef("");
+  const [reviewed, setReviewed] = useState<PickupAttendanceCommand | null>(null);
+  const [uncertain, setUncertain] = useState(false);
+  const [checkedAfterError, setCheckedAfterError] = useState(false);
 
   const refresh = useCallback(async (active: () => boolean = () => true) => {
     setLoading(true);
@@ -63,6 +70,7 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
       if (!active()) return;
       setContext(nextContext);
       setRows(nextRows);
+      setCheckedAfterError(true);
     } catch (e) {
       if (active()) setLoadError(e instanceof ApiError ? e.message : "Could not refresh pickup attendance records.");
     } finally {
@@ -77,16 +85,16 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
   }, [refresh]);
 
   function changeKind(next: Kind) {
-    if (saving) return;
+    if (saving || uncertain) return;
     setKind(next);
     setReason(next === "late_arrival" ? "customer_arrived_after_start" : "customer_not_present");
-    setConfirm(false); setSaveError(null); setSuccess(null); replayKey.current = "";
+    setConfirm(false); setReviewed(null); setSaveError(null); setSuccess(null); replayKey.current = "";
   }
   function changeReason(value: string) {
-    setReason(value); setConfirm(false); setSaveError(null); replayKey.current = "";
+    setReason(value); setConfirm(false); setReviewed(null); setSaveError(null); replayKey.current = "";
   }
   function changeNote(value: string) {
-    setNote(value); setConfirm(false); setSaveError(null); replayKey.current = "";
+    setNote(value); setConfirm(false); setReviewed(null); setSaveError(null); replayKey.current = "";
   }
 
   const current = context?.appointment;
@@ -100,14 +108,14 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
   });
 
   async function save() {
-    if (!eligible || !confirm || !requested.success || saving) return;
-    setSaving(true); setSaveError(null);
+    if (!confirm || !reviewed || saving || loading || (!eligible && !uncertain)) return;
+    setSaving(true); setSaveError(null); setCheckedAfterError(false);
     if (!replayKey.current) replayKey.current = crypto.randomUUID();
     try {
-      const record = await apiOps.pickupAttendanceRecord(orderId, requested.data, replayKey.current);
+      const record = await apiOps.pickupAttendanceRecord(orderId, reviewed, replayKey.current);
       setRows(previous => [record, ...previous.filter(item => item.id !== record.id)]);
       setSuccess("Attendance observation recorded. The order and parcel collection status are unchanged.");
-      setConfirm(false); setNote(""); replayKey.current = "";
+      setConfirm(false); setReviewed(null); setUncertain(false); setNote(""); replayKey.current = "";
       toast({ title: "Observation recorded", description: "Saved as permanent internal staff evidence." });
       // The server is authoritative. Refresh only after the commit; an optional
       // failed refresh must not imply that the successful write was rolled back.
@@ -120,8 +128,11 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
         setLoadError("Observation saved. Refresh the records to see the latest server status.");
       }
     } catch (e) {
-      setSaveError(e instanceof ApiError ? e.message :
-        "Could not confirm the observation. Refresh the records before retrying; unchanged retries reuse the same request key.");
+      // Keep the exact reviewed command and key even if the booking or
+      // subsequent reads change. A server-side replay is authoritative.
+      setUncertain(true);
+      setSaveError((e instanceof ApiError ? e.message + " " : "") +
+        "The write is not confirmed. Retry the same reviewed request or refresh to inspect the evidence.");
     } finally {
       setSaving(false);
     }
@@ -157,7 +168,7 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         <div>
           <Label htmlFor={"attendance-kind-" + orderId}>Observation</Label>
-          <Select value={kind} onValueChange={v => changeKind(v as Kind)} disabled={saving}>
+          <Select value={kind} onValueChange={v => changeKind(v as Kind)} disabled={saving || uncertain}>
             <SelectTrigger id={"attendance-kind-" + orderId} className="mt-1 min-h-11"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem className="min-h-11" value="late_arrival">Late arrival</SelectItem>
@@ -167,7 +178,7 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
         </div>
         <div>
           <Label htmlFor={"attendance-reason-" + orderId}>Reason</Label>
-          <Select value={reason} onValueChange={changeReason} disabled={saving}>
+          <Select value={reason} onValueChange={changeReason} disabled={saving || uncertain}>
             <SelectTrigger id={"attendance-reason-" + orderId} className="mt-1 min-h-11"><SelectValue /></SelectTrigger>
             <SelectContent>{reasons[kind].map(item =>
               <SelectItem key={item.value} className="min-h-11" value={item.value}>{item.label}</SelectItem>)}</SelectContent>
@@ -177,7 +188,7 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
       <div>
         <Label htmlFor={"attendance-note-" + orderId}>Additional observation (optional)</Label>
         <Textarea id={"attendance-note-" + orderId} className="mt-1 min-h-24 resize-y" rows={3} value={note} maxLength={350}
-          onChange={e => changeNote(e.target.value)} disabled={saving} autoComplete="off"
+          onChange={e => changeNote(e.target.value)} disabled={saving || uncertain} autoComplete="off"
           placeholder="Short factual note; avoid unnecessary personal details" />
         <p className="mt-1 text-xs text-muted-foreground">{note.length}/350 characters</p>
       </div>
@@ -186,15 +197,23 @@ export function PickupAttendancePanel({ orderId }: { orderId: string }) {
       {success ? <p role="status" className="rounded-lg border p-3 text-sm">{success}</p> : null}
       {confirm ? <div className="space-y-3 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm text-amber-950">
         <p className="font-semibold">Confirm permanent staff evidence</p>
+        {reviewed ? <p>Reviewed booking: {ghanaTime(reviewed.expectedBooking.startsAt)} – {ghanaTime(reviewed.expectedBooking.endsAt)} (Ghana time)</p> : null}
         <p>Record “{kind === "late_arrival" ? "Late arrival" : "Missed collection window"}” for this order? It cannot be edited or deleted. This will not mark the parcel collected, cancel the order, release stock or issue a refund.</p>
         <div className="flex flex-wrap gap-2">
-          <Button className="min-h-11" disabled={!eligible || !requested.success || saving} onClick={() => void save()}>
-            {saving ? "Recording…" : "Confirm & record"}
+          <Button className="min-h-11" disabled={saving || loading || (!eligible && !uncertain) || !reviewed} onClick={() => void save()}>
+            {saving ? "Recording…" : uncertain ? "Retry reviewed request" : "Confirm & record"}
           </Button>
-          <Button className="min-h-11" variant="outline" disabled={saving} onClick={() => setConfirm(false)}>Back</Button>
+          <Button className="min-h-11" variant="outline" disabled={saving || (uncertain && (!checkedAfterError || loading || !!loadError))}
+            onClick={() => { setConfirm(false); setReviewed(null); setUncertain(false); replayKey.current = ""; setSaveError(null); }}>
+            {uncertain ? "Return to refreshed evidence" : "Back"}
+          </Button>
         </div>
       </div> : <Button className="min-h-11 w-full sm:w-auto" variant="outline" disabled={!eligible || !requested.success}
-        onClick={() => { setSaveError(null); setSuccess(null); setConfirm(true); replayKey.current = crypto.randomUUID(); }}>
+        onClick={() => {
+          if (!current || !requested.success) return;
+          setReviewed({ expectedBooking: { bookedAt: current.bookedAt, startsAt: current.startsAt, endsAt: current.endsAt }, observation: requested.data });
+          setSaveError(null); setSuccess(null); setConfirm(true); setCheckedAfterError(false); replayKey.current = crypto.randomUUID();
+        }}>
         <CalendarClock className="size-4" aria-hidden /> Review attendance observation
       </Button>}
     </> : null}
