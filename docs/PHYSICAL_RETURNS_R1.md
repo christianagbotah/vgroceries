@@ -71,3 +71,6 @@ in a separate, immutable, non-saleable stock lot. It has a second
 default-OFF feature flag and requires verified one-lot depletion provenance.
 See `docs/PHYSICAL_RETURNS_R2A.md`. No resale, restock approval or refund
 is implemented by that extension.
+
+### Strict browser transport and verified evidence
+All five receipt, inspection, quarantine, resale proposal and resale decision commands use the existing strict REST JSON schema and carry the replay key in the HTTP header only. The browser verifies receipt/line/item identities and the outcome before presenting success; no demo fallback or browser TTL caching of private evidence. No inventory or refund authority changed.
