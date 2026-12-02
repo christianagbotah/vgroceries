@@ -9,8 +9,7 @@ All data is fictional. Reset any time from **/admin/demo → Reset all demo data
 2. **Cart**: add items (quick-add or product page), adjust quantities; unavailable items warn.
 3. **Checkout** `/checkout`: guest details, delivery (zone, slot, Ghana address with optional
    GhanaPostGPS) or collection; pay with **Mobile Money**; place order.
-4. **Payment**: on `/checkout/status/[id]` approve the payment prompt (customer roleplay) →
-   payment confirmed. Try “Payment was declined” on another order to see the failed path.
+4. **Payment**: on `/checkout/status/[id]` select Start simulated payment. Copy the fictional order ID from the URL; in a separate signed-in demo staff tab at `/admin/demo`, use Simulate provider success or failure. Return to the customer tab and refresh. No real provider is contacted.
 5. **Staff confirm**: `/admin/fulfilment` → *Awaiting confirmation* → Confirm.
 6. **Pick**: *To pick* → Start picking → FEFO lot suggestions appear (variant, unit, quantity, lot).
 7. **Pack** → then **Dispatch** `/admin/dispatch` → Assign rider (e.g. Abena Dufie).
@@ -107,4 +106,4 @@ records.
 ## Presentation freeze — 2026-12-02
 Use an isolated fictional rehearsal, not the real checkout or actual inventory. The browser walkthrough identified category counts missing from the mock categories response and slug filters using only category IDs. Both are corrected in the mock adapter contract; production catalogue authority is unchanged. Verify the candidate artifact before replacing the presentation runtime. Actual client acceptance and commercial activation remain separate.
 
-The fictional electronic checkout status explicitly labels the simulation. Start simulated payment, then choose Simulate payment success or failure. The command is unavailable in the compiled production adapter; real payments still require provider verification.
+The presenter controls are separate from customer checkout and unavailable in compiled production mode. The mock initiation uses the same strict header-only replay transport as the real initiation contract. Customer checkout never controls a payment outcome.

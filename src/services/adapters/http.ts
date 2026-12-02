@@ -92,7 +92,9 @@ export class HttpServiceAdapter implements ServiceAdapter {
     // can instead opt into header-only transport without changing checkout
     // or older mock contracts. Always validate the exact body sent on wire.
     const normalized = normalizedRequestBody(req);
-    const endpoint = this.protocol === "rest" ? restEndpoints[req.op] : undefined;
+    // Mock payments.initiate also consumes the strict initiation schema;
+    // the mock handler does not consume a JSON replay field.
+    const endpoint = this.protocol === "rest" || req.op === "payments.initiate" ? restEndpoints[req.op] : undefined;
     const body = endpoint?.replayTransport === "headerOnly" && normalized
       ? Object.fromEntries(Object.entries(normalized).filter(([field]) => field !== "idempotencyKey"))
       : normalized;

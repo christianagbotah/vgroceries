@@ -81,6 +81,16 @@ describe("production HTTP contract", () => {
     expect(calls[0].path).toBe("/api/mock/v1/catalog/product");
     expect(calls[0].query.get("slug")).toBe("farm-eggs");
   });
+  test("mock hosted payment initiation validates exact strict body and header-only key", async () => {
+    const mock = new HttpServiceAdapter(`${base}/api/mock/v1`, { protocol: "mock" });
+    await mock.request({ op: "payments.initiate", query: { orderId: "fictional-order" }, body: {}, idempotencyKey: "demo-payment-retry-key" });
+    expect(calls[0].path).toBe("/api/mock/v1/payments/initiate");
+    expect(calls[0].query.get("orderId")).toBe("fictional-order");
+    expect(calls[0].key).toBe("demo-payment-retry-key");
+    expect(calls[0].body).toEqual({});
+    await expect(mock.request({ op: "payments.initiate", query: { orderId: "fictional-order" }, body: { amountMinor: 1 }, idempotencyKey: "demo-payment-retry-key" })).rejects.toMatchObject({code:"VALIDATION_FAILED"});
+    expect(calls).toHaveLength(1);
+  });
   test("checkout body keys become the REST idempotency header", async () => {
     await new HttpServiceAdapter(`${base}/api/v1`).request({ op: "checkout.complete", body: checkout });
     expect(calls[0].key).toBe("wire-test-1");

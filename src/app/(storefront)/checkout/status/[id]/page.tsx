@@ -142,21 +142,6 @@ export default function CheckoutStatusPage() {
     }
   };
 
-  const simulateProviderOutcome = async (outcome: "succeeded" | "failed") => {
-    if (process.env.NEXT_PUBLIC_API_BASE_URL || !order || initiating ||
-        electronicPaymentPhase(order) !== "verifying") return;
-    setInitiating(true);
-    setInitiationError(null);
-    try {
-      await apiOps.paymentOutcome(id, outcome);
-      await load();
-    } catch (e) {
-      setInitiationError(e instanceof ApiError ? e.message : "Could not simulate the provider response.");
-    } finally {
-      setInitiating(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="mx-auto max-w-2xl px-4 pb-10 pt-8">
@@ -288,15 +273,6 @@ export default function CheckoutStatusPage() {
             Do not start another payment or approve a second prompt for this order. A pending transaction is not proof of payment, and a provider access error is not proof of failure.
           </p>
           {paymentMessage ? <p role="status" className="mt-3 text-sm">{paymentMessage}</p> : null}
-          {!process.env.NEXT_PUBLIC_API_BASE_URL ? (
-            <div className="mt-3 space-y-2 border-t pt-3">
-              <p className="text-sm font-medium">Demo provider outcome — no real charge.</p>
-              <div className="flex flex-wrap gap-2">
-                <Button type="button" disabled={initiating || refreshing} onClick={() => void simulateProviderOutcome("succeeded")}>Simulate payment success</Button>
-                <Button type="button" variant="outline" disabled={initiating || refreshing} onClick={() => void simulateProviderOutcome("failed")}>Simulate payment failure</Button>
-              </div>
-            </div>
-          ) : null}
           {error ? <p role="alert" className="mt-2 text-sm text-destructive">Unable to refresh: {error}. Do not pay again.</p> : null}
           <p role="status" aria-live="polite" className="mt-2 text-xs text-muted-foreground">{refreshing ? "Checking our verified order status…" : lastChecked ? `Last checked ${formatDateTime(lastChecked)} UTC. Awaiting verified provider evidence.` : "Awaiting verified provider evidence."}</p>
           <div className="mt-3 grid grid-cols-2 gap-2">
