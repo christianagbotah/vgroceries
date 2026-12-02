@@ -370,8 +370,10 @@ export const apiOps = {
       body: payerPhone ? { payerPhone } : {},
       idempotencyKey,
     }),
-  paymentOutcome: (orderId: string, outcome: "succeeded" | "failed" | "pending") =>
-    api<PaymentOutcomeResponse>("checkout.payment-outcome", { body: { orderId, outcome } }),
+  paymentOutcome: (orderId: string, outcome: "succeeded" | "failed" | "pending") => {
+    if (process.env.NEXT_PUBLIC_API_BASE_URL) throw new ApiError("FORBIDDEN", "Simulated payment outcomes are available only in the fictional demo.");
+    return api<PaymentOutcomeResponse>("checkout.payment-outcome", { body: { orderId, outcome } });
+  },
   refreshHostedPayment: (orderId: string) => api<PublicOrder>("checkout.payment-refresh", { query: { orderId }, body: {} }),
   orderSmsUpdatesStatus: (orderId: string) => api<{state:"requested"|"revoked"|"not_requested"}>("checkout.sms-updates.status", { query: { orderId } }),
   revokeOrderSmsUpdates: (orderId: string) => api<{revoked:true}>("checkout.sms-updates.revoke", { query: { orderId }, body: {action:"revoke"} }),

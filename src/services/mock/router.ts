@@ -304,7 +304,7 @@ export async function handleApi(req: ApiRequest): Promise<ApiResult> {
           .filter((c) => c.isActive)
           .map((c) => {
             const count = store.products.filter((p) => p.categoryId === c.id && isProductPurchasable(store, p.id)).length;
-            return { id: c.id, slug: c.slug, name: c.name, description: c.description, tint: c.tint, isActive: c.isActive, availableProducts: count };
+            return { id: c.id, slug: c.slug, name: c.name, description: c.description, tint: c.tint, isActive: c.isActive, count, availableProducts: count };
           })
           .sort((a, b2) => a.name.localeCompare(b2.name)));
       }
@@ -316,7 +316,10 @@ export async function handleApi(req: ApiRequest): Promise<ApiResult> {
         const page = Math.max(1, Number(q("page") || 1));
         const perPage = Math.min(48, Number(q("perPage") || 12));
         let items = store.products.filter((p) => p.isPublished && isProductPurchasable(store, p.id));
-        if (category) items = items.filter((p) => p.categoryId === category);
+        if (category) {
+          const categoryId = store.categories.find((c) => c.isActive && (c.id === category || c.slug === category))?.id;
+          items = items.filter((p) => p.categoryId === categoryId);
+        }
         if (search) {
           items = items.filter((p) =>
             `${p.name} ${p.shortDescription} ${p.tags.join(" ")}`.toLowerCase().includes(search)

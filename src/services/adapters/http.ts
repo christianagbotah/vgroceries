@@ -40,7 +40,7 @@ function buildRequest(base: string, req: ServiceRequest, body: Record<string, un
       query.delete(screenKey);
     }
   }
-  const suffix = method === "GET" && query.size > 0 ? `?${query}` : "";
+  const suffix = (method === "GET" || (protocol === "mock" && req.op === "payments.initiate")) && query.size > 0 ? `?${query}` : "";
   return { url: `${base.replace(/\/+$/, "")}${path}${suffix}`, method };
 }
 
@@ -92,7 +92,9 @@ export class HttpServiceAdapter implements ServiceAdapter {
     // can instead opt into header-only transport without changing checkout
     // or older mock contracts. Always validate the exact body sent on wire.
     const normalized = normalizedRequestBody(req);
-    const endpoint = this.protocol === "rest" ? restEndpoints[req.op] : undefined;
+    // Mock payments.initiate also consumes the strict initiation schema;
+    // the mock handler does not consume a JSON replay field.
+    const endpoint = this.protocol === "rest" || req.op === "payments.initiate" ? restEndpoints[req.op] : undefined;
     const body = endpoint?.replayTransport === "headerOnly" && normalized
       ? Object.fromEntries(Object.entries(normalized).filter(([field]) => field !== "idempotencyKey"))
       : normalized;

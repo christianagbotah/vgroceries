@@ -185,6 +185,18 @@ async function conforms<T>(name: string, schema: ZodType, op: string, query?: Re
 }
 
 await conforms("catalog", shopPageDataSchema, "catalog.list", { perPage: "6" });
+{
+  const categories = await httpOp<Array<{ id: string; slug: string; count: number; availableProducts: number }>>("catalog.categories");
+  check("category counts are numeric and agree with availability", categories.length > 0 && categories.every(c => Number.isInteger(c.count) && c.count >= 0 && c.count === c.availableProducts));
+  const category = categories.find(c => c.count > 0);
+  if (!category) throw Error("No nonempty fictional category");
+  const byId = await httpOp<Paged<unknown>>("catalog.list", { category: category.id, perPage: "48" });
+  const bySlug = await httpOp<Paged<unknown>>("catalog.list", { category: category.slug, perPage: "48" });
+  check("category slug and id select the same available products", byId.total === category.count && bySlug.total === byId.total && JSON.stringify(bySlug.items) === JSON.stringify(byId.items));
+  const missing = await httpOp<Paged<unknown>>("catalog.list", { category: "nonexistent-demo-category" });
+  check("unknown category returns an empty list", missing.total === 0 && missing.items.length === 0);
+}
+
 await conforms("zones", zoneViewSchema.array(), "checkout.zones");
 await conforms("dashboard", dashboardViewSchema, "admin.dashboard");
 await conforms("admin returns", adminReturnRowSchema.array(), "admin.returns");

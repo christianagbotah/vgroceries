@@ -5,6 +5,8 @@ import { apiOps, ApiError } from "@/services/client";
 import { useStaff } from "@/features/staff/role-context";
 import { LoadingState, ErrorState } from "@/components/shared/states";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { electronicPaymentPhase } from "@/features/checkout/electronic-payment-state";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
@@ -22,6 +24,7 @@ export default function AdminDemoPage() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [lastResult, setLastResult] = useState<string | null>(null);
+  const [providerOrder, setProviderOrder] = useState("");
 
   const load = async () => {
     try {
@@ -69,6 +72,23 @@ export default function AdminDemoPage() {
       toast({ title: `Scenario “${name}” applied` });
     } catch (e) {
       toast({ title: "Scenario failed", description: e instanceof ApiError ? e.message : undefined, variant: "destructive" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const simulateProvider = async (outcome: "succeeded" | "failed") => {
+    if (process.env.NEXT_PUBLIC_API_BASE_URL || !can("demo.controls") || !providerOrder.trim() || busy !== null) return;
+    setBusy("provider");
+    try {
+      const order = await apiOps.orderStatus(providerOrder.trim());
+      if (electronicPaymentPhase(order) !== "verifying") throw new Error("Start the simulated payment on the customer status page first.");
+      await apiOps.paymentOutcome(order.id, outcome);
+      const verified = await apiOps.orderStatus(order.id);
+      setLastResult(`Fictional order ${verified.reference}: ${verified.paymentStatus}. No money transferred.`);
+      toast({ title: "Simulated provider outcome recorded", description: "Refresh the fictional customer order status." });
+    } catch (e) {
+      toast({ title: "Simulation not recorded", description: e instanceof Error ? e.message : "Check the fictional order.", variant: "destructive" });
     } finally {
       setBusy(null);
     }
@@ -180,6 +200,23 @@ export default function AdminDemoPage() {
           ))}
         </CardContent>
       </Card>
+
+      {!process.env.NEXT_PUBLIC_API_BASE_URL && can("demo.controls") ? (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base">Simulate provider response — fictional orders only</CardTitle>
+            <CardDescription>After starting the simulated payment in checkout, copy the order ID from its status URL. This never transfers money.</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            <Label htmlFor="demo-provider-order">Fictional order ID</Label>
+            <Input id="demo-provider-order" value={providerOrder} onChange={e => setProviderOrder(e.target.value)} placeholder="ord_…" disabled={busy !== null} />
+            <div className="flex flex-wrap gap-2">
+              <Button disabled={busy !== null || !providerOrder.trim()} onClick={() => void simulateProvider("succeeded")}>Simulate provider success</Button>
+              <Button variant="outline" disabled={busy !== null || !providerOrder.trim()} onClick={() => void simulateProvider("failed")}>Simulate provider failure</Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
 
       {lastResult ? (
         <Card>

@@ -168,6 +168,11 @@ export default function CheckoutStatusPage() {
 
   return (
     <div className="mx-auto max-w-2xl px-4 pb-10 pt-8">
+      {!process.env.NEXT_PUBLIC_API_BASE_URL ? (
+        <div className="mb-4 rounded-xl border border-amber-400 bg-amber-50 p-3 text-sm font-semibold text-amber-950" role="note">
+          DEMO ONLY — fictional order and simulated payment. No money is transferred.
+        </div>
+      ) : null}
       {/* headline state */}
       <div className="rounded-2xl border bg-card p-5 sm:p-6" role="status" aria-live="polite">
         {order.fulfilmentStatus === "cancelled" ? (
@@ -244,14 +249,14 @@ export default function CheckoutStatusPage() {
 
       {needsAction ? (
         <div className="mt-4 rounded-2xl border border-warning/40 bg-warning/10 p-4 sm:p-5">
-          <h2 className="font-semibold">Secure payment · {formatMoney(order.totalMinor)}</h2>
+          <h2 className="font-semibold">{process.env.NEXT_PUBLIC_API_BASE_URL ? "Secure payment" : "Simulated payment"} · {formatMoney(order.totalMinor)}</h2>
           <p className="mt-1 text-sm text-muted-foreground">
             {PAYMENT_METHOD_LABELS[order.paymentMethod]} to Variety Groceries. The provider handles the payment screen; Variety never collects card or wallet secrets in this page.
           </p>
           <div className="mt-3 flex flex-wrap gap-2">
             <Button size="lg" className="h-12" onClick={startPayment} disabled={initiating}>
               {initiating ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <ShieldQuestion className="size-5" aria-hidden />}
-              {initiating ? "Opening secure payment…" : "Continue to secure payment"}
+              {initiating ? "Opening secure payment…" : process.env.NEXT_PUBLIC_API_BASE_URL ? "Continue to secure payment" : "Start simulated payment"}
             </Button>
           </div>
           {paymentMessage ? <p role="status" className="mt-3 rounded-lg bg-white/70 p-3 text-sm text-foreground">{paymentMessage}</p> : null}

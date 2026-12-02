@@ -436,6 +436,7 @@ function slotLabel(store: VgStore, slotId: string): string | undefined {
 
 export function methodLabel(m: PaymentMethod): string {
   return {
+    electronic: "Electronic payment",
     mobile_money: "Mobile Money",
     card_hosted: "hosted card checkout",
     bank_transfer: "bank transfer",
