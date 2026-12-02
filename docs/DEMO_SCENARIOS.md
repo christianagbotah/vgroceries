@@ -103,3 +103,6 @@ All data is fictional. Reset any time from **/admin/demo → Reset all demo data
 2 cashier sessions · 5 riders · 4 delivery jobs · 3 providers · 3 returns · 3 refunds · 8 staff ·
 5 seeded AI suggestions · audit trail. Every figure on dashboards/reports derives from these
 records.
+
+## Presentation freeze — 2026-12-02
+Use an isolated fictional rehearsal, not the real checkout or actual inventory. The browser walkthrough identified category counts missing from the mock categories response and slug filters using only category IDs. Both are corrected in the mock adapter contract; production catalogue authority is unchanged. Verify the candidate artifact before replacing the presentation runtime. Actual client acceptance and commercial activation remain separate.
