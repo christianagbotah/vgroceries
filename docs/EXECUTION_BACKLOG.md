@@ -687,3 +687,13 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Completed reviewed dependency-only cleanup across six inactive historical API deployments; 1,229 package groups removed, 1,818,849,280 allocated bytes. Each group matched a downloaded and independently verified RC55 runtime recovery archive; no original application build, database, uploaded media or active runtime removed. Current RC56 and RC55 rollback remain retained.
 - [x] Rechecked public and independent portal HTTP endpoints, both API database readiness responses, required services, and retention triggers after cleanup.
 - [ ] Remaining historical deployment directories still require exact whole-runtime recovery, independent service/rollback consolidation and review of unique content. Two reviewed API deployments had no matching eligible groups. Preserve those files; no force deletion. Full authenticated workflows, media acceptance and offsite restore remain separate checks.
+
+### 2026-12-03 — legacy runtime recovery and worktree cache cleanup
+- [x] Recovered and verified five non-main historical source/overlay commits as annotated GitHub tags; mainline commits remain in GitHub history. Added `docs/LEGACY_RELEASE_RECOVERY_INDEX.md` mapping the legacy release roots and service retention decisions.
+- [x] Removed 1,614,524,416 allocated bytes of ignored `apps/api/node_modules` from three inactive development worktrees while preserving all dirty source changes and tests.
+- [x] Removed 60,903,424 allocated bytes of ignored contracts dependency caches from two inactive worktrees.
+- [x] Removed 1,045,352,448 allocated bytes of unused dependencies from the inactive POS web-readiness snapshot; preserved source, `.next`, lockfiles and its active environment symlink.
+- [ ] Retire inactive portal and POS API runtime snapshots only after final lock/reference/protected-data preflight; keep active and previous runtime roots as documented.
+- [ ] Resolve shared root `node_modules` link between the checkout-reliability and continuation worktrees without losing either worktree's source changes.
+- [ ] Audit old L3/L4 and dispatch test database directories independently; preserve all data until confirmed disposable.
+- [ ] Complete post-retirement API, portal, worker, database, media and rollback acceptance checks.

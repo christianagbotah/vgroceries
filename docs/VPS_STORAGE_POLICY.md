@@ -12,3 +12,6 @@ The canonical GitHub-built runtime is subject to marker-change and scheduled ret
 
 ## Verification and reporting
 Record initial and final project allocation, actual shared-filesystem free-space change, each removed path and size, preserved dependencies and hold reasons, exact release and recovery evidence, service readiness, database connectivity, and outstanding acceptance checks. Keep detailed host inventory in protected local audit logs; public documentation must remain sanitized. Do not treat service activity or a health endpoint as proof of a completed authenticated business transaction or backup restore.
+
+## Legacy release source recovery index
+The per-directory provenance, GitHub source commits/tags, active/previous runtime exceptions and retirement gates are maintained in [LEGACY_RELEASE_RECOVERY_INDEX.md](LEGACY_RELEASE_RECOVERY_INDEX.md). A source commit/tag is a rebuild anchor, not proof of a byte-identical archived binary. Keep active/previous runtime copies until the corresponding GitHub-built artifact and rollback path are verified.
