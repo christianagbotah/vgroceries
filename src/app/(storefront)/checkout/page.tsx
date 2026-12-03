@@ -756,7 +756,7 @@ export default function CheckoutPage() {
         </div>
 
         {/* summary */}
-        <aside className="h-fit min-w-0 space-y-3 rounded-xl border bg-card p-4 lg:sticky lg:top-32" aria-label="Order summary">
+        <aside className="h-fit min-w-0 space-y-3 rounded-xl border bg-card p-4 lg:sticky lg:top-[calc(var(--storefront-sticky-height,5rem)+1rem)]" aria-label="Order summary">
           <h2 className="font-semibold">Order summary</h2>
           <ul className="space-y-2 text-sm">
             {lines.map((l) => (

@@ -46,8 +46,14 @@ try{
    await page.evaluate(()=>window.scrollTo(0,Math.min(350,document.documentElement.scrollHeight-innerHeight)));
    await page.waitForFunction(()=>scrollY>100);
    const headerBottom=await row.evaluate(e=>e.getBoundingClientRect().bottom);
-   const a=await aside.boundingBox();
-   assert.ok(a&&a.y>=headerBottom+10,"manual contents overlaps sticky row "+width);
+   const geometry=await aside.evaluate(e=>{
+     const r=e.getBoundingClientRect(), grid=e.parentElement.getBoundingClientRect();
+     return {y:r.top,height:r.height,gridTop:grid.top,gridBottom:grid.bottom,offset:parseFloat(getComputedStyle(e).top)};
+   });
+   assert.ok(Math.abs(geometry.offset-headerBottom-16)<=2,"manual sticky offset must match header height");
+   // CSS sticky legitimately releases at the end of the article grid.
+   const expected=Math.min(Math.max(geometry.gridTop,geometry.offset),geometry.gridBottom-geometry.height);
+   assert.ok(Math.abs(geometry.y-expected)<=2,"manual contents position "+width);
   }
   await page.evaluate(()=>window.scrollTo(0,0));
   await page.waitForFunction(()=>scrollY===0);

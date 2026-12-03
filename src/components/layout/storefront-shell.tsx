@@ -190,7 +190,7 @@ export function StorefrontHeader() {
           </form>
 
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
-            <div className="hidden items-center gap-2 border-r pr-4 xl:flex">
+            <div className="hidden items-center gap-2 border-r pr-3 lg:flex">
               <MapPin className="size-5 text-primary" aria-hidden />
               <div className="text-[10px] leading-tight text-muted-foreground">Deliver to<br /><strong className="text-xs text-foreground">Accra, Ghana</strong></div>
             </div>
