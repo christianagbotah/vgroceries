@@ -682,3 +682,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Retire historical legacy deployments only after exact source and durable artifact recovery verification, effective restart dependency review and compatible rollback proof. Independent legacy services still use pre-pipeline runtimes; do not remove their dependencies. Keep unique source and private evidence protected.
 - [ ] Execute reviewed legacy dependency retirement only under the shared deployment lock; record exact recovered content and post-cleanup readiness. Current audit encountered an occupied shared lock; never bypass it.
 - [ ] Finish independent authenticated workflow, uploaded-media and restore acceptance; continue existing commercial and operational backlog.
+
+### 2026-12-03 — legacy dependency retirement execution
+- [x] Completed reviewed dependency-only cleanup across six inactive historical API deployments; 1,229 package groups removed, 1,818,849,280 allocated bytes. Each group matched a downloaded and independently verified RC55 runtime recovery archive; no original application build, database, uploaded media or active runtime removed. Current RC56 and RC55 rollback remain retained.
+- [x] Rechecked public and independent portal HTTP endpoints, both API database readiness responses, required services, and retention triggers after cleanup.
+- [ ] Remaining historical deployment directories still require exact whole-runtime recovery, independent service/rollback consolidation and review of unique content. Two reviewed API deployments had no matching eligible groups. Preserve those files; no force deletion. Full authenticated workflows, media acceptance and offsite restore remain separate checks.
