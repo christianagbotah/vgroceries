@@ -89,7 +89,7 @@ export default function SystemManualPage() {
         </div>
       </header>
       <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-7 xl:grid-cols-[310px_minmax(0,1fr)]">
-        <aside className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm lg:sticky lg:top-44" aria-label="Manual contents">
+        <aside className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm lg:sticky lg:top-[calc(var(--storefront-sticky-height,5rem)+1rem)]" aria-label="Manual contents">
           <div className="space-y-3 border-b px-4 pb-3 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-bold">Contents</h2>
@@ -100,7 +100,7 @@ export default function SystemManualPage() {
               <input type="search" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" placeholder="Search the manual" value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search manual topics"/>
             </label>
           </div>
-          <nav aria-label="Manual topics" className="max-h-64 space-y-4 overflow-y-auto overscroll-contain p-3 sm:max-h-80 lg:max-h-[max(12rem,calc(100dvh-19rem))]">
+          <nav aria-label="Manual topics" className="max-h-64 space-y-4 overflow-y-auto overscroll-contain p-3 sm:max-h-80 lg:max-h-[max(12rem,calc(100dvh-var(--storefront-sticky-height,5rem)-9rem))]">
             {filtered.length === 0 && <div className="px-2 py-4 text-sm text-muted-foreground">No matching topics. <button type="button" onClick={()=>setSearch("")} className="font-semibold text-primary underline">Clear search</button></div>}
             {filtered.map(section => (
               <div key={section.name}>
@@ -114,7 +114,7 @@ export default function SystemManualPage() {
             ))}
           </nav>
         </aside>
-        <article ref={articleRef} aria-labelledby="manual-topic-title" className="min-w-0 scroll-mt-48 overflow-hidden rounded-2xl border bg-card shadow-sm lg:scroll-mt-44">
+        <article ref={articleRef} aria-labelledby="manual-topic-title" className="min-w-0 scroll-mt-[calc(var(--storefront-sticky-height,7.5rem)+1rem)] overflow-hidden rounded-2xl border bg-card shadow-sm">
           <div className="border-b bg-muted/20 px-5 py-5 sm:px-7 sm:py-6 lg:px-8">
             <p className="text-xs font-semibold uppercase tracking-wide text-primary">{chapter.name}</p>
             <div className="mt-2 flex flex-col items-start justify-between gap-4 sm:flex-row">
