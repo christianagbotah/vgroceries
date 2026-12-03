@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
@@ -89,6 +89,20 @@ export function StorefrontHeader() {
   const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const stickyRow = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = stickyRow.current;
+    const shell = row?.parentElement;
+    if (!row || !shell) return;
+    const measure = () => shell.style.setProperty("--storefront-sticky-height", `${Math.ceil(row.getBoundingClientRect().height)}px`);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(row);
+    return () => {
+      observer.disconnect();
+      shell.style.removeProperty("--storefront-sticky-height");
+    };
+  }, []);
   const lines = useCart((s) => s.lines);
   const itemCount = lines.reduce((a, l) => a + Number(l.quantity), 0);
   const pathCategory = pathname.startsWith("/categories/") ? pathname.split("/")[2] ?? "" : "";
@@ -109,8 +123,8 @@ export function StorefrontHeader() {
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b border-black/5 bg-white/95 shadow-[0_4px_24px_rgba(8,61,42,0.05)] backdrop-blur-xl">
-      <div className="bg-[color:var(--brand-green-deep)] text-white">
+    <>
+      <div data-testid="storefront-announcement" className="bg-[color:var(--brand-green-deep)] text-white">
         <div className="mx-auto flex min-h-8 max-w-[1500px] items-center justify-between gap-3 px-4 text-[11px] font-semibold sm:text-xs">
           <p className="truncate">Fresh groceries for Accra homes · delivery and collection available in this demo</p>
           <div className="hidden items-center gap-4 md:flex">
@@ -120,8 +134,9 @@ export function StorefrontHeader() {
         </div>
       </div>
 
-      <div className="mx-auto max-w-[1500px] px-3 sm:px-4">
-        <div className="grid min-h-[72px] grid-cols-[auto_1fr_auto] items-center gap-2 py-2.5 lg:grid-cols-[auto_minmax(500px,1fr)_auto] lg:gap-5">
+      <header ref={stickyRow} data-testid="storefront-sticky-row" className="sticky top-0 z-40 shrink-0 border-b border-black/5 bg-white shadow-[0_4px_24px_rgba(8,61,42,0.08)]">
+        <div className="mx-auto max-w-[1500px] px-3 sm:px-4">
+        <div className="grid min-h-[72px] grid-cols-[minmax(0,1fr)_auto] items-center gap-2 py-2 md:grid-cols-[auto_minmax(0,1fr)_auto] lg:gap-3 xl:gap-5">
           <div className="flex items-center gap-1.5">
             <Sheet open={open} onOpenChange={setOpen}>
               <SheetTrigger asChild>
@@ -144,10 +159,10 @@ export function StorefrontHeader() {
             <Brand />
           </div>
 
-          <form className="order-3 col-span-3 flex h-11 overflow-hidden rounded-xl border bg-white shadow-sm md:order-none md:col-span-1" role="search" onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
+          <form className="order-3 col-span-2 flex min-w-0 h-11 overflow-hidden rounded-xl border bg-white shadow-sm md:order-none md:col-span-1" role="search" onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="hidden items-center gap-2 border-r bg-[#fbfbf7] px-3 text-xs font-bold text-foreground transition hover:bg-accent xl:flex" aria-label="Open all grocery categories">
+                <button type="button" className="hidden items-center gap-2 border-r bg-[#fbfbf7] px-3 text-xs font-bold text-foreground transition hover:bg-accent lg:flex" aria-label="Open all grocery categories">
                   All Categories <ChevronDown className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
@@ -167,15 +182,15 @@ export function StorefrontHeader() {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <div className="relative flex-1">
+            <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:hidden" aria-hidden />
               <Input type="search" placeholder="Search for fresh groceries, products, brands…" className="h-full rounded-none border-0 pl-9 shadow-none focus-visible:ring-0 md:pl-4" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search products" />
             </div>
-            <button type="submit" className="grid w-12 place-items-center bg-primary text-primary-foreground hover:bg-[color:var(--brand-green-deep)]" aria-label="Search"><Search className="size-4.5" /></button>
+            <button type="submit" className="grid w-12 shrink-0 place-items-center bg-primary text-primary-foreground hover:bg-[color:var(--brand-green-deep)]" aria-label="Search"><Search className="size-4.5" /></button>
           </form>
 
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
-            <div className="hidden items-center gap-2 border-r pr-4 lg:flex">
+            <div className="hidden items-center gap-2 border-r pr-3 lg:flex">
               <MapPin className="size-5 text-primary" aria-hidden />
               <div className="text-[10px] leading-tight text-muted-foreground">Deliver to<br /><strong className="text-xs text-foreground">Accra, Ghana</strong></div>
             </div>
@@ -196,8 +211,11 @@ export function StorefrontHeader() {
             </button>
           </div>
         </div>
+        </div>
+      </header>
 
-        <nav className="hidden h-10 items-center gap-1 overflow-x-auto border-t border-black/5 lg:flex" aria-label="Categories">
+      <div className="shrink-0 border-b border-black/5 bg-white">
+        <nav className="mx-auto max-w-[1500px] px-3 sm:px-4 hidden h-10 items-center gap-1 overflow-x-auto border-t border-black/5 lg:flex" aria-label="Categories">
           {NAV.map((item) => (
             <Link
               key={item.href}
@@ -213,7 +231,7 @@ export function StorefrontHeader() {
           ))}
         </nav>
       </div>
-    </header>
+    </>
   );
 }
 

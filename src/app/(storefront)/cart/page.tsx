@@ -185,7 +185,7 @@ export default function CartPage() {
           })}
         </ul>
 
-        <aside className="h-fit space-y-3 rounded-xl border bg-card p-4 lg:sticky lg:top-32" aria-label="Order summary">
+        <aside className="h-fit space-y-3 rounded-xl border bg-card p-4 lg:sticky lg:top-[calc(var(--storefront-sticky-height,5rem)+1rem)]" aria-label="Order summary">
           <h2 className="font-semibold">Estimated total</h2>
           <div className="space-y-1.5 text-sm">
             <div className="flex justify-between">
