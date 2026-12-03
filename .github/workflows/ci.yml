@@ -109,6 +109,12 @@ jobs:
           PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
         run: node scripts/checkout-browser-retry.mjs http://127.0.0.1:3000
 
+      - name: Manual responsive layout and navigation browser acceptance
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
+        run: node scripts/manual-responsive-browser.mjs http://127.0.0.1:3000
+
       - name: Hero responsive browser geometry (all editorial slides)
         timeout-minutes: 3
         env:

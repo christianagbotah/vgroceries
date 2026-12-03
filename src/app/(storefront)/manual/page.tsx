@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useState } from "react";
-import { BookOpen, ExternalLink, Search } from "lucide-react";
+import { useMemo, useRef, useState } from "react";
+import { BookOpen, ChevronLeft, ChevronRight, ExternalLink, Search } from "lucide-react";
 
 type Topic = { title: string; url: string; audience: string; steps: string[]; status?: string };
 type Section = { name: string; topics: Topic[] };
@@ -54,21 +54,96 @@ const sections: Section[] = [
 export default function SystemManualPage() {
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState("Administration dashboard");
+  const articleRef = useRef<HTMLElement>(null);
   const topics = useMemo(() => sections.flatMap(s => s.topics), []);
   const topic = topics.find(t => t.title === selected) ?? topics[0];
-  return <main className="mx-auto max-w-7xl space-y-5 pb-12">
-    <header className="space-y-2"><div className="flex items-center gap-2"><BookOpen className="size-6 text-primary"/><h1 className="font-serif text-2xl font-bold">Variety Groceries system manual</h1></div><p className="text-sm text-muted-foreground">Interactive, navigable guide to the storefront and staff operations. Open the actual application page from each topic. Screens and features not yet implemented are identified explicitly.</p></header>
-    <div className="grid gap-5 lg:grid-cols-[280px_minmax(0,1fr)]">
-      <aside className="min-w-0 rounded-xl border bg-card p-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-7rem)] lg:overflow-y-auto" aria-label="Manual contents">
-        <label className="flex items-center gap-2 rounded-md border px-3"><Search className="size-4 shrink-0 text-muted-foreground"/><input className="min-h-11 min-w-0 w-full bg-transparent text-sm outline-none" placeholder="Search the manual" value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search manual topics"/></label>
-        <nav className="mt-3 space-y-4">{sections.map(section => { const matches=section.topics.filter(t => (section.name+" "+t.title+" "+t.audience).toLowerCase().includes(search.toLowerCase())); return matches.length ? <div key={section.name}><h2 className="px-2 pb-1 text-xs font-bold uppercase tracking-wide text-muted-foreground">{section.name}</h2><div className="space-y-1">{matches.map(t=><button type="button" key={t.title} onClick={()=>setSelected(t.title)} aria-current={selected===t.title?"page":undefined} className={`block min-h-10 w-full rounded-md px-3 py-2 text-left text-sm transition-colors hover:bg-muted ${selected===t.title?"bg-primary/10 font-semibold text-primary":""}`}>{t.title}</button>)}</div></div>:null})}</nav>
-      </aside>
-      <article className="min-w-0 space-y-5 rounded-xl border bg-card p-5 sm:p-7"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{topic.audience}</p><h2 className="mt-1 text-xl font-bold">{topic.title}</h2></div><Link href={topic.url} className="inline-flex min-h-11 items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground">Open actual page <ExternalLink className="size-4"/></Link></div>
-        {topic.status && <div className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-4 text-sm"><strong>Implementation limitation:</strong> {topic.status}</div>}
-        <section><h3 className="font-semibold">Step-by-step operating procedure</h3><ol className="mt-3 list-decimal space-y-3 pl-6 text-sm leading-6">{topic.steps.map(step=><li key={step}>{step}</li>)}</ol></section>
-        <section className="rounded-lg border bg-muted/30 p-4 text-sm"><h3 className="font-semibold">Graphical walkthrough</h3><p className="mt-1 text-muted-foreground">Use “Open actual page” to view the current live screen. Verified, annotated screenshots for each page and mobile view are being prepared; this manual does not substitute invented screenshots for real application views.</p></section>
-        <div className="flex flex-wrap justify-between gap-2 border-t pt-4">{topics.indexOf(topic)>0 && <button className="min-h-11 rounded-md border px-4 text-sm" onClick={()=>setSelected(topics[topics.indexOf(topic)-1].title)}>Previous topic</button>}{topics.indexOf(topic)<topics.length-1 && <button className="ml-auto min-h-11 rounded-md border px-4 text-sm" onClick={()=>setSelected(topics[topics.indexOf(topic)+1].title)}>Next topic</button>}</div>
-      </article>
-    </div>
-  </main>;
+  const index = topics.indexOf(topic);
+  const chapter = sections.find(s => s.topics.includes(topic))!;
+  const filtered = sections.map(section => ({
+    ...section,
+    topics: section.topics.filter(t => (section.name + " " + t.title + " " + t.audience).toLowerCase().includes(search.trim().toLowerCase())),
+  })).filter(section => section.topics.length);
+  const resultCount = filtered.reduce((total, section) => total + section.topics.length, 0);
+
+  function chooseTopic(title: string) {
+    setSelected(title);
+    // On narrow screens the guide sits below the contents; bring it into view.
+    if (window.matchMedia("(max-width: 1023px)").matches) {
+      requestAnimationFrame(() => articleRef.current?.scrollIntoView({ block: "start" }));
+    }
+  }
+
+  return (
+    <section aria-labelledby="manual-title" className="mx-auto w-full max-w-[1500px] px-4 pb-14 pt-6 sm:px-6 sm:pt-8 lg:px-8 lg:pb-16" data-testid="system-manual">
+      <header className="mb-6 rounded-2xl border border-primary/10 bg-card px-5 py-5 shadow-sm sm:px-7 sm:py-6 lg:mb-8">
+        <div className="flex items-start gap-3 sm:gap-4">
+          <div className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary/10 text-primary sm:size-12">
+            <BookOpen className="size-6" aria-hidden />
+          </div>
+          <div className="min-w-0">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-primary">Help &amp; documentation</p>
+            <h1 id="manual-title" className="font-serif text-2xl font-bold leading-tight tracking-tight sm:text-3xl">Variety Groceries system manual</h1>
+            <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted-foreground sm:text-base">Interactive, navigable guide to the storefront and staff operations. Open the actual application page from each topic. Implementation limitations are identified explicitly.</p>
+            <p className="mt-3 text-xs font-medium text-muted-foreground">{sections.length} sections · {topics.length} topics</p>
+          </div>
+        </div>
+      </header>
+      <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-7 xl:grid-cols-[310px_minmax(0,1fr)]">
+        <aside className="min-w-0 overflow-hidden rounded-2xl border bg-card shadow-sm lg:sticky lg:top-44" aria-label="Manual contents">
+          <div className="space-y-3 border-b px-4 pb-3 pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base font-bold">Contents</h2>
+              <span className="text-xs text-muted-foreground" role="status">{resultCount} topics</span>
+            </div>
+            <label className="flex items-center gap-2 rounded-lg border bg-background px-3 focus-within:ring-2 focus-within:ring-primary/30">
+              <Search className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+              <input type="search" className="min-h-11 w-full min-w-0 bg-transparent text-sm outline-none" placeholder="Search the manual" value={search} onChange={e=>setSearch(e.target.value)} aria-label="Search manual topics"/>
+            </label>
+          </div>
+          <nav aria-label="Manual topics" className="max-h-64 space-y-4 overflow-y-auto overscroll-contain p-3 sm:max-h-80 lg:max-h-[max(12rem,calc(100dvh-19rem))]">
+            {filtered.length === 0 && <div className="px-2 py-4 text-sm text-muted-foreground">No matching topics. <button type="button" onClick={()=>setSearch("")} className="font-semibold text-primary underline">Clear search</button></div>}
+            {filtered.map(section => (
+              <div key={section.name}>
+                <h3 className="px-2 pb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">{section.name}</h3>
+                <div className="space-y-1">
+                  {section.topics.map(t => (
+                    <button type="button" key={t.title} onClick={()=>chooseTopic(t.title)} aria-current={selected===t.title?"page":undefined} className={`block min-h-11 w-full cursor-pointer rounded-lg border-l-2 px-3 py-2.5 text-left text-sm leading-5 transition-colors focus-visible:outline-2 focus-visible:outline-primary ${selected===t.title?"border-primary bg-primary/10 font-semibold text-primary":"border-transparent hover:bg-muted"}`}>{t.title}</button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </nav>
+        </aside>
+        <article ref={articleRef} aria-labelledby="manual-topic-title" className="min-w-0 scroll-mt-48 overflow-hidden rounded-2xl border bg-card shadow-sm lg:scroll-mt-44">
+          <div className="border-b bg-muted/20 px-5 py-5 sm:px-7 sm:py-6 lg:px-8">
+            <p className="text-xs font-semibold uppercase tracking-wide text-primary">{chapter.name}</p>
+            <div className="mt-2 flex flex-col items-start justify-between gap-4 sm:flex-row">
+              <div className="min-w-0">
+                <h2 id="manual-topic-title" className="break-words text-xl font-bold leading-tight sm:text-2xl">{topic.title}</h2>
+                <p className="mt-2 text-sm text-muted-foreground">For {topic.audience} · Topic {index+1} of {topics.length}</p>
+              </div>
+              <Link href={topic.url} className="inline-flex min-h-11 w-full shrink-0 items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-semibold text-primary-foreground transition-colors hover:bg-primary/90 sm:w-auto">Open actual page <ExternalLink className="size-4" aria-hidden /></Link>
+            </div>
+          </div>
+          <div className="space-y-6 px-5 py-6 sm:px-7 lg:px-8 lg:py-8">
+            {topic.status && <div className="rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm leading-relaxed"><strong>Implementation limitation:</strong> {topic.status}</div>}
+            <section aria-labelledby="manual-procedure">
+              <h3 id="manual-procedure" className="text-base font-semibold sm:text-lg">Step-by-step operating procedure</h3>
+              <ol className="mt-4 space-y-3">
+                {topic.steps.map((step,i)=><li key={step} className="flex items-start gap-3 rounded-xl border bg-background/60 p-3 sm:p-4"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-bold text-primary" aria-hidden>{i+1}</span><span className="min-w-0 pt-0.5 text-sm leading-relaxed sm:text-base">{step}</span></li>)}
+              </ol>
+            </section>
+            <section className="rounded-xl border bg-muted/30 p-4 text-sm leading-relaxed sm:p-5">
+              <h3 className="font-semibold">Graphical walkthrough</h3>
+              <p className="mt-2 text-muted-foreground">Use “Open actual page” to view the current live screen. Verified, annotated screenshots for each page and mobile view are not yet included in this manual.</p>
+            </section>
+          </div>
+          <div className="flex flex-wrap justify-between gap-3 border-t bg-muted/10 px-5 py-4 sm:px-7 lg:px-8">
+            {index>0 && <button type="button" className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium hover:bg-muted" onClick={()=>chooseTopic(topics[index-1].title)}><ChevronLeft className="size-4" aria-hidden /> Previous topic</button>}
+            {index<topics.length-1 && <button type="button" className="ml-auto inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-lg border bg-card px-4 text-sm font-medium hover:bg-muted" onClick={()=>chooseTopic(topics[index+1].title)}>Next topic <ChevronRight className="size-4" aria-hidden /></button>}
+          </div>
+        </article>
+      </div>
+    </section>
+  );
 }
