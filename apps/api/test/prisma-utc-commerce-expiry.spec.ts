@@ -398,7 +398,7 @@ test("database-owned idempotency and rate-limit windows use the PostgreSQL trans
         `;
         assert.equal(clock[0].timezone, "UTC");
         const actorId = unique(), operation = "utc-window-regression", key = unique();
-        const loginKey = "utc-login-" + unique(), trackingKey = "utc-track-" + unique();
+        const loginKey = "utc-login-" + unique(), trackingKey = digest();
         const idempotency = await tx.idempotency.create({
           data: { actorId, operation, key, requestHash: digest(), outcome: { ok: true } },
         });
