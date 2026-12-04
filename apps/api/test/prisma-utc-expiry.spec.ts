@@ -158,23 +158,37 @@ test("UTC password reset and OTP deadlines preserve exact instants across DST bo
               codeDigest: digest(), expiresAt,
             },
           });
+          // Order-email proof uses the same security-sensitive model but a
+          // distinct purpose and writer. Cover it explicitly as well.
+          const emailOtp = await tx.customerOtpChallenge.create({
+            data: {
+              userId: user.id, purpose: "order_email_verification",
+              recipientFingerprint: digest(), recipientEncrypted: "synthetic-fixture-only",
+              codeDigest: digest(), expiresAt,
+            },
+          });
           const rows = await tx.$queryRaw<Array<{
-            reset_ms: number; otp_ms: number;
+            reset_ms: number; otp_ms: number; email_otp_ms: number;
             reset_after_boundary: boolean; otp_after_boundary: boolean;
+            email_otp_after_boundary: boolean;
           }>>`
             SELECT
               (EXTRACT(EPOCH FROM r."expiresAt") * 1000)::float8 AS reset_ms,
               (EXTRACT(EPOCH FROM o."expiresAt") * 1000)::float8 AS otp_ms,
+              (EXTRACT(EPOCH FROM e."expiresAt") * 1000)::float8 AS email_otp_ms,
               r."expiresAt" > ${expiresAt}::timestamptz AS reset_after_boundary,
-              o."expiresAt" > ${expiresAt}::timestamptz AS otp_after_boundary
-            FROM "PasswordResetToken" r, "CustomerOtpChallenge" o
-            WHERE r.id = ${reset.id} AND o.id = ${otp.id}
+              o."expiresAt" > ${expiresAt}::timestamptz AS otp_after_boundary,
+              e."expiresAt" > ${expiresAt}::timestamptz AS email_otp_after_boundary
+            FROM "PasswordResetToken" r, "CustomerOtpChallenge" o, "CustomerOtpChallenge" e
+            WHERE r.id = ${reset.id} AND o.id = ${otp.id} AND e.id = ${emailOtp.id}
           `;
           assert.equal(rows.length, 1);
           assert.equal(rows[0].reset_ms, expiresAt.getTime());
           assert.equal(rows[0].otp_ms, expiresAt.getTime());
+          assert.equal(rows[0].email_otp_ms, expiresAt.getTime());
           assert.equal(rows[0].reset_after_boundary, false);
           assert.equal(rows[0].otp_after_boundary, false);
+          assert.equal(rows[0].email_otp_after_boundary, false);
           for (const delta of [-1, 0, 1]) {
             const boundary = new Date(expiresAt.getTime() + delta);
             const eligible = delta < 0 ? 1 : 0;
@@ -184,6 +198,9 @@ test("UTC password reset and OTP deadlines preserve exact instants across DST bo
             assert.equal(await tx.customerOtpChallenge.count({
               where: { id: otp.id, status: "pending", expiresAt: { gt: boundary } },
             }), eligible);
+            assert.equal(await tx.customerOtpChallenge.count({
+              where: { id: emailOtp.id, status: "pending", expiresAt: { gt: boundary } },
+            }), eligible);
           }
           const roundTripReset = await tx.passwordResetToken.findUniqueOrThrow({
             where: { id: reset.id },
@@ -191,8 +208,12 @@ test("UTC password reset and OTP deadlines preserve exact instants across DST bo
           const roundTripOtp = await tx.customerOtpChallenge.findUniqueOrThrow({
             where: { id: otp.id },
           });
+          const roundTripEmailOtp = await tx.customerOtpChallenge.findUniqueOrThrow({
+            where: { id: emailOtp.id },
+          });
           assert.equal(roundTripReset.expiresAt.toISOString(), expiresAt.toISOString());
           assert.equal(roundTripOtp.expiresAt.toISOString(), expiresAt.toISOString());
+          assert.equal(roundTripEmailOtp.expiresAt.toISOString(), expiresAt.toISOString());
         }
         throw rollback;
       }, { timeout: 20_000 });

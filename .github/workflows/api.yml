@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 jobs:
   verify-api:
-    runs-on: ubuntu-latest
+    # Match the repository CI baseline; ubuntu-latest has moved to Ubuntu 26.04.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17

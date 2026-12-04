@@ -1,5 +1,7 @@
 # Prisma PostgreSQL UTC deadline parity — 15 November 2026
 
+> **Current status (4 December 2026):** the historical warning below that the POS-integrated API on port 3049 had not adopted the UTC adapter is superseded. The active runtime bundles for APIs 3027 and 3049 both contain `PrismaPg` `timezone=UTC` configuration and the startup timezone/clock guard. Both services are active. They still share `localhost:5432/lightworld_variety_uat`; the separate POS PostgreSQL service on port 55436 is not the 3049 API target. No database redirect or topology change has been made. See [the 4 December audit](PRISMA_UTC_DEADLINE_AUDIT_20261204.md).
+
 ## Confirmed P0 risk
 
 The canonical API uses Prisma 7.10.0 + `@prisma/adapter-pg` and
@@ -71,15 +73,21 @@ production/pickup/payment feature flags are unchanged.
   one staff invitation with a recorded 48-hour lifetime, and zero POS
   stock holds; it did not expose user identity data. These aggregates
   do not establish that every historical expiry was safe.
-- Coordinate a POS 3049 rollout of the same UTC adapter fix, including
-  PostgreSQL snapshot, stock/cash regression tests and rollback, or
-  deliberately isolate POS to its own database with full data-parity
-  review. **Never** redirect the production portal between 3049/3027
-  merely to make an endpoint return 200.
-- Continue broader audit of database and date comparisons, checkout
-  stock holds, guest holds, pickup windows, and other workers.
-  Timestamp storage and callback processing outside the canonical
-  `Database` provider may use a different connection factory.
+- The active POS-integrated API on port 3049 has now been verified to run
+  the same PrismaPg UTC session option and startup guard as API 3027. It
+  still targets the shared UAT database; the separate PostgreSQL service
+  on port 55436 is not its target. No database redirect or topology
+  change has been made. Any future DB isolation remains gated by a
+  snapshot, stock/cash regression, data-parity and rollback review.
+  **Never** redirect the production portal between 3049/3027 merely to
+  make an endpoint return 200.
+- The non-UTC CI regression is being expanded to cover order-email OTP,
+  delivery-slot and pickup-appointment windows, attendance/snapshot
+  copies, and database-owned idempotency/throttle timestamps.
+  `ShipmentLeg.slaDeadline` remains a separate application-generated
+  timestamp path for a dedicated regression test; other workers and
+  callback processors outside the canonical `Database` provider still
+  require review.
 - The exact UI display timezone remains `Africa/Accra`; pinning
   database connections to UTC does not change Ghana-local display
   formatting.
