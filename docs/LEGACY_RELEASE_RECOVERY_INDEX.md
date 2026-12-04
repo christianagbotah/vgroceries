@@ -69,3 +69,7 @@ The associated `varietygroceries-api-price-fix-20261122` is an 8.7 MiB compiled 
 ## Retirement gates
 
 Only inactive portal snapshots and inactive POS API overlay snapshots may be retired after the deployment lock, process/open-file references, effective systemd configuration, Nginx routing, symlinks, protected-file scan and GitHub source anchors are rechecked. Keep all current and previous runtime roots listed above. Never delete the active API, active legacy portal, RC55/RC56, POS staging databases, uploads/media, environment files or unique uncommitted source work.
+
+## 2026-12-03/04 executed legacy release retirement
+
+Twenty-six inactive legacy release roots were retired after source recovery and runtime-safety checks. The five remaining release roots are the current/previous production API, active legacy portal, previous POS staging API and POS staging web source/build snapshot. The canonical public portal retains RC56/RC55 separately. Exact retired directory names, pre-retirement sizes, source anchors and post-cleanup verification are in [VPS_CLEANUP_EXECUTION_20261203.md](VPS_CLEANUP_EXECUTION_20261203.md).

@@ -15,3 +15,6 @@ Record initial and final project allocation, actual shared-filesystem free-space
 
 ## Legacy release source recovery index
 The per-directory provenance, GitHub source commits/tags, active/previous runtime exceptions and retirement gates are maintained in [LEGACY_RELEASE_RECOVERY_INDEX.md](LEGACY_RELEASE_RECOVERY_INDEX.md). A source commit/tag is a rebuild anchor, not proof of a byte-identical archived binary. Keep active/previous runtime copies until the corresponding GitHub-built artifact and rollback path are verified.
+
+## Verified cleanup execution
+The 2026-12-03/04 Variety Groceries cleanup results, retired roots, retained versions and verification evidence are recorded in [VPS_CLEANUP_EXECUTION_20261203.md](VPS_CLEANUP_EXECUTION_20261203.md). Database clusters, backup sets, environment files and dirty source worktrees remain outside automatic release retirement.

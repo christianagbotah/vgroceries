@@ -697,3 +697,13 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [ ] Resolve shared root `node_modules` link between the checkout-reliability and continuation worktrees without losing either worktree's source changes.
 - [ ] Audit old L3/L4 and dispatch test database directories independently; preserve all data until confirmed disposable.
 - [ ] Complete post-retirement API, portal, worker, database, media and rollback acceptance checks.
+
+### 2026-12-03/04 — Variety Groceries VPS cleanup execution
+- [x] Retired 26 source-verified inactive release roots; reduced the Variety Groceries release tree from 7.44 GiB to 1.77 GiB, retaining five required roots.
+- [x] Removed 6.88 GiB of additional ignored dependency caches and obsolete source/build snapshots outside the release tree without deleting dirty source work or databases.
+- [x] Verified the L3 source snapshot against 793 GitHub-tracked files and preserved its database backup; removed the RC2 local duplicate only after its digest matched the GitHub release asset.
+- [x] Archived superseded systemd `.before-track` drop-in backups and verified effective configuration after daemon reload.
+- [x] Verified all seven required services active, all six HTTP endpoints 200, both API readiness checks database-up, Nginx configuration and automatic retention timers.
+- [ ] Complete authenticated business workflow acceptance, uploaded-media acceptance and independent database-backup restore rehearsal.
+- [ ] Keep remaining databases, backups, environment files and dirty worktrees protected pending their own recovery/dependency review.
+- Evidence: [VPS_CLEANUP_EXECUTION_20261203.md](VPS_CLEANUP_EXECUTION_20261203.md).
