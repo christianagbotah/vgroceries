@@ -251,6 +251,10 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.deepEqual(await snapshot(),after,"Supplier return request and approval must not change stock");
 
  const stocktakes="/inventory/verified-stocktakes", countInput={lotIds:[lot.id],note:"Synthetic physical count"};
+ // An inventory manager assigned to Accra must not count a lot physically held at another branch.
+ await db.location.create({data:{id:"loc_stocktake_foreign",name:"Foreign stocktake branch",active:true}});
+ await db.stockPosition.create({data:{id:"pos_stocktake_foreign",variantId:"var-rice",locationId:"loc_stocktake_foreign",lots:{create:{id:"lot_stocktake_foreign",lotNumber:"FOREIGN-COUNT-LOT",quantity:"3"}}}});
+ assert.equal((await save(stocktakes,{lotIds:["lot_stocktake_foreign"],note:"Cross-branch count attempt"},"stocktake-foreign-branch",maker)).status,404);
  assert.equal((await request(stocktakes)).status,401);
  assert.equal((await request(stocktakes,customer)).status,403);
  assert.equal((await request(stocktakes,unassigned)).status,403);
