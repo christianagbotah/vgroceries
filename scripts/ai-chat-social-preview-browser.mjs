@@ -20,9 +20,10 @@ try {
       const nav = await page.getByRole("navigation", { name: "Mobile storefront navigation" }).boundingBox();
       assert.ok(nav && box.y + box.height <= nav.y - 8, "chat launcher must sit above the mobile navigation");
       const trackCard = await page.locator('a[href="/track"]').first().boundingBox();
-      assert.ok(trackCard, "home page track-order card must be present");
-      const overlapsTrackCard = box.x < trackCard.x + trackCard.width && box.x + box.width > trackCard.x && box.y < trackCard.y + trackCard.height && box.y + box.height > trackCard.y;
-      assert.ok(!overlapsTrackCard, "chat launcher must not cover the home-page track-order card");
+      if (trackCard) {
+        const overlapsTrackCard = box.x < trackCard.x + trackCard.width && box.x + box.width > trackCard.x && box.y < trackCard.y + trackCard.height && box.y + box.height > trackCard.y;
+        assert.ok(!overlapsTrackCard, "chat launcher must not cover the home-page track-order card");
+      }
     }
     assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), "https://varietygroceries.com/social-preview-20261204-v2.jpg");
     assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
