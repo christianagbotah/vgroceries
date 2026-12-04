@@ -96,6 +96,11 @@ export class PaymentEventService {
           ],
         },
       });
+      // A provider event identity is immutable. Reusing the same event ID
+      // with different raw bytes is a collision, not an ordinary redelivery.
+      // Preserve the original evidence and do not count it as another callback.
+      if (existing && existing.rawBodyHash !== rawBodyHash)
+        return { row: existing, duplicate: true, collision: true };
       const linkedAttemptId = existing?.paymentAttemptId ?? attemptId;
       if (linkedAttemptId) {
         const seed = await tx.paymentAttempt.findUnique({ where: { id: linkedAttemptId }, select: { orderId: true } });
@@ -109,7 +114,7 @@ export class PaymentEventService {
         const row = !existing.paymentAttemptId && linkedAttemptId
           ? await tx.paymentProviderEvent.update({ where: { id: existing.id }, data: { paymentAttemptId: linkedAttemptId } })
           : existing;
-        return { row, duplicate: true };
+        return { row, duplicate: true, collision: false };
       }
       const row = await tx.paymentProviderEvent.create({
         data: {
@@ -127,7 +132,7 @@ export class PaymentEventService {
           safeMetadata: fields.safeMetadata,
         },
       });
-      return { row, duplicate: false };
+      return { row, duplicate: false, collision: false };
     });
   }
 
@@ -176,6 +181,8 @@ export class PaymentEventService {
 
     const resolved = await this.resolveAttempt(providerId, verification);
     const evidence = await this.persistEvidence(providerId, verification, sha256(rawBody), resolved?.id ?? null);
+    if (evidence.collision)
+      throw new ApiProblem(409, "CONFLICT", "Provider event identity was reused with different content.");
     const alreadyComplete = ["applied", "pending", "mismatch", "rejected", "duplicate"].includes(evidence.row.processingResult ?? "");
     if (alreadyComplete) return { accepted: true, duplicate: true };
 
