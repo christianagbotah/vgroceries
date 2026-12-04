@@ -119,6 +119,27 @@ test("authenticated spoofed money and references never create succeeded payment 
   }
 });
 
+test("reusing a provider event ID with different content is rejected without changing original payment evidence", async () => {
+  verifiedAdapter();
+  const { orderId, attempt } = await createOrderAndAttempt();
+  const first = await send(attempt, "evt-identity-collision", "succeeded");
+  assert.equal(first.response.status, 200);
+  const original = await db.paymentProviderEvent.findFirstOrThrow({ where: { providerEventId: "evt-identity-collision" } });
+  const callbackCount = (await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).callbackCount;
+
+  const collision = await send(attempt, "evt-identity-collision", "failed", { amountMinor: attempt.amountMinor - 1 });
+  assert.equal(collision.response.status, 409);
+  assert.equal(collision.body.error.code, "CONFLICT");
+  const retained = await db.paymentProviderEvent.findFirstOrThrow({ where: { providerEventId: "evt-identity-collision" } });
+  assert.equal(retained.id, original.id);
+  assert.equal(retained.rawBodyHash, original.rawBodyHash);
+  assert.equal(retained.observedState, "succeeded");
+  assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).callbackCount, callbackCount);
+  assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).status, "succeeded");
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
+  assert.equal(await db.outboxEvent.count({ where: { type: "payment.succeeded", aggregateId: attempt.id } }), 1);
+});
+
 test("different provider event ids reporting the same success apply financial effects once", async () => {
   verifiedAdapter();
   const { orderId, attempt } = await createOrderAndAttempt("2");
