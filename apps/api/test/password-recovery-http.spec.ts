@@ -201,6 +201,7 @@ test("failed reset delivery consumes only the new token and preserves an earlier
 });
 
 test("password-reset token guessing is independently throttled by requester IP", async () => {
+  const before = await db.user.findUniqueOrThrow({ where: { id: "password-recovery-fixture" } });
   const attempt = () => post("/auth/password-reset/complete", {
     token: randomToken(),
     password: newPassword,
@@ -209,7 +210,7 @@ test("password-reset token guessing is independently throttled by requester IP",
   for (let index = 0; index < 4; index++) replies.push(await attempt());
   assert.deepEqual(replies.map(reply => reply.status), [400, 400, 400, 429]);
   const after = await db.user.findUniqueOrThrow({ where: { id: "password-recovery-fixture" } });
-  assert.equal(after.passwordHash, await hashPassword(newPassword), "failed guesses must not change the account password");
+  assert.equal(after.passwordHash, before.passwordHash, "failed guesses must not change the account password");
 });
 
 test("default OFF feature never accepts issue or consume requests", async () => {
