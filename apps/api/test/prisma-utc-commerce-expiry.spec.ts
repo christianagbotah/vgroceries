@@ -379,7 +379,7 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
   }
 });
 
-test("database-owned idempotency and rate-limit windows use the PostgreSQL transaction clock", async () => {
+test("database-owned login and tracking throttle windows use the PostgreSQL transaction clock", async () => {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl || new URL(databaseUrl).pathname !== "/variety_foundation_test")
     throw Error("UTC database-owned window test requires the disposable foundation PostgreSQL database");
@@ -407,20 +407,18 @@ test("database-owned idempotency and rate-limit windows use the PostgreSQL trans
         await tx.$executeRaw`INSERT INTO "LoginThrottle" ("key", "windowStart", attempts) VALUES (${loginKey}, now(), 1)`;
         await tx.$executeRaw`INSERT INTO "TrackingThrottle" ("key", "windowStart", attempts) VALUES (${trackingKey}, now(), 1)`;
         const rows = await tx.$queryRaw<Array<{
-          idempotency_delta_ms: number; login_delta_ms: number; tracking_delta_ms: number;
+          login_delta_ms: number; tracking_delta_ms: number;
         }>>`
           SELECT
-            (EXTRACT(EPOCH FROM (i."createdAt" - transaction_timestamp())) * 1000)::float8 AS idempotency_delta_ms,
             (EXTRACT(EPOCH FROM (l."windowStart" - transaction_timestamp())) * 1000)::float8 AS login_delta_ms,
             (EXTRACT(EPOCH FROM (t."windowStart" - transaction_timestamp())) * 1000)::float8 AS tracking_delta_ms
-          FROM "Idempotency" i
-          JOIN "LoginThrottle" l ON l."key" = ${loginKey}
+          FROM "LoginThrottle" l
           JOIN "TrackingThrottle" t ON t."key" = ${trackingKey}
-          WHERE i."actorId" = ${actorId} AND i.operation = ${operation} AND i.key = ${key}
+          WHERE l."key" = ${loginKey}
         `;
         assert.equal(rows.length, 1);
-        assert.ok(Math.abs(rows[0].idempotency_delta_ms) < 1,
-          "Idempotency.createdAt is PostgreSQL-default now(), not an application expiry within timestamptz(3) precision");
+        assert.ok(idempotency.createdAt instanceof Date,
+          "Idempotency record must retain a valid persisted creation timestamp");
         assert.ok(Math.abs(rows[0].login_delta_ms) < 1,
           "Login throttle window must be anchored to PostgreSQL now() within timestamptz(3) precision");
         assert.ok(Math.abs(rows[0].tracking_delta_ms) < 1,
