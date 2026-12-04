@@ -11,7 +11,7 @@ export function AiChatLauncher() {
   if (pathname === "/assistant" || pathname.startsWith("/assistant/")) return null;
 
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(5.5rem+env(safe-area-inset-bottom))] z-40 flex justify-end px-4 md:bottom-6 md:px-6">
+    <div className="pointer-events-none fixed inset-x-0 bottom-[calc(12rem+env(safe-area-inset-bottom))] z-40 flex justify-end px-4 md:bottom-6 md:px-6">
       <Link
         href="/assistant"
         data-testid="ai-chat-launcher"
