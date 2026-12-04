@@ -37,7 +37,7 @@ export function AiChatLauncher() {
           <button
             type="button"
             data-testid="ai-chat-launcher"
-            aria-label={expanded ? "Collapse shopping assistant launcher" : "Expand shopping assistant launcher"}
+            aria-label={expanded ? "Shopping assistant launcher" : "Expand shopping assistant launcher"}
             aria-expanded={expanded}
             aria-controls="ai-chat-launcher-actions"
             onClick={() => setExpanded(true)}
@@ -71,6 +71,7 @@ export function AiChatLauncher() {
               tabIndex={expanded ? 0 : -1}
               onClick={() => setExpanded(false)}
               aria-label="Collapse shopping assistant launcher"
+              data-testid="ai-chat-collapse"
               className="grid size-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-amber"
             >
               <ChevronDown className="size-4" aria-hidden="true" />

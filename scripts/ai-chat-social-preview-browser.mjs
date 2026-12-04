@@ -31,6 +31,7 @@ try {
     else await launcher.click();
     await page.getByTestId("ai-chat-open").waitFor({ state: "visible" });
     assert.equal(await launcher.getAttribute("aria-expanded"), "true");
+    assert.equal(await launcher.getAttribute("aria-label"), "Shopping assistant launcher");
     await page.getByTestId("ai-chat-open").click();
     const dialog = page.getByTestId("ai-chat-dialog");
     await dialog.waitFor({ state: "visible" });
