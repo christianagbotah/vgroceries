@@ -14,6 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://portal.varietygroceries.com"),
   title: {
     default: "Variety Groceries — Fresh groceries for Ghanaian homes",
     template: "%s · Variety Groceries",
@@ -32,6 +33,19 @@ export const metadata: Metadata = {
     description: "Fresh groceries for Ghanaian homes — delivery and collection.",
     siteName: "Variety Groceries",
     type: "website",
+    url: "https://portal.varietygroceries.com/",
+    images: [{
+      url: "https://varietygroceries.com/social-preview-20261204-v2.jpg",
+      width: 1200,
+      height: 630,
+      alt: "Variety Groceries official gold logo — fresh groceries for Ghanaian homes",
+    }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Variety Groceries",
+    description: "Fresh groceries for Ghanaian homes — delivery and collection.",
+    images: [{ url: "https://varietygroceries.com/social-preview-20261204-v2.jpg", alt: "Variety Groceries official gold logo" }],
   },
 };
 

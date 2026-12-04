@@ -84,6 +84,10 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 - [ ] INV-08 Verify availability invalidation across storefront, POS, search, offers and AI.
 - [ ] INV-09 Reconcile stock ledger and physical count; isolated DB tests, staff UAT, docs.
 
+## P0 — storefront discoverability and social sharing
+- [ ] WEB-09 Restore a persistent, accessible AI Chat entry point on storefront pages; keep it clear of the mobile bottom navigation and hide it on the assistant page itself. Add responsive browser regression.
+- [ ] WEB-10 Publish a current 1200×630 official-logo social preview and set absolute Open Graph/Twitter large-image metadata. Update the root-domain coming-soon document without changing its intentional launch status. Verify public image headers and crawler-visible metadata after deployment.
+
 ## P0 — storefront checkout and customer accounts
 - [ ] WEB-01 Audit public storefront, shop, categories, product details, cart and all account routes.
 - [ ] WEB-02 Verify server pricing, discounts, fees and stale cart/price/stock rejection.

@@ -54,6 +54,9 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
+      - name: Social preview asset integrity
+        run: bun scripts/verify-social-preview.mjs
+
       - name: Lint (ESLint)
         run: bun run lint
 
@@ -108,6 +111,12 @@ jobs:
         env:
           PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
         run: node scripts/checkout-browser-retry.mjs http://127.0.0.1:3000
+
+      - name: AI chat launcher and social preview browser acceptance
+        timeout-minutes: 3
+        env:
+          PLAYWRIGHT_CORE_PATH: /tmp/vgroceries-playwright/node_modules/playwright-core
+        run: node scripts/ai-chat-social-preview-browser.mjs http://127.0.0.1:3000
 
       - name: Storefront single sticky row browser acceptance
         timeout-minutes: 3
