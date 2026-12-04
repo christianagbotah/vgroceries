@@ -52,3 +52,12 @@ The database also contained 23 idempotency rows, 26 login-throttle rows and 34 t
 This change is test and documentation only. It introduces no schema migration, live-data mutation, runtime deployment or feature-flag change. GitHub CI results are required before merge.
 
 Tracking: GitHub issue #109.
+
+
+## CI follow-up — 4 December 2026, 07:48 UTC
+
+- Exact-head API run `47284860664` completed with one failure in the new database-clock test; the pickup-window/DST fixture passed, and the earlier UUID/hex tracking-key issue no longer failed.
+- Root cause: the test incorrectly asserted that Prisma's `Idempotency.createdAt` value must be within 1 ms of PostgreSQL `transaction_timestamp()`. The observed implementation does not establish that field as a database-owned throttle clock; it is not a valid assertion for this test's stated purpose.
+- Corrected the test to scope the PostgreSQL-clock assertion to the two explicitly SQL-written throttle windows (`LoginThrottle.windowStart` and `TrackingThrottle.windowStart`). Idempotency creation remains covered for a valid persisted Date value, without claiming its clock ownership.
+- No database trigger, schema, migration, runtime behavior, payment state or shared database was changed. Both synthetic test fixtures remain inside forced-rollback transactions.
+- Commit: `17022ae7d3fecb4d58f9e58c3a17e127cf7f633a`. Exact-head CI is pending; do not merge until API and frontend workflows pass.
