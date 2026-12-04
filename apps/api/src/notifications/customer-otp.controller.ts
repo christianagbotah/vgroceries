@@ -3,7 +3,7 @@ import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
 import { IdentityService } from "../identity/identity.service";
 import { ApiProblem, ApiRequest } from "../http/errors";
-import { CustomerOtpRepository } from "./customer-otp-repository";
+import { CustomerOtpRepository, OtpIssueRateLimited } from "./customer-otp-repository";
 import { sendHubtelSms } from "./hubtel-sms-provider";
 
 @ApiExcludeController()
@@ -38,8 +38,15 @@ export class CustomerOtpController {
     if (!endpoint || !clientId || !clientSecret || !senderId)
       throw new ApiProblem(503, "FEATURE_DISABLED", "Phone verification delivery is not configured.");
     let challenge;
-    try { challenge = await repo.issue(userId, phone, "phone_verification"); }
-    catch { throw new ApiProblem(429, "RATE_LIMITED", "Please wait before requesting another code."); }
+    try {
+      challenge = await repo.issue(userId, phone, "phone_verification");
+    } catch (error) {
+      if (error instanceof OtpIssueRateLimited)
+        throw new ApiProblem(429, "RATE_LIMITED", "Please wait before requesting another code.");
+      // Database/advisory-lock failures are service outages, not customer
+      // throttling. Keep the public response generic without misreporting 429.
+      throw new ApiProblem(503, "UNAVAILABLE", "Phone verification is temporarily unavailable.");
+    }
     try {
       await sendHubtelSms({ endpoint, clientId, clientSecret, senderId }, phone,
         `Variety Groceries verification code: ${challenge.code}. Expires in 5 minutes. Do not share this code.`);

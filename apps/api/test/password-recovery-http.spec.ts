@@ -168,6 +168,44 @@ test("email request throttle limits repeated anonymous addresses", async () => {
   assert.deepEqual(statuses,[201,201,201,429]);
 });
 
+test("failed reset delivery consumes only the new token and preserves an earlier usable link", async () => {
+  const earlier = await seededToken();
+  const previousSendmail = process.env.PASSWORD_RESET_SENDMAIL_PATH;
+  process.env.PASSWORD_RESET_SENDMAIL_PATH = "/usr/bin/false";
+  try {
+    const response = await post("/auth/password-reset/request", { email: userEmail }, origin);
+    assert.equal(response.status, 201);
+    assert.deepEqual(response.body.data, {
+      message: "If an eligible account has that email address, a password reset link will be sent.",
+    });
+    const rows = await db.passwordResetToken.findMany({
+      where: { userId: "password-recovery-fixture" },
+      select: { tokenHash: true, consumedAt: true },
+    });
+    assert.equal(rows.length, 2);
+    const previous = rows.find(row => row.tokenHash === tokenHash(earlier));
+    const failedDelivery = rows.find(row => row.tokenHash !== tokenHash(earlier));
+    assert.ok(previous);
+    assert.equal(previous.consumedAt, null, "previously emailed token must remain usable");
+    assert.ok(failedDelivery?.consumedAt, "undelivered new token must be invalidated");
+    assert.equal(JSON.stringify(response.body).includes(earlier), false);
+  } finally {
+    if (previousSendmail === undefined) delete process.env.PASSWORD_RESET_SENDMAIL_PATH;
+    else process.env.PASSWORD_RESET_SENDMAIL_PATH = previousSendmail;
+  }
+});
+
+test("password-reset token guessing is independently throttled by requester IP", async () => {
+  const attempt = () => post("/auth/password-reset/complete", {
+    token: randomToken(),
+    password: newPassword,
+  }, origin);
+  const replies = [];
+  for (let index = 0; index < 4; index++) replies.push(await attempt());
+  assert.deepEqual(replies.map(reply => reply.status), [400, 400, 400, 429]);
+  assert.equal((await login(oldPassword)).status, 201, "failed guesses must not change the account password");
+});
+
 test("default OFF feature never accepts issue or consume requests", async () => {
   const disabled = await createApplication(readConfig({
     DATABASE_URL: process.env.DATABASE_URL!,
