@@ -67,8 +67,8 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 ## P0 — identity and security
 - [ ] AUTH-01 Inventory customer/staff/rider authentication routes and remove production demo entry points. Route inventory completed; staff demo login selector and mock API already require explicit UAT gating. `/admin/demo` now has a server-side `notFound()` guard in PR #335; live production remains on the prior build until release, so this item stays open pending merged release verification.
 - [x] AUTH-02 Verify session expiry, logout, CSRF and guest isolation across web and API. Source and isolated PostgreSQL regressions cover trusted-Origin enforcement, HttpOnly/SameSite web cookies, CSRF rejection, logout revocation, expired/disabled identities, native access/refresh rotation and replay revocation, concurrent refresh, guest split-cookie hashing, guest expiry/revocation, and cross-customer/guest order ownership. Exact-main API foundation passed on #334 at [run 47379932211](https://github.com/christianagbotah/vgroceries/actions/runs/47379932211).
-- [ ] AUTH-03 Verify OTP and password reset issuance, replay, throttling and failure UX.
-- [ ] AUTH-04 Verify server RBAC and resource ownership for owner, ops, inventory, cashier, picker, dispatcher, finance and rider. Initial read-only role audit in PR #337 confirms persisted roles are only admin/inventory_manager/cashier/customer/rider; demo personas are not persisted roles. Full endpoint/action matrix and deny-by-default tests remain open; see `docs/AUTHORIZATION_AUDIT_20261204.md`.
+- [ ] AUTH-03 Verify OTP and password reset issuance, replay, throttling and failure UX. PR #336 adds failed-email-delivery preservation, reset-token IP throttling, and accurate OTP 429-versus-503 failure mapping; exact-head CI/API pending.
+- [ ] AUTH-04 Verify server RBAC and resource ownership for owner, ops, inventory, cashier, picker, dispatcher, finance and rider. Read-only role audit merged in PR #337 as `77a0fd895096c8d93bb50e1ece4c3101e9303eab`; exact-head CI and API runs `47384758004` / `47384758024` passed. Persisted roles are admin/inventory_manager/cashier/customer/rider; demo personas are not persisted roles. Full endpoint/action matrix and deny-by-default tests remain open; see `docs/AUTHORIZATION_AUDIT_20261204.md`.
 - [ ] AUTH-05 Test location-scoped permissions, negative cases and audit actor attribution.
 - [ ] AUTH-06 Review dependency advisories, secret scanning, headers, privacy retention and abuse controls.
 - [ ] AUTH-07 Document permissions, run full security regression and role UAT.
@@ -723,8 +723,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 
 
 ### 2026-12-04 — floating assistant modal correction
-- [ ] Refactor the existing catalogue-grounded assistant into a shared experience used by both `/assistant` and a storefront modal; replace the static route link with a collapsed floating launcher, hover/tap expansion, explicit open-chat action, accessible close/collapse controls, responsive safe-area margins and a scrollable modal.
-- [ ] Verify 360/390/768/1440px launcher geometry, mobile navigation/content clearance, hover and tap expansion, modal open/close/focus behaviour, assistant form visibility and standalone route parity. Run lint, type/build, browser acceptance and exact-head GitHub CI/API before merging.
+- [x] Refactor the existing catalogue-grounded assistant into a shared experience used by both `/assistant` and a storefront modal; replace the static route link with a collapsed floating launcher, hover/tap expansion, explicit open-chat action, accessible close/collapse controls, responsive safe-area margins and a scrollable modal.
+- [x] Verify 360/390/768/1440px launcher geometry, mobile navigation/content clearance, hover and tap expansion, modal open/close/focus behaviour, assistant form visibility and standalone route parity. Run lint, type/build, browser acceptance and exact-head GitHub CI/API before merging.
 
 
 ### 2026-12-04 — floating assistant and public social preview verification
@@ -734,4 +734,9 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 
 ### 2026-12-04 — staff demo surface audit
 - [x] Source audit: staff login demo selector is gated by `UAT_DEMO_LOGIN=1`; mock API rejects backend-mode requests unless explicit UAT mode and the demo-session header are both present; demo identities are fictional and no password is embedded.
-- [ ] Close AUTH-01 source gap: make `/admin/demo` return a server-side 404 outside explicit UAT mode. Focused regression tests pass locally (11 tests); PR and exact-head CI pending. Live portal currently returns the protected route shell (HTTP 200) while the mock API returns 404; do not claim the new route guard is live until a verified release is deployed.
+- [x] Close AUTH-01 source gap: PR #335 added a server-side `notFound()` guard unless `UAT_DEMO_LOGIN=1`; merged as `f540b1670f0bc3ec4ab42d2fdf3acef8cbbab4ac` after exact-head frontend CI/API passed. Live route verification remains part of the next approved release; no production deployment or UAT flag enablement.
+
+
+### 2026-12-04 — RBAC audit merge and recovery-test correction
+- [x] Merge read-only persisted-role/authorization audit PR #337 (`77a0fd895096c8d93bb50e1ece4c3101e9303eab`); exact-head CI/API passed. No role migration or permission change.
+- [ ] PR #336 recovery/OTP hardening: first API run exposed two invalid fixture assumptions (pre-existing token history and changed test password from an earlier case). Corrected assertions in `97bff88`; rebase onto latest main and await exact-head full API + frontend CI before merge.

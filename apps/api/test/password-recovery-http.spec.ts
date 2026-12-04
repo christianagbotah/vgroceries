@@ -168,6 +168,51 @@ test("email request throttle limits repeated anonymous addresses", async () => {
   assert.deepEqual(statuses,[201,201,201,429]);
 });
 
+test("failed reset delivery consumes only the new token and preserves an earlier usable link", async () => {
+  const earlier = await seededToken();
+  const existing = await db.passwordResetToken.findMany({
+    where: { userId: "password-recovery-fixture" },
+    select: { id: true, tokenHash: true, consumedAt: true },
+  });
+  const existingIds = new Set(existing.map(row => row.id));
+  const previousSendmail = process.env.PASSWORD_RESET_SENDMAIL_PATH;
+  process.env.PASSWORD_RESET_SENDMAIL_PATH = "/usr/bin/false";
+  try {
+    const response = await post("/auth/password-reset/request", { email: userEmail }, origin);
+    assert.equal(response.status, 201);
+    assert.deepEqual(response.body.data, {
+      message: "If an eligible account has that email address, a password reset link will be sent.",
+    });
+    const rows = await db.passwordResetToken.findMany({
+      where: { userId: "password-recovery-fixture" },
+      select: { id: true, tokenHash: true, consumedAt: true },
+    });
+    const previous = rows.find(row => row.tokenHash === tokenHash(earlier));
+    const newlyIssued = rows.filter(row => !existingIds.has(row.id));
+    assert.ok(previous);
+    assert.equal(previous.consumedAt, null, "previously emailed token must remain usable");
+    assert.equal(newlyIssued.length, 1, "exactly one new reset token should be issued");
+    assert.ok(newlyIssued[0].consumedAt, "undelivered new token must be invalidated");
+    assert.equal(JSON.stringify(response.body).includes(earlier), false);
+  } finally {
+    if (previousSendmail === undefined) delete process.env.PASSWORD_RESET_SENDMAIL_PATH;
+    else process.env.PASSWORD_RESET_SENDMAIL_PATH = previousSendmail;
+  }
+});
+
+test("password-reset token guessing is independently throttled by requester IP", async () => {
+  const before = await db.user.findUniqueOrThrow({ where: { id: "password-recovery-fixture" } });
+  const attempt = () => post("/auth/password-reset/complete", {
+    token: randomToken(),
+    password: newPassword,
+  }, origin);
+  const replies = [];
+  for (let index = 0; index < 4; index++) replies.push(await attempt());
+  assert.deepEqual(replies.map(reply => reply.status), [400, 400, 400, 429]);
+  const after = await db.user.findUniqueOrThrow({ where: { id: "password-recovery-fixture" } });
+  assert.equal(after.passwordHash, before.passwordHash, "failed guesses must not change the account password");
+});
+
 test("default OFF feature never accepts issue or consume requests", async () => {
   const disabled = await createApplication(readConfig({
     DATABASE_URL: process.env.DATABASE_URL!,
