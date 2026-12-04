@@ -1,0 +1,12 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fileURLToPath } from "node:url";
+import sharp from "sharp";
+const imagePath = fileURLToPath(new URL("../public/social-preview-20261204.jpg", import.meta.url));
+const logo = await readFile(new URL("../public/brand/variety-lockup.svg", import.meta.url));
+const { width, height, format } = await sharp(imagePath).metadata();
+assert.deepEqual({ width, height, format }, { width: 1200, height: 630, format: "jpeg" });
+assert.match(logo.toString(), /Variety Groceries/);
+const image = await readFile(imagePath);
+assert.ok(image.length > 20_000 && image.length < 1_000_000, "social preview must be a valid, reasonably sized JPEG");
+console.log("SOCIAL_PREVIEW_ASSET_PASS", { width, height, format, bytes: image.length });
