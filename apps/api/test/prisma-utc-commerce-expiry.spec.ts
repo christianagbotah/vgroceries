@@ -231,3 +231,208 @@ test("UTC provider and internal transfer reservation deadlines preserve SQL inst
     await db.$disconnect();
   }
 });
+
+
+test("UTC Prisma preserves delivery and pickup windows across DST transitions", async () => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || new URL(databaseUrl).pathname !== "/variety_foundation_test")
+    throw Error("UTC pickup-window test requires the disposable foundation PostgreSQL database");
+  const db = new Database(readConfig({
+    DATABASE_URL: databaseUrl,
+    WEB_ORIGINS: "http://localhost:3000",
+    API_STOCK_LOCATION_ID: "loc_accra",
+  }));
+  const rollback = new Error("ROLLBACK_SYNTHETIC_UTC_PICKUP_WINDOWS");
+
+  try {
+    await db.$connect();
+    try {
+      await db.$transaction(async tx => {
+        const clock = await tx.$queryRaw<Array<{ timezone: string }>>`
+          SELECT current_setting('TimeZone') AS timezone
+        `;
+        assert.equal(clock[0].timezone, "UTC");
+
+        const customer = await tx.user.create({
+          data: { name: "Synthetic UTC pickup customer", role: "customer", active: true,
+            email: unique() + "@example.test", phone: "", passwordHash: "unusable-fixture-only" },
+        });
+        const admin = await tx.user.create({
+          data: { name: "Synthetic UTC pickup administrator", role: "admin", active: true,
+            email: unique() + "@example.test", phone: "", passwordHash: "unusable-fixture-only" },
+        });
+        const zone = await tx.deliveryZone.create({
+          data: { id: unique(), name: "Synthetic UTC zone", areas: ["Accra"], feeMinor: 0,
+            minimumOrderMinor: 0, serviceHours: "08:00-20:00", cutoff: "17:00", slotsPerDay: 24 },
+        });
+        // Toronto's spring-forward gap: one real hour spans 01:30 to 03:30 local.
+        const deliveryStart = new Date("2026-03-08T06:30:00.789Z");
+        const deliveryEnd = new Date("2026-03-08T07:30:00.789Z");
+        const slot = await tx.deliverySlot.create({
+          data: { id: unique(), zoneId: zone.id, startsAt: deliveryStart, endsAt: deliveryEnd, capacity: 2 },
+        });
+        const deliveryOrder = await tx.order.create({
+          data: { reference: "UTC-DELIVERY-" + unique(), customerUserId: customer.id,
+            customerName: "Synthetic UTC customer", customerPhone: "+233000000000",
+            fulfilment: "delivery", zoneId: zone.id, slotId: slot.id,
+            paymentMethod: "cash_on_delivery", paymentStatus: "unpaid",
+            fulfilmentStatus: "dispatched", deliveryStatus: "unassigned",
+            subtotalMinor: 125, totalMinor: 125, verificationKeyVersion: 1, verificationCodeHash: digest() },
+        });
+        await tx.deliverySlotBooking.create({ data: { orderId: deliveryOrder.id, slotId: slot.id } });
+
+        const node = await tx.logisticsNode.create({
+          data: { code: "UTC-PICKUP-" + unique(), name: "Synthetic pickup centre",
+            publicName: "Synthetic pickup centre", kind: "pickup_point", active: true },
+        });
+        const pickupOrder = await tx.order.create({
+          data: { reference: "UTC-PICKUP-" + unique(), customerUserId: customer.id,
+            customerName: "Synthetic UTC customer", customerPhone: "+233000000000",
+            fulfilment: "delivery", paymentMethod: "cash_on_delivery", paymentStatus: "unpaid",
+            fulfilmentStatus: "dispatched", deliveryStatus: "unassigned",
+            subtotalMinor: 125, totalMinor: 125, verificationKeyVersion: 1, verificationCodeHash: digest() },
+        });
+        // Toronto's repeated autumn hour: these distinct UTC instants both map
+        // to 01:30 locally and must remain exactly one hour apart in storage.
+        const pickupStart = new Date("2026-11-01T05:30:00.789Z");
+        const pickupEnd = new Date("2026-11-01T06:30:00.789Z");
+        const bookedAt = new Date("2026-11-01T04:45:00.789Z");
+        const observedAt = new Date("2026-11-01T06:45:00.789Z");
+        await tx.pickupAppointment.create({
+          data: { orderId: pickupOrder.id, nodeId: node.id, startsAt: pickupStart,
+            endsAt: pickupEnd, status: "booked", bookedAt },
+        });
+        await tx.orderPickupSnapshot.create({
+          data: { orderId: pickupOrder.id, nodeId: node.id, name: node.publicName,
+            feeBasis: "centre_pickup", feeMinor: 0,
+            transportWindowStart: pickupStart, transportWindowEnd: pickupEnd },
+        });
+        await tx.pickupAttendanceRecord.create({
+          data: { orderId: pickupOrder.id, nodeId: node.id, appointmentBookedAt: bookedAt,
+            startsAt: pickupStart, endsAt: pickupEnd, kind: "missed_window",
+            reason: "Synthetic UTC regression fixture", observedAt,
+            recordedById: admin.id, requestId: unique() },
+        });
+
+        const persisted = await tx.$queryRaw<Array<{
+          delivery_start_ms: number; delivery_end_ms: number;
+          pickup_start_ms: number; pickup_end_ms: number; booked_ms: number;
+          snapshot_start_ms: number; snapshot_end_ms: number;
+          attendance_booked_ms: number; attendance_start_ms: number;
+          attendance_end_ms: number; observed_ms: number;
+        }>>`
+          SELECT
+            (EXTRACT(EPOCH FROM d."startsAt") * 1000)::float8 AS delivery_start_ms,
+            (EXTRACT(EPOCH FROM d."endsAt") * 1000)::float8 AS delivery_end_ms,
+            (EXTRACT(EPOCH FROM p."startsAt") * 1000)::float8 AS pickup_start_ms,
+            (EXTRACT(EPOCH FROM p."endsAt") * 1000)::float8 AS pickup_end_ms,
+            (EXTRACT(EPOCH FROM p."bookedAt") * 1000)::float8 AS booked_ms,
+            (EXTRACT(EPOCH FROM s."transportWindowStart") * 1000)::float8 AS snapshot_start_ms,
+            (EXTRACT(EPOCH FROM s."transportWindowEnd") * 1000)::float8 AS snapshot_end_ms,
+            (EXTRACT(EPOCH FROM a."appointmentBookedAt") * 1000)::float8 AS attendance_booked_ms,
+            (EXTRACT(EPOCH FROM a."startsAt") * 1000)::float8 AS attendance_start_ms,
+            (EXTRACT(EPOCH FROM a."endsAt") * 1000)::float8 AS attendance_end_ms,
+            (EXTRACT(EPOCH FROM a."observedAt") * 1000)::float8 AS observed_ms
+          FROM "DeliverySlot" d
+          JOIN "PickupAppointment" p ON p."orderId" = ${pickupOrder.id}
+          JOIN "OrderPickupSnapshot" s ON s."orderId" = p."orderId"
+          JOIN "PickupAttendanceRecord" a ON a."orderId" = p."orderId"
+          WHERE d.id = ${slot.id}
+        `;
+        assert.equal(persisted.length, 1);
+        assert.equal(persisted[0].delivery_start_ms, deliveryStart.getTime());
+        assert.equal(persisted[0].delivery_end_ms, deliveryEnd.getTime());
+        assert.equal(persisted[0].pickup_start_ms, pickupStart.getTime());
+        assert.equal(persisted[0].pickup_end_ms, pickupEnd.getTime());
+        assert.equal(persisted[0].booked_ms, bookedAt.getTime());
+        assert.equal(persisted[0].snapshot_start_ms, pickupStart.getTime());
+        assert.equal(persisted[0].snapshot_end_ms, pickupEnd.getTime());
+        assert.equal(persisted[0].attendance_booked_ms, bookedAt.getTime());
+        assert.equal(persisted[0].attendance_start_ms, pickupStart.getTime());
+        assert.equal(persisted[0].attendance_end_ms, pickupEnd.getTime());
+        assert.equal(persisted[0].observed_ms, observedAt.getTime());
+        assert.equal(pickupEnd.getTime() - pickupStart.getTime(), 60 * 60_000);
+
+        assert.equal(await tx.deliverySlot.count({
+          where: { id: slot.id, startsAt: { lte: deliveryStart }, endsAt: { gt: deliveryStart } },
+        }), 1, "Delivery slot must include its exact start instant");
+        assert.equal(await tx.deliverySlot.count({
+          where: { id: slot.id, endsAt: { gt: deliveryEnd } },
+        }), 0, "Delivery slot must exclude its exact end instant");
+        assert.equal(await tx.pickupAppointment.count({
+          where: { orderId: pickupOrder.id, startsAt: { lte: pickupStart }, endsAt: { gt: pickupStart } },
+        }), 1, "Pickup appointment must include its exact start instant");
+        assert.equal(await tx.pickupAppointment.count({
+          where: { orderId: pickupOrder.id, endsAt: { gt: pickupEnd } },
+        }), 0, "Pickup appointment must exclude its exact end instant");
+        const roundTrip = await tx.pickupAppointment.findUniqueOrThrow({ where: { orderId: pickupOrder.id } });
+        assert.equal(roundTrip.startsAt.toISOString(), pickupStart.toISOString());
+        assert.equal(roundTrip.endsAt.toISOString(), pickupEnd.toISOString());
+        throw rollback;
+      }, { timeout: 20_000 });
+      assert.fail("Synthetic pickup-window fixtures must always be rolled back");
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
+
+test("database-owned idempotency and rate-limit windows use the PostgreSQL transaction clock", async () => {
+  const databaseUrl = process.env.DATABASE_URL;
+  if (!databaseUrl || new URL(databaseUrl).pathname !== "/variety_foundation_test")
+    throw Error("UTC database-owned window test requires the disposable foundation PostgreSQL database");
+  const db = new Database(readConfig({
+    DATABASE_URL: databaseUrl,
+    WEB_ORIGINS: "http://localhost:3000",
+    API_STOCK_LOCATION_ID: "loc_accra",
+  }));
+  const rollback = new Error("ROLLBACK_SYNTHETIC_DATABASE_OWNED_WINDOWS");
+  try {
+    await db.$connect();
+    try {
+      await db.$transaction(async tx => {
+        const clock = await tx.$queryRaw<Array<{ timezone: string }>>`
+          SELECT current_setting('TimeZone') AS timezone
+        `;
+        assert.equal(clock[0].timezone, "UTC");
+        const actorId = unique(), operation = "utc-window-regression", key = unique();
+        const loginKey = "utc-login-" + unique(), trackingKey = "utc-track-" + unique();
+        const idempotency = await tx.idempotency.create({
+          data: { actorId, operation, key, requestHash: digest(), outcome: { ok: true } },
+        });
+        // These rate-limit windows are intentionally database-owned: their
+        // writers use SQL now(), not a JavaScript Date binding.
+        await tx.$executeRaw`INSERT INTO "LoginThrottle" ("key", "windowStart", attempts) VALUES (${loginKey}, now(), 1)`;
+        await tx.$executeRaw`INSERT INTO "TrackingThrottle" ("key", "windowStart", attempts) VALUES (${trackingKey}, now(), 1)`;
+        const rows = await tx.$queryRaw<Array<{
+          idempotency_delta_ms: number; login_delta_ms: number; tracking_delta_ms: number;
+        }>>`
+          SELECT
+            (EXTRACT(EPOCH FROM (i."createdAt" - transaction_timestamp())) * 1000)::float8 AS idempotency_delta_ms,
+            (EXTRACT(EPOCH FROM (l."windowStart" - transaction_timestamp())) * 1000)::float8 AS login_delta_ms,
+            (EXTRACT(EPOCH FROM (t."windowStart" - transaction_timestamp())) * 1000)::float8 AS tracking_delta_ms
+          FROM "Idempotency" i
+          JOIN "LoginThrottle" l ON l."key" = ${loginKey}
+          JOIN "TrackingThrottle" t ON t."key" = ${trackingKey}
+          WHERE i."actorId" = ${actorId} AND i.operation = ${operation} AND i.key = ${key}
+        `;
+        assert.equal(rows.length, 1);
+        assert.ok(Math.abs(rows[0].idempotency_delta_ms) < 1,
+          "Idempotency.createdAt is PostgreSQL-default now(), not an application expiry within timestamptz(3) precision");
+        assert.ok(Math.abs(rows[0].login_delta_ms) < 1,
+          "Login throttle window must be anchored to PostgreSQL now() within timestamptz(3) precision");
+        assert.ok(Math.abs(rows[0].tracking_delta_ms) < 1,
+          "Tracking throttle window must be anchored to PostgreSQL now() within timestamptz(3) precision");
+        assert.ok(idempotency.createdAt instanceof Date);
+        throw rollback;
+      }, { timeout: 10_000 });
+      assert.fail("Synthetic database-owned windows must always be rolled back");
+    } catch (error) {
+      if (error !== rollback) throw error;
+    }
+  } finally {
+    await db.$disconnect();
+  }
+});
