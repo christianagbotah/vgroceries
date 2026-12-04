@@ -86,4 +86,13 @@ The L3 snapshot was removed only after all 793 tracked files matched GitHub comm
 
 ## Remaining acceptance work
 
-This records storage cleanup only, not full application completion. Authenticated end-to-end business workflows, uploaded-media acceptance and an independent database-backup restore rehearsal remain in the execution backlog. Retained database clusters and dirty worktrees require separate recovery/dependency review before any future retirement.
+This records storage cleanup and local restore evidence, not full application completion. Authenticated end-to-end business workflows and uploaded-media acceptance remain open. The latest consolidated Variety Groceries backup and L3/L4/POS staging backup archives restored successfully in isolated PostgreSQL 18 tmpfs clusters; this is not an offsite restore. Independent encrypted offsite recovery remains outstanding. Retained L4, dispatch-rider and wave-L2 database clusters and dirty worktrees remain protected pending exact recovery/dependency review.
+
+
+## 2026-12-04 — isolated database restore rehearsal and protected-data audit
+
+- The SHA-256 manifest for the latest consolidated active Variety Groceries database backup (`backup-20261203T102825Z`) passed. A full restore into a separate PostgreSQL 18 cluster on `/dev/shm` succeeded: 26 MB restored, 294 non-system tables and four non-system schemas.
+- Three additional archives were restored into isolated PostgreSQL 18 databases: the L3 baseline backup (20 MB, 212 non-system tables), the L4 pre-build backup (21 MB, 216 non-system tables), and the POS staging backup (13 MB, 79 non-system tables). The L4 backup predates the L4 test database and is not an exact current-cluster recovery proof.
+- All temporary restore clusters were stopped and their tmpfs directories removed. The original database clusters, backups and live services were not modified by the restore tests.
+- Read-only database inventory: the L4 test and dispatch-rider clusters report no running server and have stale `postmaster.pid` files while their control data says `in production`; treat both as unrecovered and preserve them. The wave-L2 cluster is cleanly shut down but no exact matching backup was found in reviewed project backup locations. The POS staging PostgreSQL cluster is active; its latest backup restored successfully.
+- No L3/L4/dispatch/wave/POS database directory or backup was deleted. No stale PID file was removed. Independent encrypted offsite recovery, exact dispatch/wave recovery mapping, authenticated business workflows and uploaded-media acceptance remain open.

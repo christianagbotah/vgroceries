@@ -693,10 +693,11 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Removed 1,614,524,416 allocated bytes of ignored `apps/api/node_modules` from three inactive development worktrees while preserving all dirty source changes and tests.
 - [x] Removed 60,903,424 allocated bytes of ignored contracts dependency caches from two inactive worktrees.
 - [x] Removed 1,045,352,448 allocated bytes of unused dependencies from the inactive POS web-readiness snapshot; preserved source, `.next`, lockfiles and its active environment symlink.
-- [ ] Retire inactive portal and POS API runtime snapshots only after final lock/reference/protected-data preflight; keep active and previous runtime roots as documented.
-- [ ] Resolve shared root `node_modules` link between the checkout-reliability and continuation worktrees without losing either worktree's source changes.
-- [ ] Audit old L3/L4 and dispatch test database directories independently; preserve all data until confirmed disposable.
-- [ ] Complete post-retirement API, portal, worker, database, media and rollback acceptance checks.
+- [x] Completed final source/lock/reference/protected-data preflight and retired the 26 eligible inactive portal/POS API release roots. Five required roots remain: current/previous production API, active legacy portal, previous POS staging API, and POS staging web source/build snapshot; canonical portal RC56/RC55 remain separately retained.
+- [x] Re-audited checkout-reliability and continuation worktrees: no root or nested `node_modules` directory/link remains in either; all dirty source edits and tests were preserved. A separate dangling link in dispatch-continuation points to an absent shared dependency target and was left untouched.
+- [x] Read-only audit completed: L4 test and dispatch-rider PostgreSQL 18 data directories are stopped with stale PID files and inconsistent `in production` control state; wave-L2 PostgreSQL 18 is cleanly stopped; POS staging PostgreSQL 18 remains active. No database directory or dump was removed.
+- [ ] Complete authenticated API/portal/worker business workflows, uploaded-media acceptance and full rollback acceptance. Public/independent HTTP, service, readiness, Nginx and retention checks passed; isolated database restore results are recorded below.
+- [ ] Verify exact recovery for stopped L4, dispatch-rider and wave-L2 database directories before any future retirement; the L4 backup is a pre-build baseline, not an exact current-cluster match, and no matching dispatch/wave backup was found in reviewed project backup locations.
 
 ### 2026-12-03/04 — Variety Groceries VPS cleanup execution
 - [x] Retired 26 source-verified inactive release roots; reduced the Variety Groceries release tree from 7.44 GiB to 1.77 GiB, retaining five required roots.
@@ -704,6 +705,14 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Verified the L3 source snapshot against 793 GitHub-tracked files and preserved its database backup; removed the RC2 local duplicate only after its digest matched the GitHub release asset.
 - [x] Archived superseded systemd `.before-track` drop-in backups and verified effective configuration after daemon reload.
 - [x] Verified all seven required services active, all six HTTP endpoints 200, both API readiness checks database-up, Nginx configuration and automatic retention timers.
-- [ ] Complete authenticated business workflow acceptance, uploaded-media acceptance and independent database-backup restore rehearsal.
+- [ ] Complete authenticated business workflow and uploaded-media acceptance.
+- [x] Local isolated PostgreSQL 18 restore rehearsal passed for the latest consolidated Variety Groceries database backup and the L3 baseline, L4 pre-build and POS staging backup archives; independent encrypted offsite recovery remains outstanding.
 - [ ] Keep remaining databases, backups, environment files and dirty worktrees protected pending their own recovery/dependency review.
 - Evidence: [VPS_CLEANUP_EXECUTION_20261203.md](VPS_CLEANUP_EXECUTION_20261203.md).
+
+
+### 2026-12-04 — database restore and protected-data audit
+- [x] Verified the SHA-256 manifest for consolidated backup `backup-20261203T102825Z`; restored the full active Variety Groceries database into an isolated PostgreSQL 18 cluster on tmpfs: 26 MB, 294 non-system tables and 4 non-system schemas.
+- [x] Restored the L3 baseline backup (20 MB, 212 non-system tables), L4 pre-build backup (21 MB, 216 non-system tables) and POS staging backup (13 MB, 79 non-system tables) into isolated PostgreSQL 18 restore clusters. Every temporary cluster was stopped and removed; source backups and live databases were untouched.
+- [x] Confirmed POS staging PostgreSQL is active and its recent backup restores. L4 and dispatch-rider test clusters have no running server and retain stale PID files with `pg_controldata` reporting `in production`; wave-L2 is cleanly shut down. All remain preserved. The L4 archive is a pre-build baseline, not proof of an exact current-cluster recovery; no exact dispatch/wave backup was found in reviewed project backup locations.
+- [ ] Independent encrypted offsite backup and restore, authenticated business workflow acceptance, and uploaded-media acceptance remain open.
