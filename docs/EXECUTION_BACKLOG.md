@@ -85,8 +85,8 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 - [ ] INV-09 Reconcile stock ledger and physical count; isolated DB tests, staff UAT, docs.
 
 ## P0 — storefront discoverability and social sharing
-- [ ] WEB-09 Deliver the persistent AI Chat entry point as a collapsed floating launcher that expands on hover/click and opens the existing catalogue-grounded assistant in an accessible, viewport-margined modal; keep clear of mobile navigation/content and hide the launcher on the standalone assistant route. Verify responsive browser behaviour.
-- [ ] WEB-10 Publish a current 1200×630 official-logo social preview and set absolute Open Graph/Twitter large-image metadata. Update the root-domain coming-soon document without changing its intentional launch status. Verify public image headers and crawler-visible metadata after deployment.
+- [x] WEB-09 Deliver the persistent AI Chat entry point as a collapsed floating launcher that expands on hover/click and opens the existing catalogue-grounded assistant in an accessible, viewport-margined modal; keep clear of mobile navigation/content and hide the launcher on the standalone assistant route. PR #334 merged as `395748b86e47b1c529a99e8c32bb92b2db86bfb3`; exact-head CI `47379932175` and API foundation `47379932211` passed, including responsive browser acceptance. Main-branch CI is running; production deployment remains subject to release/backup gates.
+- [x] WEB-10 Publish a current 1200×630 official-logo social preview and set absolute Open Graph/Twitter large-image metadata. PR #332 / commit `c898ba028322b5f72c6c1ea1cbd9e6866ffd5141` and logo-contrast correction `24d37eb`; public root domain and portal both return crawler-visible Open Graph/Twitter metadata, and `https://varietygroceries.com/social-preview-20261204-v2.jpg` returns HTTP 200, `image/jpeg`, 1200×630. Root-domain Coming Soon status remains intact. No domain cutover.
 
 ## P0 — storefront checkout and customer accounts
 - [ ] WEB-01 Audit public storefront, shop, categories, product details, cart and all account routes.
@@ -725,3 +725,13 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 ### 2026-12-04 — floating assistant modal correction
 - [ ] Refactor the existing catalogue-grounded assistant into a shared experience used by both `/assistant` and a storefront modal; replace the static route link with a collapsed floating launcher, hover/tap expansion, explicit open-chat action, accessible close/collapse controls, responsive safe-area margins and a scrollable modal.
 - [ ] Verify 360/390/768/1440px launcher geometry, mobile navigation/content clearance, hover and tap expansion, modal open/close/focus behaviour, assistant form visibility and standalone route parity. Run lint, type/build, browser acceptance and exact-head GitHub CI/API before merging.
+
+
+### 2026-12-04 — floating assistant and public social preview verification
+- [x] PR #334 merged as `395748b86e47b1c529a99e8c32bb92b2db86bfb3`; exact-head frontend CI and API foundation passed. Browser acceptance covers collapsed launcher, hover/click expansion, modal margins, close/focus return and standalone assistant route.
+- [x] Public root-domain Coming Soon document remains in place and returns HTTP 200; social preview image is publicly served as JPEG 1200×630; root and portal crawler metadata contain absolute Open Graph and Twitter large-image URLs.
+- [ ] Deploy the merged storefront only after the documented release/backup gate; do not replace the public Coming Soon root document.
+
+### 2026-12-04 — staff demo surface audit
+- [x] Source audit: staff login demo selector is gated by `UAT_DEMO_LOGIN=1`; mock API rejects backend-mode requests unless explicit UAT mode and the demo-session header are both present; demo identities are fictional and no password is embedded.
+- [ ] Close AUTH-01 source gap: make `/admin/demo` return a server-side 404 outside explicit UAT mode. Focused regression tests pass locally (11 tests); PR and exact-head CI pending. Live portal currently returns the protected route shell (HTTP 200) while the mock API returns 404; do not claim the new route guard is live until a verified release is deployed.
