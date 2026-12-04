@@ -255,11 +255,11 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
 
         const customer = await tx.user.create({
           data: { name: "Synthetic UTC pickup customer", role: "customer", active: true,
-            email: unique() + "@example.test", phone: "", passwordHash: "unusable-fixture-only" },
+            email: unique() + "@example.test", phone: "+233" + unique().replaceAll("-", "").slice(0, 9), passwordHash: "unusable-fixture-only" },
         });
         const admin = await tx.user.create({
           data: { name: "Synthetic UTC pickup administrator", role: "admin", active: true,
-            email: unique() + "@example.test", phone: "", passwordHash: "unusable-fixture-only" },
+            email: unique() + "@example.test", phone: "+233" + unique().replaceAll("-", "").slice(0, 9), passwordHash: "unusable-fixture-only" },
         });
         const zone = await tx.deliveryZone.create({
           data: { id: unique(), name: "Synthetic UTC zone", areas: ["Accra"], feeMinor: 0,
