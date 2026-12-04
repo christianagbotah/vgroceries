@@ -46,3 +46,21 @@ Representative source patterns observed:
 ## Current status
 
 This is an audit finding, not an authorization redesign or a claim that every route is unsafe. Existing route/service checks and domain-specific regression suites remain in place. AUTH-04 and AUTH-05 stay open until the complete endpoint matrix, negative tests, location scope, audit actor attribution and owner-approved role model are verified. No migration, role assignment, privilege change or deployment was performed.
+
+## Endpoint/action enforcement inventory (source review; not a grant of new access)
+
+| Surface | Authenticated route family | Enforcement observed | Required negative-case evidence |
+|---|---|---|---|
+| Inventory | `/inventory/*`, physical stocktake | `AccessGuard` plus explicit `inventory.*` permission metadata; service enforces actor location membership and maker/checker split | cashier/customer/rider denial; inventory manager cannot approve; cross-location request denied before DB work |
+| Catalogue/media | `/catalog-admin/*`, `/product-media/*` | `AccessGuard` plus create/media permission metadata; publication/approval separated from preparation | cashier/customer/rider denied; inventory manager cannot approve/publish |
+| Dispatch administration | `/admin/dispatch/*`, `/admin/riders/*` | `AccessGuard` plus controller-level `admin` requirement | every non-admin denied before command/query; audit actor is authenticated principal |
+| Rider workspace | `/rider/*` | `AccessGuard` plus controller-level rider-role check; query/command services scope jobs by authenticated rider ID | non-rider denied; rider A cannot read or mutate rider B's job |
+| Refunds | `/refunds/*` | `AccessGuard` plus controller-level admin check; action service enforces refund lifecycle and cumulative bounds | all non-admin roles denied; maker/checker and duplicate action negative cases |
+| Payments | `/payments/*`, provider event/callback routes | authenticated customer/staff boundaries plus provider-specific callback verification and payment ownership checks in services | cross-customer order/payment denial; callback identity collision and amount/currency mismatch |
+| Fulfilment/orders | `/fulfilment/*`, `/orders/admin-*`, customer account routes | guard plus service/controller actor, role, ownership and state-transition checks | customer cross-order denial; staff role denial; branch scope and stale-state rejection |
+| POS/cashier | `/pos-*`, `/cashier-*` | guard plus cashier/till/location ownership and service-level actor checks | wrong cashier/till/location denial; non-cashier command denial; no mutation before authorization |
+| Transfers | `/transfers/*` | guard plus transfer service role/location grants, state and idempotency checks | source/destination cross-location denial; unauthorized receipt/close/reconciliation denial |
+| Logistics/pickup | `/admin/logistics-*`, `/pickup-*`, delivery schedule | guard plus explicit administrator or booking/customer ownership checks in controller/service | non-admin mutation denial; cross-customer booking denial; capacity/branch boundary checks |
+| CMS/admin configuration/reports | `/cms/*`, `/admin/*` | guard plus explicit admin checks in controllers/services; individual read-only/report scopes vary | non-admin read/write denial, branch data leakage and audit attribution |
+
+This inventory is a navigation aid. It does not assert that every row has a complete automated endpoint matrix. The new `authorization-matrix.spec.ts` pins the declared permission set across all five persisted roles and exercises `AccessGuard` authentication-before-authorization behavior. Domain-specific ownership/location tests remain necessary; gaps stay open until independently evidenced.
