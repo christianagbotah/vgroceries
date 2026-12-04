@@ -29,9 +29,8 @@ export function AiChatLauncher() {
         <div
           className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-[color:var(--brand-green-deep)] p-1.5 text-white shadow-[0_12px_34px_rgba(8,61,42,0.30)] transition-[padding,box-shadow] duration-200"
           onMouseEnter={() => setExpanded(true)}
-          onMouseLeave={() => setExpanded(false)}
-          onBlur={(event) => {
-            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setExpanded(false);
+          onMouseLeave={() => {
+            if (!open) setExpanded(false);
           }}
         >
           <button
@@ -69,7 +68,12 @@ export function AiChatLauncher() {
             <button
               type="button"
               tabIndex={expanded ? 0 : -1}
-              onClick={() => setExpanded(false)}
+              onClick={(event) => {
+                setExpanded(false);
+                const wrap = event.currentTarget.closest("[data-testid='ai-chat-launcher-wrap']");
+                const launcher = wrap?.querySelector("[data-testid='ai-chat-launcher']") as HTMLButtonElement | null;
+                launcher?.focus();
+              }}
               aria-label="Collapse shopping assistant launcher"
               data-testid="ai-chat-collapse"
               className="grid size-10 place-items-center rounded-full text-white/80 transition hover:bg-white/10 hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-amber"

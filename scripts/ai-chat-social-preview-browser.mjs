@@ -42,6 +42,9 @@ try {
     assert.ok(modal && modal.x >= 0 && modal.y >= 0 && modal.x + modal.width <= width && modal.y + modal.height <= 900, `modal margins at ${width}px`);
     await page.getByRole("button", { name: "Close" }).click();
     await dialog.waitFor({ state: "hidden" });
+    assert.equal(await launcher.getAttribute("aria-expanded"), "true", "modal close returns to the expanded launcher");
+    await page.getByTestId("ai-chat-collapse").click();
+    assert.equal(await launcher.getAttribute("aria-expanded"), "false", "collapse control returns focus and collapses the launcher");
     await page.goto(new URL("/assistant", base).href);
     await page.getByRole("heading", { name: "Ask for what you need — we'll find it" }).waitFor({ state: "visible" });
     assert.equal(await page.getByTestId("ai-chat-launcher").count(), 0, "standalone assistant route must not show a duplicate launcher");
