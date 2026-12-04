@@ -65,8 +65,8 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 - [ ] INC-09 Authorized end-to-end UAT: order created, payment pending, provider success, automatic confirmation, receipt/notifications, fulfilment and delivery; record only public-safe outcomes.
 
 ## P0 — identity and security
-- [ ] AUTH-01 Inventory customer/staff/rider authentication routes and remove production demo entry points.
-- [ ] AUTH-02 Verify session expiry, logout, CSRF and guest isolation across web and API.
+- [ ] AUTH-01 Inventory customer/staff/rider authentication routes and remove production demo entry points. Route inventory completed; staff demo login selector and mock API already require explicit UAT gating. `/admin/demo` now has a server-side `notFound()` guard in PR #335; live production remains on the prior build until release, so this item stays open pending merged release verification.
+- [x] AUTH-02 Verify session expiry, logout, CSRF and guest isolation across web and API. Source and isolated PostgreSQL regressions cover trusted-Origin enforcement, HttpOnly/SameSite web cookies, CSRF rejection, logout revocation, expired/disabled identities, native access/refresh rotation and replay revocation, concurrent refresh, guest split-cookie hashing, guest expiry/revocation, and cross-customer/guest order ownership. Exact-main API foundation passed on #334 at [run 47379932211](https://github.com/christianagbotah/vgroceries/actions/runs/47379932211).
 - [ ] AUTH-03 Verify OTP and password reset issuance, replay, throttling and failure UX.
 - [ ] AUTH-04 Verify server RBAC and resource ownership for owner, ops, inventory, cashier, picker, dispatcher, finance and rider.
 - [ ] AUTH-05 Test location-scoped permissions, negative cases and audit actor attribution.
