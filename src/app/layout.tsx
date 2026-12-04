@@ -35,7 +35,7 @@ export const metadata: Metadata = {
     type: "website",
     url: "https://portal.varietygroceries.com/",
     images: [{
-      url: "https://varietygroceries.com/social-preview-20261204.jpg",
+      url: "https://varietygroceries.com/social-preview-20261204-v2.jpg",
       width: 1200,
       height: 630,
       alt: "Variety Groceries official gold logo — fresh groceries for Ghanaian homes",
@@ -45,7 +45,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Variety Groceries",
     description: "Fresh groceries for Ghanaian homes — delivery and collection.",
-    images: [{ url: "https://varietygroceries.com/social-preview-20261204.jpg", alt: "Variety Groceries official gold logo" }],
+    images: [{ url: "https://varietygroceries.com/social-preview-20261204-v2.jpg", alt: "Variety Groceries official gold logo" }],
   },
 };
 

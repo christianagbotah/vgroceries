@@ -20,7 +20,7 @@ try {
       const nav = await page.getByRole("navigation", { name: "Mobile storefront navigation" }).boundingBox();
       assert.ok(nav && box.y + box.height <= nav.y - 8, "chat launcher must sit above the mobile navigation");
     }
-    assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), "https://varietygroceries.com/social-preview-20261204.jpg");
+    assert.equal(await page.locator('meta[property="og:image"]').getAttribute("content"), "https://varietygroceries.com/social-preview-20261204-v2.jpg");
     assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
     await launcher.click();
     await page.waitForURL(/\/assistant$/);
