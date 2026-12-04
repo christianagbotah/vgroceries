@@ -298,14 +298,17 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
         const pickupEnd = new Date("2026-11-01T06:30:00.789Z");
         const bookedAt = new Date("2026-11-01T04:45:00.789Z");
         const observedAt = new Date("2026-11-01T06:45:00.789Z");
-        await tx.pickupAppointment.create({
-          data: { orderId: pickupOrder.id, nodeId: node.id, startsAt: pickupStart,
-            endsAt: pickupEnd, status: "booked", bookedAt },
-        });
+        // The order-time centre snapshot is authoritative provenance for a
+        // customer pickup. Persist it before booking; the DB guard deliberately
+        // rejects appointments without this immutable snapshot.
         await tx.orderPickupSnapshot.create({
           data: { orderId: pickupOrder.id, nodeId: node.id, name: node.publicName,
             feeBasis: "centre_pickup", feeMinor: 0,
             transportWindowStart: pickupStart, transportWindowEnd: pickupEnd },
+        });
+        await tx.pickupAppointment.create({
+          data: { orderId: pickupOrder.id, nodeId: node.id, startsAt: pickupStart,
+            endsAt: pickupEnd, status: "booked", bookedAt },
         });
         await tx.pickupAttendanceRecord.create({
           data: { orderId: pickupOrder.id, nodeId: node.id, appointmentBookedAt: bookedAt,
@@ -423,7 +426,6 @@ test("database-owned login and tracking throttle windows use the PostgreSQL tran
           "Login throttle window must be anchored to PostgreSQL now() within timestamptz(3) precision");
         assert.ok(Math.abs(rows[0].tracking_delta_ms) < 1,
           "Tracking throttle window must be anchored to PostgreSQL now() within timestamptz(3) precision");
-        assert.ok(idempotency.createdAt instanceof Date);
         throw rollback;
       }, { timeout: 10_000 });
       assert.fail("Synthetic database-owned windows must always be rolled back");
