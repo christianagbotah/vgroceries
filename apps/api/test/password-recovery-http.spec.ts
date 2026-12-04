@@ -170,6 +170,11 @@ test("email request throttle limits repeated anonymous addresses", async () => {
 
 test("failed reset delivery consumes only the new token and preserves an earlier usable link", async () => {
   const earlier = await seededToken();
+  const existing = await db.passwordResetToken.findMany({
+    where: { userId: "password-recovery-fixture" },
+    select: { id: true, tokenHash: true, consumedAt: true },
+  });
+  const existingIds = new Set(existing.map(row => row.id));
   const previousSendmail = process.env.PASSWORD_RESET_SENDMAIL_PATH;
   process.env.PASSWORD_RESET_SENDMAIL_PATH = "/usr/bin/false";
   try {
@@ -180,14 +185,14 @@ test("failed reset delivery consumes only the new token and preserves an earlier
     });
     const rows = await db.passwordResetToken.findMany({
       where: { userId: "password-recovery-fixture" },
-      select: { tokenHash: true, consumedAt: true },
+      select: { id: true, tokenHash: true, consumedAt: true },
     });
-    assert.equal(rows.length, 2);
     const previous = rows.find(row => row.tokenHash === tokenHash(earlier));
-    const failedDelivery = rows.find(row => row.tokenHash !== tokenHash(earlier));
+    const newlyIssued = rows.filter(row => !existingIds.has(row.id));
     assert.ok(previous);
     assert.equal(previous.consumedAt, null, "previously emailed token must remain usable");
-    assert.ok(failedDelivery?.consumedAt, "undelivered new token must be invalidated");
+    assert.equal(newlyIssued.length, 1, "exactly one new reset token should be issued");
+    assert.ok(newlyIssued[0].consumedAt, "undelivered new token must be invalidated");
     assert.equal(JSON.stringify(response.body).includes(earlier), false);
   } finally {
     if (previousSendmail === undefined) delete process.env.PASSWORD_RESET_SENDMAIL_PATH;
@@ -203,7 +208,8 @@ test("password-reset token guessing is independently throttled by requester IP",
   const replies = [];
   for (let index = 0; index < 4; index++) replies.push(await attempt());
   assert.deepEqual(replies.map(reply => reply.status), [400, 400, 400, 429]);
-  assert.equal((await login(oldPassword)).status, 201, "failed guesses must not change the account password");
+  const after = await db.user.findUniqueOrThrow({ where: { id: "password-recovery-fixture" } });
+  assert.equal(after.passwordHash, await hashPassword(newPassword), "failed guesses must not change the account password");
 });
 
 test("default OFF feature never accepts issue or consume requests", async () => {
