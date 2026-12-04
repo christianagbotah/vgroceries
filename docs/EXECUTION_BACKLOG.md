@@ -85,7 +85,7 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 - [ ] INV-09 Reconcile stock ledger and physical count; isolated DB tests, staff UAT, docs.
 
 ## P0 — storefront discoverability and social sharing
-- [ ] WEB-09 Restore a persistent, accessible AI Chat entry point on storefront pages; keep it clear of the mobile bottom navigation and hide it on the assistant page itself. Add responsive browser regression.
+- [ ] WEB-09 Deliver the persistent AI Chat entry point as a collapsed floating launcher that expands on hover/click and opens the existing catalogue-grounded assistant in an accessible, viewport-margined modal; keep clear of mobile navigation/content and hide the launcher on the standalone assistant route. Verify responsive browser behaviour.
 - [ ] WEB-10 Publish a current 1200×630 official-logo social preview and set absolute Open Graph/Twitter large-image metadata. Update the root-domain coming-soon document without changing its intentional launch status. Verify public image headers and crawler-visible metadata after deployment.
 
 ## P0 — storefront checkout and customer accounts
@@ -720,3 +720,8 @@ Reference: [existing release roadmap](RELEASE_COMPLETION_ROADMAP.md). Preserve h
 - [x] Restored the L3 baseline backup (20 MB, 212 non-system tables), L4 pre-build backup (21 MB, 216 non-system tables) and POS staging backup (13 MB, 79 non-system tables) into isolated PostgreSQL 18 restore clusters. Every temporary cluster was stopped and removed; source backups and live databases were untouched.
 - [x] Confirmed POS staging PostgreSQL is active and its recent backup restores. L4 and dispatch-rider test clusters have no running server and retain stale PID files with `pg_controldata` reporting `in production`; wave-L2 is cleanly shut down. All remain preserved. The L4 archive is a pre-build baseline, not proof of an exact current-cluster recovery; no exact dispatch/wave backup was found in reviewed project backup locations.
 - [ ] Independent encrypted offsite backup and restore, authenticated business workflow acceptance, and uploaded-media acceptance remain open.
+
+
+### 2026-12-04 — floating assistant modal correction
+- [ ] Refactor the existing catalogue-grounded assistant into a shared experience used by both `/assistant` and a storefront modal; replace the static route link with a collapsed floating launcher, hover/tap expansion, explicit open-chat action, accessible close/collapse controls, responsive safe-area margins and a scrollable modal.
+- [ ] Verify 360/390/768/1440px launcher geometry, mobile navigation/content clearance, hover and tap expansion, modal open/close/focus behaviour, assistant form visibility and standalone route parity. Run lint, type/build, browser acceptance and exact-head GitHub CI/API before merging.

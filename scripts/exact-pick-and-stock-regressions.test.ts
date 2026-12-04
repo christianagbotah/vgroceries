@@ -26,12 +26,13 @@ test("customer-facing cart mutations query current stock before modifying local 
 });
 
 test("saved lists, repeat orders and assistant cannot bypass combined cart stock limits",()=>{
- for(const path of ["src/app/(storefront)/account/lists/page.tsx","src/app/(storefront)/assistant/page.tsx"]){
+ for(const path of ["src/app/(storefront)/account/lists/page.tsx","src/features/ai/assistant-experience.tsx"]){
   const ui=readFileSync(path,"utf8");
   expect(ui).toContain("await checkedCartAdd(");
   expect(ui).toContain("await checkedCartAddBatch(");
   expect(ui).not.toContain("cart-store");
  }
+ expect(readFileSync("src/app/(storefront)/assistant/page.tsx","utf8")).toContain("AssistantExperience");
  const guard=readFileSync("src/features/checkout/checked-cart-stock.ts","utf8");
  expect(guard).toContain("const requested=addQty(before.get(line.variantId)!,line.quantity)");
  expect(guard).toContain("useCart.setState(state=>");
