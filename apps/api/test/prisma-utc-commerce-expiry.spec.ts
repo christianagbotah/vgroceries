@@ -3,6 +3,9 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { Database } from "../src/database/database";
 import { readConfig } from "../src/config";
+import { LogisticsRouteRuleService } from "../src/logistics/logistics-route-rule.service";
+import { ShipmentPlanningService } from "../src/logistics/shipment-planning.service";
+import { routeServices, publishedPickupWorkflow } from "./logistics-route-fixtures";
 
 const digest = () => randomBytes(32).toString("hex");
 const unique = () => randomUUID();
@@ -246,6 +249,51 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
 
   try {
     await db.$connect();
+    // Build a genuine published pickup route before the rollback-only order
+    // transaction. The booking trigger requires a planned shipment whose
+    // frozen route terminates at the same customer pickup centre.
+    const logistics = routeServices(db);
+    const routes = new LogisticsRouteRuleService(db);
+    const planner = new ShipmentPlanningService(db, readConfig({
+      DATABASE_URL: databaseUrl,
+      WEB_ORIGINS: "http://localhost:3000",
+      API_STOCK_LOCATION_ID: "loc_accra",
+      COMMERCE_LOCATION_ID: "loc_accra",
+      LOGISTICS_SHIPMENT_EXECUTION_ENABLED: "true",
+    }), routes);
+    const zone = await db.deliveryZone.create({ data: {
+      id: unique(), name: "Synthetic UTC pickup zone", areas: ["Accra"],
+      feeMinor: 0, minimumOrderMinor: 0, serviceHours: "08:00-20:00",
+      cutoff: "17:00", slotsPerDay: 24,
+    } });
+    const source = await logistics.nodes.create("admin-commerce", unique(), {
+      code: "UTC-PICKUP-SOURCE-" + unique().slice(0, 8),
+      name: "Synthetic UTC fulfilment source", publicName: "Synthetic UTC fulfilment source",
+      kind: "fulfilment_center", inventoryLocationId: "loc_accra", active: true,
+    }, unique());
+    const node = await logistics.nodes.create("admin-commerce", unique(), {
+      code: "UTC-PICKUP-CENTRE-" + unique().slice(0, 8),
+      name: "Synthetic pickup centre", publicName: "Synthetic pickup centre",
+      kind: "pickup_point", customerVisible: true, active: true,
+    }, unique());
+    const workflow = await publishedPickupWorkflow(logistics.workflows, unique());
+    const lane = await logistics.lanes.create("admin-commerce", unique(), {
+      originNodeId: source.id, destinationNodeId: node.id, mode: "internal_transfer",
+      typicalMinutes: 30, serviceDays: [1, 2, 3, 4, 5, 6, 7], priority: 0, active: true,
+    }, unique());
+    const rule = await routes.create("admin-commerce", unique(), {
+      name: "Synthetic UTC pickup route " + unique(),
+      originNodeId: source.id, deliveryZoneId: zone.id, fulfilment: "delivery",
+      destinationKind: "pickup_point", finalPickupNodeId: node.id,
+      workflowVersionId: workflow.id, priority: 10,
+      stops: [
+        { position: 1, nodeId: source.id, terminalRole: "transit" },
+        { position: 2, nodeId: node.id, terminalRole: "customer_pickup" },
+      ],
+      legs: [{ position: 1, laneId: lane.id }],
+    }, unique());
+    await routes.activate("admin-commerce", rule.id, unique(), { expectedVersion: rule.version }, unique());
+
     try {
       await db.$transaction(async tx => {
         const clock = await tx.$queryRaw<Array<{ timezone: string }>>`
@@ -260,10 +308,6 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
         const admin = await tx.user.create({
           data: { name: "Synthetic UTC pickup administrator", role: "admin", active: true,
             email: unique() + "@example.test", phone: "+233" + unique().replaceAll("-", "").slice(0, 9), passwordHash: "unusable-fixture-only" },
-        });
-        const zone = await tx.deliveryZone.create({
-          data: { id: unique(), name: "Synthetic UTC zone", areas: ["Accra"], feeMinor: 0,
-            minimumOrderMinor: 0, serviceHours: "08:00-20:00", cutoff: "17:00", slotsPerDay: 24 },
         });
         // Toronto's spring-forward gap: one real hour spans 01:30 to 03:30 local.
         const deliveryStart = new Date("2026-03-08T06:30:00.789Z");
@@ -281,15 +325,11 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
         });
         await tx.deliverySlotBooking.create({ data: { orderId: deliveryOrder.id, slotId: slot.id } });
 
-        const node = await tx.logisticsNode.create({
-          data: { code: "UTC-PICKUP-" + unique(), name: "Synthetic pickup centre",
-            publicName: "Synthetic pickup centre", kind: "pickup_point", active: true },
-        });
         const pickupOrder = await tx.order.create({
           data: { reference: "UTC-PICKUP-" + unique(), customerUserId: customer.id,
             customerName: "Synthetic UTC customer", customerPhone: "+233000000000",
-            fulfilment: "delivery", paymentMethod: "cash_on_delivery", paymentStatus: "unpaid",
-            fulfilmentStatus: "dispatched", deliveryStatus: "unassigned",
+            fulfilment: "delivery", zoneId: zone.id, paymentMethod: "mobile_money", paymentStatus: "pending",
+            fulfilmentStatus: "confirmed", deliveryStatus: "unassigned", deliveryFeeMinor: 0,
             subtotalMinor: 125, totalMinor: 125, verificationKeyVersion: 1, verificationCodeHash: digest() },
         });
         // Toronto's repeated autumn hour: these distinct UTC instants both map
@@ -298,9 +338,15 @@ test("UTC Prisma preserves delivery and pickup windows across DST transitions", 
         const pickupEnd = new Date("2026-11-01T06:30:00.789Z");
         const bookedAt = new Date("2026-11-01T04:45:00.789Z");
         const observedAt = new Date("2026-11-01T06:45:00.789Z");
+        // Plan through the production shipment resolver first. This freezes
+        // the published route and terminal pickup node; direct snapshot-only
+        // fixtures are rejected by the database's booked-shipment guard.
+        await planner.planInTransaction(tx, pickupOrder.id, {
+          destinationKind: "pickup_point",
+          finalPickupNodeId: node.id,
+        }, { actorId: admin.id, requestId: unique() });
         // The order-time centre snapshot is authoritative provenance for a
-        // customer pickup. Persist it before booking; the DB guard deliberately
-        // rejects appointments without this immutable snapshot.
+        // customer pickup. Persist it before booking.
         await tx.orderPickupSnapshot.create({
           data: { orderId: pickupOrder.id, nodeId: node.id, name: node.publicName,
             feeBasis: "centre_pickup", feeMinor: 0,
