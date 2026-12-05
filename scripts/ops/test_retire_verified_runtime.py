@@ -86,7 +86,7 @@ class RetentionTests(unittest.TestCase):
     assets=r.trusted_release_assets(marker)
    names={asset["id"]:name for name,asset in assets.items()}
    def download(args,**kwargs):
-    self.assertEqual(args[4],"Accept: application/octet-stream")
+    self.assertEqual(args[4:6],["-H","Accept: application/octet-stream"])
     self.assertNotIn("token"," ".join(args))
     kwargs["stdout"].write(names[int(args[-1].split("/")[-1])].encode())
    with tempfile.TemporaryDirectory() as tmp,patch.object(r.subprocess,"run",side_effect=download):
