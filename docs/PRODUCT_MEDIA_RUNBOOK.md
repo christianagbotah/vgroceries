@@ -254,3 +254,7 @@ git diff --check
 Also verify migration status, deterministic OpenAPI, HTTP permission checks for admin/inventory/customer roles, worker restart behavior, public-only media serving, and desktop/mobile browser QA of Product Media Studio and the storefront product gallery.
 
 Do not remove the temporary storefront fallback imagery until every published product has approved media and the media-coverage report remains complete for one full UAT cycle.
+
+## Storage publication permissions and immutable writes
+
+The filesystem adapter must work with the API/worker service umask 0027 and a separate unprivileged nginx identity. Keep the preprovisioned stable root mode 0751 and private root 0750. New public namespace/product/shard directories are explicitly 0755 and public files 0644; private files remain 0640. A write stages complete bytes privately and links atomically without overwrite. An exact existing object can be replayed and its file mode corrected; mismatched bytes fail closed. Do not recursively chmod the media root or expose private paths. Existing unrelated/archived files require a separate evidence-based review. Both namespaces must be on the same filesystem for atomic hard-link publication. On S3-compatible storage, require support for conditional PutObject If-None-Match:*; an exact existing byte match permits replay, a mismatch fails closed, and unsupported conditional writes are not retried unconditionally. Real provider-specific and nginx public/private read acceptance remain required.

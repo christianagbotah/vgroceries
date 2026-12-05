@@ -22,7 +22,7 @@ export function createProductMediaStorageKey(
 
 export function parseProductMediaStorageKey(key: string): ParsedProductMediaStorageKey {
   const match = storageKeyPattern.exec(key);
-  if (!match || key.includes("..") || key.startsWith("/"))
+  if (!match || match[3] !== match[4].slice(0, 2) || key.includes("..") || key.startsWith("/"))
     throw new Error("Invalid product media storage key.");
   return {
     visibility: match[1] as ProductMediaVisibility,
