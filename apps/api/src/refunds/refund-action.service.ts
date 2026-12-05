@@ -135,6 +135,9 @@ export class RefundActionService {
         throw new ApiProblem(409, "CONFLICT", "Refund execution already exists.");
       if (state.refund.status !== "awaiting_approval")
         throw new ApiProblem(409, "CONFLICT", "Refund is not awaiting approval.");
+      // The person requesting a financial refund cannot authorize that same refund.
+      if (state.refund.requestedBy === actorId)
+        throw new ApiProblem(403, "FORBIDDEN", "An independent administrator must approve this refund.");
       const approved = await tx.refund.update({
         where: { id: refundId },
         data: { status: "approved", approvedBy: actorId, approvedAt: new Date(), failureReason: null, version: { increment: 1 } },
