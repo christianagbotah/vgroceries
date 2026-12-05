@@ -55,3 +55,33 @@ test("every rider job command rejects foreign ownership without writing delivery
   assert.equal(foreignHistory.body.data.jobs.some((x:any)=>x.jobId===foreignJob.id),false);
   assert.equal((await request("GET",`/rider/jobs/${foreignJob.id}`,{token})).response.status,404);
 });
+
+test("unassignment and reassignment revoke previously authorized rider command replays",async()=>{
+  const original=await rider("replay-original"),replacement=await rider("replay-replacement");
+  const assigned=await job("VG-RIDER-REPLAY-REVOCATION",original.profile.id);
+  const token=await native(original.user.email!),newToken=await native(replacement.user.email!),admin=await native("admin-commerce@example.test");
+  const path="/rider/jobs/"+assigned.id+"/notes";
+  const key="rider-replay-revocation-001",body={note:"At dispatch desk"};
+  const first=await request("POST",path,{token,key,body});assert.equal(first.response.status,200);
+  const retry=await request("POST",path,{token,key,body});assert.equal(retry.response.status,200);assert.deepEqual(retry.body.data,first.body.data);
+  const snapshot=async()=>({
+    job:await db.deliveryJob.findUniqueOrThrow({where:{id:assigned.id},include:{events:true,proof:true}}),
+    order:await db.order.findUniqueOrThrow({where:{id:assigned.orderId}}),
+    audit:await db.auditEvent.count({where:{actorId:original.user.id}}),
+    replay:await db.idempotency.count({where:{actorId:original.user.id}}),
+    outbox:await db.outboxEvent.count({where:{aggregateId:{in:[assigned.id,assigned.orderId]}}}),
+  });
+  const unassigned=await request("POST","/admin/dispatch/jobs/"+assigned.id+"/unassign",{token:admin,key:"replay-admin-unassign-001",body:{}});
+  assert.equal(unassigned.response.status,200,JSON.stringify(unassigned.body));
+  assert.equal((await db.deliveryJob.findUniqueOrThrow({where:{id:assigned.id}})).riderProfileId,original.profile.id);
+  const before=await snapshot();
+  assert.equal((await request("POST",path,{token,key,body})).response.status,404);
+  assert.equal((await request("POST",path,{token,key:"revoked-fresh-note-001",body})).response.status,404);
+  assert.deepEqual(await snapshot(),before);
+  const reassigned=await request("POST","/admin/dispatch/jobs/"+assigned.id+"/reassign",{token:admin,key:"replay-admin-reassign-001",body:{riderProfileId:replacement.profile.id}});
+  assert.equal(reassigned.response.status,200,JSON.stringify(reassigned.body));
+  const after=await snapshot();
+  assert.equal((await request("POST",path,{token,key,body})).response.status,404);
+  assert.deepEqual(await snapshot(),after);
+  assert.equal((await request("POST",path,{token:newToken,key,body})).response.status,200);
+});
