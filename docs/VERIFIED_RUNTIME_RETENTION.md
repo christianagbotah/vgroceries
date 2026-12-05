@@ -18,3 +18,9 @@ Authorized bounded apply mode after verified deployment, with marker-change trig
 The active marker is checked against GitHub release identity, and nested project symlinks are inventoried under the deployment lock. A held earlier candidate does not prevent later safe candidates from being processed; at most nine actual retirements per run.
 
 Reviewed generated-cache maintenance accepts an exact remote tip or a GitHub-proven ancestor of main, ignores absent reviewed roots, records hardlinked files and refuses nested mounts. A separately reviewed manifest may opt a linked worktree into normal Git removal only after it is clean, old, recoverable, unreferenced and has no remaining ignored files. Never force-remove or prune unresolved Git metadata.
+
+## Draft release access preflight (2026-12-05)
+
+The repository stores certified runtime archives as draft GitHub releases. A read-only collaborator can read public source but cannot retrieve private draft assets. A 404 or empty release list in that context is not evidence that a release was deleted. The RC57 active and RC56 rollback marker source/archive identities were independently matched against the owner-visible draft release records. This is metadata evidence, not a fresh byte-comparison or full recovery rehearsal.
+
+Use a dedicated project-scoped, authorized GitHub credential in a protected service-specific configuration. Verify the exact active and rollback draft release metadata and asset access as the maintenance service identity, then run audit-only with the shared lock before approving bounded apply. Do not change the shared CLI default account, publish a draft as a workaround, embed a token in a command/log, or weaken archive/compatibility checks. If the credential is unavailable, retain all runtimes and report a hold. The existing offsite database/media recovery gate remains independent.

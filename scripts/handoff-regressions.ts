@@ -62,7 +62,11 @@ function expectThrow(fn: () => unknown): { thrown: boolean; code?: string; messa
     `refund=${linked[0]?.status} ₵${linked[0]?.amountMinor}`
   );
   assert("1c. zero completed refunds at cancellation time", succeeded.length === 0);
-  // the recorded path is executable: approve → execute flips the payment to refunded
+  // The requester must not be able to approve their own refund, even in demo.
+  const ownRefundBefore = JSON.stringify(linked[0]);
+  const ownRefundDenied = expectThrow(() => approveRefund(s, linked[0].id, "stf_ama"));
+  assert("1e. requester cannot self-approve or mutate refund evidence", ownRefundDenied.code === "FORBIDDEN" && JSON.stringify(linked[0]) === ownRefundBefore);
+  // the independently approved path is executable: approve → execute flips the payment to refunded
   approveRefund(s, linked[0].id, "stf_serwaa");
   executeRefund(s, linked[0].id, "stf_serwaa"); // first attempt: demo provider failure
   retryRefund(s, linked[0].id, "stf_serwaa");

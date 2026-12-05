@@ -48,3 +48,11 @@ describe("Refund command acknowledgement is not provider money movement",()=>{
     expect(source).toContain("independently reconciled provider transfer state");
   });
 });
+
+describe("Independent refund approval",()=>{
+  test("the requester sees an independent approval explanation rather than an approval button",()=>{
+    expect(source).toContain('r.status === "awaiting_approval" && can("refunds.approve") && r.requestedBy !== user.id');
+    expect(source).toContain('Independent administrator approval required');
+    expect(source).toContain('action === "approve" && data?.find((row) => row.id === id)?.requestedBy === user.id');
+  });
+});
