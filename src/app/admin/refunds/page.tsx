@@ -21,6 +21,7 @@ export default function AdminRefundsPage() {
 
   const act = async (id: string, action: "approve" | "execute" | "retry") => {
     if (busy !== null || !can("refunds.approve")) return;
+    if (action === "approve" && data?.find((row) => row.id === id)?.requestedBy === user.id) return;
     setBusy(id + action);
     try {
       // The legacy command returns only {done:boolean}, never a verified provider
@@ -130,7 +131,10 @@ export default function AdminRefundsPage() {
                     </td>
                     <td className="p-3 text-right">
                       <span className="inline-flex flex-wrap justify-end gap-1.5">
-                        {r.status === "awaiting_approval" && can("refunds.approve") ? (
+                        {r.status === "awaiting_approval" && r.requestedBy === user.id ? (
+                          <span className="text-xs text-muted-foreground">Independent administrator approval required</span>
+                        ) : null}
+                        {r.status === "awaiting_approval" && can("refunds.approve") && r.requestedBy !== user.id ? (
                           <Button size="sm" className="h-9" disabled={busy !== null} onClick={() => act(r.id, "approve")}>
                             <Check className="size-3.5" aria-hidden /> Approve
                           </Button>

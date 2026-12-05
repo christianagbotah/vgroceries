@@ -398,6 +398,7 @@ export function requestRefund(store: VgStore, returnId: string, actor: string, m
 export function approveRefund(store: VgStore, refundId: string, actor: string): Refund {
   const refund = mustRefund(store, refundId);
   if (refund.status !== "awaiting_approval") throw new OpError("VALIDATION_FAILED", "Refund is not awaiting approval.");
+  if (refund.requestedBy === actor) throw new OpError("FORBIDDEN", "An independent administrator must approve this refund.");
   if (refund.method === "manual_recording") {
     // manual refunds stay clearly identified and require review
     refund.status = "requires_review";
