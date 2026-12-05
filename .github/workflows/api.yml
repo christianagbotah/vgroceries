@@ -7,7 +7,8 @@ on:
   workflow_dispatch:
 jobs:
   verify-api:
-    runs-on: ubuntu-latest
+    # Browser verification uses Playwright 1.56; match the supported frontend runner.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:17
