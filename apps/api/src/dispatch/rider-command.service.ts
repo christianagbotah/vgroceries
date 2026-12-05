@@ -90,7 +90,7 @@ export class RiderCommandService {
     await tx.$queryRaw`SELECT id FROM "DeliveryJob" WHERE id=${jobId} FOR UPDATE`;
     const job = await tx.deliveryJob.findUnique({ where: { id: jobId } });
     if (!job) notFound("Delivery job not found.");
-    if (job.assignmentKind !== "rider" || job.riderProfileId !== profile.id) notFound("Delivery job not found.");
+    if (job.status === "unassigned" || job.assignmentKind !== "rider" || job.riderProfileId !== profile.id) notFound("Delivery job not found.");
     return { job, orderId: orderRows[0].orderId, profile };
   }
 
@@ -106,12 +106,13 @@ export class RiderCommandService {
     const hash = dispatchCommandHash({ action, entityId: jobId, body });
     return this.db.$transaction(async (tx) => {
       await this.advisory(tx, userId, context);
+      // Authorization is checked against current assignment even for a cached command result.
+      const { job, orderId } = await this.lockOwnedJob(tx, userId, jobId);
       const replay = await tx.idempotency.findUnique({ where: { actorId_operation_key: { actorId: userId, operation: RIDER_OPERATION, key: context.idempotencyKey } } });
       if (replay) {
         if (replay.requestHash !== hash) throw new ApiProblem(409, "IDEMPOTENCY_CONFLICT", "Idempotency key was already used with a different rider command.");
         return this.parseAction(replay.outcome);
       }
-      const { job, orderId } = await this.lockOwnedJob(tx, userId, jobId);
       const outcome = await work(tx, job, orderId);
       await tx.idempotency.create({ data: { actorId: userId, operation: RIDER_OPERATION, key: context.idempotencyKey, requestHash: hash, outcome: outcome as Prisma.InputJsonValue } });
       return outcome;

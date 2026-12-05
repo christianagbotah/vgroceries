@@ -51,18 +51,6 @@ export class CodCashDeclarationService {
       // Lock the actor/key to make retries exact-once even under concurrency.
       await tx.$queryRaw`SELECT 1::int AS locked FROM pg_advisory_xact_lock(
         hashtextextended(${JSON.stringify([userId, operation, key])}, 0))`;
-      const replay = await tx.idempotency.findUnique({where: {
-        actorId_operation_key: {actorId:userId, operation, key},
-      }});
-      if (replay) {
-        if (replay.requestHash !== requestHash)
-          throw new ApiProblem(409, "IDEMPOTENCY_CONFLICT", "This replay key was used for a different declaration.");
-        const prior = replay.outcome as {declarationId?:string};
-        if (!prior.declarationId) throw new ApiProblem(409, "CONFLICT", "Cash declaration replay is incomplete.");
-        const declaration = await tx.codCashDeclaration.findUnique({where:{id:prior.declarationId}});
-        if (!declaration) throw new ApiProblem(409, "CONFLICT", "Original cash declaration evidence is missing.");
-        return view(declaration);
-      }
       // Lock order before delivery job to align with dispatch/fulfilment lock order.
       const [locked] = await tx.$queryRaw<Array<{orderId:string}>>`
         SELECT o.id AS "orderId" FROM "Order" o
@@ -76,8 +64,21 @@ export class CodCashDeclarationService {
         tx.riderProfile.findUnique({where:{userId},include:{user:true}}),
       ]);
       if (!job || !order || !profile || !profile.user.active || profile.user.role !== "rider" ||
-          job.riderProfileId !== profile.id || job.assignmentKind !== "rider")
+          job.status === "unassigned" || job.riderProfileId !== profile.id || job.assignmentKind !== "rider")
         throw new ApiProblem(404, "NOT_FOUND", "Delivery job not found for this rider.");
+      // Permit an exact replay after settlement, but never after assignment/access revocation.
+      const replay = await tx.idempotency.findUnique({where: {
+        actorId_operation_key: {actorId:userId, operation, key},
+      }});
+      if (replay) {
+        if (replay.requestHash !== requestHash)
+          throw new ApiProblem(409, "IDEMPOTENCY_CONFLICT", "This replay key was used for a different declaration.");
+        const prior = replay.outcome as {declarationId?:string};
+        if (!prior.declarationId) throw new ApiProblem(409, "CONFLICT", "Cash declaration replay is incomplete.");
+        const declaration = await tx.codCashDeclaration.findUnique({where:{id:prior.declarationId}});
+        if (!declaration) throw new ApiProblem(409, "CONFLICT", "Original cash declaration evidence is missing.");
+        return view(declaration);
+      }
       if (job.status !== "delivered" || job.custodyState !== "customer" || !job.deliveredAt || !job.proof ||
           order.fulfilment !== "delivery" || order.fulfilmentStatus !== "delivered" ||
           order.deliveryStatus !== "delivered" || !order.stockConsumedAt || order.cancelledAt ||
