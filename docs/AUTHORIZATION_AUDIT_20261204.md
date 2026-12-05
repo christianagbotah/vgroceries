@@ -64,3 +64,6 @@ This is an audit finding, not an authorization redesign or a claim that every ro
 | CMS/admin configuration/reports | `/cms/*`, `/admin/*` | guard plus explicit admin checks in controllers/services; individual read-only/report scopes vary | non-admin read/write denial, branch data leakage and audit attribution |
 
 This inventory is a navigation aid. It does not assert that every row has a complete automated endpoint matrix. The new `authorization-matrix.spec.ts` pins the declared permission set across all five persisted roles and exercises `AccessGuard` authentication-before-authorization behavior. Domain-specific ownership/location tests remain necessary; gaps stay open until independently evidenced.
+
+### 2026-12-05 rider HTTP ownership regression
+- Existing HTTP suite already exercises owner-only active list/detail, legitimate commands and role boundaries. New regression exercises all six job lifecycle/note mutations against a different rider's assigned job, snapshots job/order, proof/events, actor audit/replay and related outbox evidence, then uses the actual owner to complete the job and verifies history/detail remain private. COD cash declaration ownership is separately covered by `cod-cash-declaration.spec.ts` (foreign rider receives 404). No runtime policy changed. Exact-head CI remains required.
