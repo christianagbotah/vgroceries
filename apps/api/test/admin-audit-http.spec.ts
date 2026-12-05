@@ -112,6 +112,10 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.equal(options.status,200,JSON.stringify(options.body));
  assert.deepEqual(options.body.data.suppliers,[{id:supplier.id,code:supplier.code,name:supplier.name}]);
  assert.equal(options.body.data.variants.length,2);
+ // Use the variant created by this test, not a fixture from a different suite.
+ // Include the foreign lot in the initial baseline for later exact stock comparisons.
+ await db.location.create({data:{id:"loc_stocktake_foreign",name:"Foreign stocktake branch",active:true}});
+ await db.stockPosition.create({data:{id:"pos_stocktake_foreign",variantId:"po-test-weight",locationId:"loc_stocktake_foreign",lots:{create:{id:"lot_stocktake_foreign",lotNumber:"FOREIGN-COUNT-LOT",quantity:"3"}}}});
  const snapshot=async()=>({stock:await db.stockLot.count(),movements:await db.stockMovement.count(),receipts:await db.stockReceipt.count(),orders:await db.order.count()});
  const before=await snapshot();
  assert.equal((await save(route,{...input,lines:[{variantId:"po-test-piece",quantity:"1.5",unitCostMinor:100}]},"po-fractional-piece",maker)).status,400);
@@ -251,6 +255,18 @@ test("purchase drafts use exact cedi costs, idempotency, location authority and 
  assert.deepEqual(await snapshot(),after,"Supplier return request and approval must not change stock");
 
  const stocktakes="/inventory/verified-stocktakes", countInput={lotIds:[lot.id],note:"Synthetic physical count"};
+ // An Accra manager must neither discover nor count a real foreign-branch lot.
+ const foreignOptions=await request(stocktakes+"/lots?q=FOREIGN-COUNT-LOT",maker);
+ assert.equal(foreignOptions.status,200);
+ assert.deepEqual(foreignOptions.body.data.rows,[]);
+ const countEvidenceBefore=await db.physicalStocktake.count();
+ const foreignAttempt=await save(stocktakes,{lotIds:["lot_stocktake_foreign"],note:"Cross-branch count attempt"},"stocktake-foreign-branch",maker);
+ assert.equal(foreignAttempt.status,404,JSON.stringify(foreignAttempt.body));
+ assert.equal(await db.physicalStocktake.count(),countEvidenceBefore);
+ assert.equal(await db.physicalStocktakeLine.count({where:{lotId:"lot_stocktake_foreign"}}),0);
+ assert.equal(await db.idempotency.count({where:{actorId:"po-test-maker",key:"stocktake-foreign-branch"}}),0);
+ assert.equal((await db.stockLot.findUniqueOrThrow({where:{id:"lot_stocktake_foreign"}})).quantity.toString(),"3");
+ assert.deepEqual(await snapshot(),after,"Denied foreign count must not mutate stock or commerce history");
  assert.equal((await request(stocktakes)).status,401);
  assert.equal((await request(stocktakes,customer)).status,403);
  assert.equal((await request(stocktakes,unassigned)).status,403);
