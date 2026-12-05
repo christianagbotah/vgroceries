@@ -350,7 +350,10 @@ test("alt text correction is admin-only, stale-safe, replay-safe and preserves i
 });
 
 test("approval refuses same-size corrupted candidate bytes without publishing or changing review evidence", async () => {
-  const admin = await login("admin-lifecycle@example.test");
+  // Isolate the test identity from the existing lifecycle login throttle.
+  const email = "admin-corruption-evidence@example.test";
+  await db.user.create({data:{id:email,email,name:email,passwordHash:fixtureHash(),role:"admin"}});
+  const admin = await login(email);
   await createProduct("media-corrupt-approval-product");
   const candidate = await uploaded("media-corrupt-approval-product", admin, [35, 83, 196], "Verified candidate");
   const row = await db.productMedia.findUniqueOrThrow({ where: { id: candidate.id } });
