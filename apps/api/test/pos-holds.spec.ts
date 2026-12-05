@@ -254,3 +254,14 @@ test("withdrawal racing a new POS hold preserves original stock and rejects unre
   assert.deepEqual(await totals(),original);
  }finally{if(old===undefined)delete process.env.CATALOGUE_WITHDRAWAL_ENABLED;else process.env.CATALOGUE_WITHDRAWAL_ENABLED=old;}
 });
+
+test("an active foreign branch till cannot reserve current-branch inventory through HTTP",async()=>{
+  await db.location.create({data:{id:"loc_pos_foreign",name:"Other active branch",active:true}});
+  const till=await open("loc_pos_foreign"),admin=await login("admin-commerce@example.test");
+  const snapshot=async()=>({totals:await totals(),holds:await db.posStockHold.count(),reservations:await db.reservation.count(),replay:await db.idempotency.count(),outbox:await db.outboxEvent.count()});
+  const before=await snapshot();
+  const denied=await request("POST","/admin/pos/holds",admin,{tillSessionId:till.id,lines:rice()},"foreign-pos-hold-001");
+  assert.equal(denied.status,422,JSON.stringify(denied.data));
+  assert.equal(denied.data.error.code,"POS_LOCATION_NOT_SUPPORTED");
+  assert.deepEqual(await snapshot(),before);
+});
