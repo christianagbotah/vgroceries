@@ -11,6 +11,7 @@ import type {
 import {productMediaAltTextOutcomeSchema,type ProductMediaAltTextCorrection,type ProductMediaAltTextOutcome} from "@variety/contracts";
 import {tokenHash} from "../identity/crypto";
 import { basename } from "node:path";
+import { createHash } from "node:crypto";
 import { Database } from "../database/database";
 import { ApiProblem } from "../http/errors";
 import { validateAndNormalizeProductImage, ProductMediaImageValidationError } from "./image-validation";
@@ -249,6 +250,9 @@ export class ProductMediaService {
         throw new ApiProblem(409, "MEDIA_CONTENT_NOT_FOUND", "The review candidate content is missing.");
       throw new ApiProblem(503, "PRODUCT_MEDIA_UNAVAILABLE", "Product media storage is temporarily unavailable.");
     }
+    // A content-addressed key must never certify bytes different from the reviewed upload.
+    if (bytes.length !== seed.byteSize || createHash("sha256").update(bytes).digest("hex") !== seed.sha256)
+      throw new ApiProblem(409, "MEDIA_STORAGE_CONFLICT", "Review candidate content does not match the recorded checksum. Upload a new verified candidate.");
     const publicKey = createProductMediaStorageKey(seed.productId, seed.sha256, "public");
     let stored;
     try {
