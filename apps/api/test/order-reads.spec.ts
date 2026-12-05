@@ -4,6 +4,7 @@ import type { INestApplication } from "@nestjs/common";
 import { createApplication } from "../src/bootstrap";
 import { Database } from "../src/database/database";
 import { readConfig } from "../src/config";
+import {customerDestinationFingerprint} from "../src/notifications/customer-message-crypto";
 import { commerceTestPassword,seedCommerceFixtures } from "./commerce-fixtures";
 let app:INestApplication,second:INestApplication,db:Database; let base:string,secondBase:string;
 async function post(url:string,path:string,body:any,headers:Record<string,string>={}){const r=await fetch(url+"/api/v1"+path,{method:"POST",headers:{"content-type":"application/json",...headers},body:JSON.stringify(body)});return{r,body:await r.json()};}
@@ -34,3 +35,48 @@ test("customer profile update persists normalized identity and rejects conflicts
 test("customer profile can clear optional email and cannot claim another customer phone",async()=>{const token=await native("customer-a@example.test");const h={authorization:"Bearer "+token,origin:"http://localhost:3000"};await db.user.update({where:{id:"customer-b"},data:{phone:"+233242222222"}});const cleared=await post(base,"/account/profile",{name:"Ama",phone:"024 999 0000",email:""},h);assert.equal(cleared.r.status,200);assert.equal(cleared.body.data.customer.phone,"+233249990000");assert.equal(cleared.body.data.customer.email,undefined);assert.equal((await db.user.findUniqueOrThrow({where:{id:"customer-a"}})).email,null);const conflict=await post(base,"/account/profile",{name:"Ama",phone:"024 222 2222"},h);assert.equal(conflict.r.status,409);});
 
 test("web customer account restores CSRF from session lookup and requires it for profile mutation",async()=>{const login=await post(base,"/auth/sessions",{email:"customer-a@example.test",password:commerceTestPassword,client:"web"},{origin:"http://localhost:3000"});assert.equal(login.r.status,201);const cookies=(login.r.headers as any).getSetCookie?.()??[login.r.headers.get("set-cookie")];const cookie=cookies.filter(Boolean).map((x:string)=>x.split(";")[0]).join("; ");assert.ok(cookie.includes("vg_session="));const me=await get(base,"/auth/me",{cookie,origin:"http://localhost:3000"});assert.equal(me.r.status,200);assert.equal(me.body.data.actor.role,"customer");assert.match(me.body.data.csrfToken,/^[a-f0-9]{64}$/);const missing=await post(base,"/account/profile",{name:"Ama Web",phone:"+233241111111",email:"customer-a@example.test"},{cookie,origin:"http://localhost:3000"});assert.equal(missing.r.status,403);const updated=await post(base,"/account/profile",{name:"Ama Web",phone:"+233241111111",email:"customer-a@example.test"},{cookie,origin:"http://localhost:3000","x-csrf-token":me.body.data.csrfToken});assert.equal(updated.r.status,200);assert.equal(updated.body.data.customer.name,"Ama Web");});
+
+test("order payment refresh and notification preferences reject foreign customer and guest principals",async()=>{
+ const a=await native("customer-a@example.test"),b=await native("customer-b@example.test");
+ const owner={authorization:"Bearer "+a},other={authorization:"Bearer "+b};
+ const ga=await guest(),gb=await guest();
+ const guestOwner={cookie:ga.cookie,"x-csrf-token":ga.csrf,origin:"http://localhost:3000"};
+ const guestOther={cookie:gb.cookie,"x-csrf-token":gb.csrf,origin:"http://localhost:3000"};
+ const customerOrder=await complete(owner,"owner-boundary-customer");
+ const guestOrder=await complete(guestOwner,"owner-boundary-guest");
+ for(const order of [customerOrder,guestOrder])assert.equal(order.r.status,201,JSON.stringify(order.body));
+ for(const [orderId,authorized,foreign] of [
+  [customerOrder.body.data.orderId as string,owner,[other,guestOther]],
+  [guestOrder.body.data.orderId as string,guestOwner,[guestOther,other]],
+ ] as const){
+  const path="/orders/"+orderId;
+  const email="owner-boundary@example.test",phone="+233241111111";
+  await db.order.update({where:{id:orderId},data:{customerEmail:email}});
+  await db.orderEmailConsent.create({data:{orderId,recipientFingerprint:customerDestinationFingerprint(email),policyVersion:"order-email-v1"}});
+  await db.orderSmsConsent.create({data:{orderId,recipientFingerprint:customerDestinationFingerprint(phone),policyVersion:"order-sms-v1"}});
+  const snapshot=async()=>({
+   order:await db.order.findUniqueOrThrow({where:{id:orderId},include:{emailConsent:true,smsConsent:true}}),
+   paymentAttempts:await db.paymentAttempt.count({where:{orderId}}),
+   challenges:await db.customerOtpChallenge.count({where:{userId:orderId}}),
+   events:await db.orderEvent.count({where:{orderId}}),
+   audit:await db.auditEvent.count({where:{entityId:orderId}}),
+   outbox:await db.outboxEvent.count({where:{aggregateId:orderId}}),
+  });
+  const before=await snapshot();
+  for(const attacker of foreign){
+   for(const channel of ["email","sms"]){
+    const preference=path+"/"+channel+"-updates";
+    assert.equal((await get(base,preference,attacker)).r.status,404);
+    assert.equal((await post(base,preference,{action:"revoke"},attacker)).r.status,404);
+   }
+   assert.equal((await post(base,path,{},attacker)).r.status,404);
+   assert.deepEqual(await snapshot(),before,"Foreign principal must not mutate order, consent, payment or notification evidence");
+  }
+  assert.equal((await get(base,path+"/email-updates",authorized)).body.data.state,"verification_required");
+  assert.equal((await get(base,path+"/sms-updates",authorized)).body.data.state,"requested");
+  assert.equal((await post(base,path+"/email-updates",{action:"revoke"},authorized)).r.status,200);
+  assert.equal((await post(base,path+"/sms-updates",{action:"revoke"},authorized)).r.status,200);
+  assert.equal((await get(base,path+"/email-updates",authorized)).body.data.state,"revoked");
+  assert.equal((await get(base,path+"/sms-updates",authorized)).body.data.state,"revoked");
+ }
+});
