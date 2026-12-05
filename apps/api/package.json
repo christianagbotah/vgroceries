@@ -18,6 +18,7 @@
     "worker:media": "node --env-file-if-exists=.env dist/src/media-worker.js",
     "media:import-legacy": "node --env-file-if-exists=.env dist/scripts/import-legacy-product-media.js",
     "media:coverage": "node --env-file-if-exists=.env dist/scripts/product-media-coverage.js",
+    "media:verify-content": "node --env-file-if-exists=.env dist/scripts/verify-product-media-content.js",
     "seed:uat-storefront": "node --env-file-if-exists=.env dist/scripts/seed-uat-storefront.js",
     "logistics:bootstrap-direct": "node --env-file-if-exists=.env dist/scripts/bootstrap-direct-logistics.js",
     "notifications:stage-external": "node --env-file-if-exists=.env dist/scripts/stage-customer-messages.js",

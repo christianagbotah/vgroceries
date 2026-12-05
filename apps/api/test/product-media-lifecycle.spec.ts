@@ -1,6 +1,6 @@
 import { after, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { access, mkdtemp, rm } from "node:fs/promises";
+import { access, mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomBytes, scryptSync } from "node:crypto";
@@ -347,4 +347,26 @@ test("alt text correction is admin-only, stale-safe, replay-safe and preserves i
  for(const field of ["status","storageKey","publicUrl","sha256","byteSize","width","height","approvedBy","approvedAt","galleryOrder"] as const)assert.deepEqual(after[field],before[field],field);
  assert.equal(await db.auditEvent.count({where:{entityId:m.id,action:"media.alt_text.corrected"}}),1);
  assert.equal((await db.product.findUniqueOrThrow({where:{id:product.id}})).published,false);
+});
+
+test("approval refuses same-size corrupted candidate bytes without publishing or changing review evidence", async () => {
+  const admin = await login("admin-lifecycle@example.test");
+  await createProduct("media-corrupt-approval-product");
+  const candidate = await uploaded("media-corrupt-approval-product", admin, [35, 83, 196], "Verified candidate");
+  const row = await db.productMedia.findUniqueOrThrow({ where: { id: candidate.id } });
+  const privatePath = join(mediaRoot, ...row.storageKey.split("/"));
+  const original = await readFile(privatePath);
+  const corrupted = Buffer.from(original);
+  corrupted[corrupted.length - 1] ^= 1;
+  await writeFile(privatePath, corrupted);
+  const auditBefore = await db.auditEvent.count({ where: { entityId: candidate.id } });
+  const denied = await approve(candidate.id, admin);
+  assert.equal(denied.response.status, 409, JSON.stringify(denied.body));
+  assert.equal(denied.body.error.code, "MEDIA_STORAGE_CONFLICT");
+  assert.deepEqual(await db.productMedia.findUniqueOrThrow({ where: { id: candidate.id } }), row);
+  assert.equal(await db.auditEvent.count({ where: { entityId: candidate.id } }), auditBefore);
+  await assert.rejects(() => access(join(mediaRoot, ...row.storageKey.replace(/^private\//, "public/").split("/"))));
+  assert.deepEqual(await readFile(privatePath), corrupted);
+  await writeFile(privatePath, original);
+  assert.equal((await approve(candidate.id, admin)).response.status, 200);
 });

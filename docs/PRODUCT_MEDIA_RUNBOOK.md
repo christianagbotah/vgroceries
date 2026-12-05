@@ -254,3 +254,7 @@ git diff --check
 Also verify migration status, deterministic OpenAPI, HTTP permission checks for admin/inventory/customer roles, worker restart behavior, public-only media serving, and desktop/mobile browser QA of Product Media Studio and the storefront product gallery.
 
 Do not remove the temporary storefront fallback imagery until every published product has approved media and the media-coverage report remains complete for one full UAT cycle.
+
+## Referenced-media content verification
+
+Run the GitHub-built `npm run media:verify-content` command with the protected configuration of an isolated restored database and its matching restored storage. It compares every referenced immutable object (including archived rows) with its recorded SHA-256, byte size, canonical storage key and public URL/visibility metadata. The aggregate-only report fails closed for missing, unreadable, mismatched, invalid or empty evidence (exit 2); unexpected errors exit 1. Run on a quiescent matching snapshot, not during media changes. It does not enumerate orphan objects, certify CDN/private-serving rules, validate image/product semantic matching, or substitute for offsite recovery and full published-product coverage. It performs no writes, and must never delete or re-import evidence to hide a mismatch.
