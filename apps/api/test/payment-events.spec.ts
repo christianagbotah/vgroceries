@@ -9,6 +9,7 @@ import { AllocationService } from "../src/inventory/allocation.service";
 import { commerceTestPassword, seedCommerceFixtures } from "./commerce-fixtures";
 import { FakePaymentProvider } from "./fake-payment-provider";
 import { FakeRefundProvider } from "./fake-refund-provider";
+import { NotificationService } from "../src/notifications/notification.service";
 
 let app: INestApplication;
 let base = "";
@@ -250,4 +251,102 @@ test("conflicting terminal observations preserve the first financial effect and 
   assert.equal(attempt.status, "succeeded");
   assert.equal(attempt.settlementState, "exception");
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: successFirst.orderId } })).paymentStatus, "requires_review");
+});
+
+test("authenticated checkout to verified payment, physical handover, rider delivery and customer inbox uses one authoritative order", async () => {
+  installVerifiedEventAdapter();
+  const owner = await native();
+  async function login(email: string) {
+    const r = await postJson("/auth/sessions", { email, password: commerceTestPassword, client: "native" }, { origin: "http://localhost:3000" });
+    assert.equal(r.response.status, 201);
+    return r.body.data.accessToken as string;
+  }
+  async function call(method: string, path: string, token: string, body?: unknown, key?: string) {
+    const response = await fetch(base + "/api/v1" + path, {
+      method, headers: { authorization: "Bearer " + token, origin: "http://localhost:3000",
+        ...(body === undefined ? {} : { "content-type": "application/json" }),
+        ...(key ? { "idempotency-key": key } : {}) },
+      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+    });
+    return { status: response.status, body: await response.json() };
+  }
+  const admin = await login("admin-commerce@example.test"), other = await login("customer-b@example.test");
+  const hash = (await db.user.findUniqueOrThrow({ where: { id: "customer-a" } })).passwordHash;
+  const rider = await db.user.create({ data: { email: "integrated-rider@example.test", name: "Fixture Rider", passwordHash: hash, role: "rider" } });
+  const profile = await db.riderProfile.create({ data: { userId: rider.id, phone: "+233241234579", kind: "in_house", vehicle: "motorcycle", availabilityState: "available", lastAvailabilityChangedAt: new Date() } });
+  const riderToken = await login(rider.email!);
+  const checkoutBody = { lines: [{ variantId: "var-rice", quantity: "6" }], customerName: "Ama Customer", customerPhone: "+233241111111",
+    fulfilment: "delivery", zoneId: "zone-required", slotId: "slot-future", addressId: "address-a", paymentMethod: "mobile_money" };
+  const placed = await call("POST", "/checkout/complete", owner, checkoutBody, "integrated-checkout-001");
+  assert.equal(placed.status, 201, JSON.stringify(placed.body));
+  const orderId = placed.body.data.orderId as string;
+  const replay = await call("POST", "/checkout/complete", owner, checkoutBody, "integrated-checkout-001");
+  assert.equal(replay.status, 201); assert.equal(replay.body.data.orderId, orderId);
+  const orderPath = "/orders/" + orderId;
+  assert.equal((await call("GET", orderPath, other)).status, 404);
+  const initial = await db.order.findUniqueOrThrow({ where: { id: orderId } });
+  assert.equal(initial.totalMinor, 2394);
+  const attemptResult = await call("POST", orderPath + "/payment-attempts", owner, {}, "integrated-payment-001");
+  assert.equal(attemptResult.status, 201, JSON.stringify(attemptResult.body));
+  const attempt = await db.paymentAttempt.findUniqueOrThrow({ where: { id: attemptResult.body.data.attemptId } });
+  assert.equal(attempt.amountMinor, initial.totalMinor);
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "pending");
+  const verified = await event(attempt, "integrated-event-success", "succeeded");
+  assert.equal(verified.response.status, 200);
+  const duplicate = await event(attempt, "integrated-event-success", "succeeded");
+  assert.equal(duplicate.response.status, 200); assert.equal(duplicate.body.data.duplicate, true);
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
+  assert.equal(await db.paymentAttempt.count({ where: { orderId } }), 1);
+  assert.equal(fake.initiateCalls.length, 1);
+
+  const fulfilment = "/admin/fulfilment/orders/" + orderId;
+  for (const action of ["confirm", "start-picking"]) {
+    const r = await call("POST", fulfilment + "/" + action, admin, {}, "integrated-" + action);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  const reservations = await db.reservation.findMany({ where: { claimType: "order", claimId: orderId, state: "active" } });
+  assert.ok(reservations.length > 0);
+  for (const reservation of reservations) {
+    const r = await call("PUT", fulfilment + "/picks/" + reservation.id, admin, { pickedQuantity: reservation.quantity.toString() }, "integrated-pick-" + reservation.id);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  const pack = await call("POST", fulfilment + "/pack", admin, { note: "Fixture items sealed" }, "integrated-pack-001");
+  assert.equal(pack.status, 200, JSON.stringify(pack.body));
+  assert.equal((await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity.toString(), "20");
+  assert.equal(await db.stockDepletion.count({ where: { claimId: orderId } }), 0);
+  const handover = await call("POST", fulfilment + "/handover", admin, { note: "Fixture dispatch handover" }, "integrated-handover-001");
+  assert.equal(handover.status, 200, JSON.stringify(handover.body));
+  assert.equal((await call("POST", fulfilment + "/handover", admin, { note: "Fixture dispatch handover" }, "integrated-handover-001")).status, 200);
+  const assign = await call("POST", "/admin/dispatch/orders/" + orderId + "/assign", admin, { riderProfileId: profile.id }, "integrated-assign-001");
+  assert.equal(assign.status, 200, JSON.stringify(assign.body));
+  const job = "/rider/jobs/" + assign.body.data.jobId;
+  for (const [action, body] of [["accept", {}], ["pickup", {}], ["out-for-delivery", {}], ["deliver", { proof: { method: "signature", reference: "synthetic-delivery-proof" } }]] as const) {
+    const r = await call("POST", job + "/" + action, riderToken, body, "integrated-rider-" + action);
+    assert.equal(r.status, 200, JSON.stringify(r.body));
+  }
+  const final = await db.order.findUniqueOrThrow({ where: { id: orderId } });
+  assert.equal(final.paymentStatus, "succeeded");
+  assert.equal(final.fulfilmentStatus, "delivered"); assert.equal(final.deliveryStatus, "delivered");
+  assert.equal(await db.stockDepletion.count({ where: { claimId: orderId } }), 1);
+  assert.equal((await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity.toString(), "14");
+  assert.equal(await db.paymentAttempt.count({ where: { orderId } }), 1);
+  assert.equal(await db.refund.count({ where: { orderId } }), 0);
+  const status = await call("GET", orderPath, owner);
+  assert.equal(status.status, 200);
+  assert.equal(status.body.data.paymentStatus, "succeeded");
+  assert.equal(status.body.data.deliveryStatus, "delivered");
+  assert.equal((await call("GET", orderPath, other)).status, 404);
+
+  const inbox = app.get(NotificationService);
+  const projected = await inbox.projectBatch(200);
+  assert.equal(projected.busy, false); assert.ok(projected.created >= 4);
+  assert.deepEqual(await inbox.projectBatch(200), { scanned: 0, created: 0, busy: false });
+  const messages = await db.notification.findMany({ where: { orderId } });
+  assert.ok(messages.every(row => row.recipientUserId === "customer-a"));
+  for (const title of ["Order received", "Order confirmed", "Order packed", "Order handed over", "Out for delivery", "Delivery recorded"])
+    assert.ok(messages.some(row => row.title === title), title);
+  const customerInbox = await call("GET", "/account/notifications", owner);
+  assert.equal(customerInbox.status, 200);
+  assert.ok(customerInbox.body.data.items.some((row: { title: string }) => row.title === "Delivery recorded"));
+  assert.equal((await call("GET", "/account/notifications", other)).body.data.items.length, 0);
 });
