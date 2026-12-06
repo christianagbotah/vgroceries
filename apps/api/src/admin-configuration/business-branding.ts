@@ -43,8 +43,9 @@ export async function saveBusinessLogo(db:Database,version:number,logo:Buffer|nu
   if(profile.length!==1)throw new ApiProblem(503,"UNAVAILABLE","Business profile unavailable.");
   const previous=await tx.businessBranding.findUnique({where:{id:"main"}});
   if((previous?.version??0)!==version)throw new ApiProblem(409,"CONFLICT","Branding changed. Reload before saving.");
+  const storedLogo=logo?Uint8Array.from(logo):null;
   const next=await tx.businessBranding.upsert({where:{id:"main"},
-   create:{id:"main",logo,version:1},update:{logo,version:{increment:1}}});
+   create:{id:"main",logo:storedLogo,version:1},update:{logo:storedLogo,version:{increment:1}}});
   await tx.auditEvent.create({data:{actorId,requestId,action:logo?"business_branding.logo_updated":"business_branding.logo_removed",
    entityId:"main",details:{version:next.version,byteSize:logo?.length??0,sha256:logo?createHash("sha256").update(logo).digest("hex"):null}}});
   return brandingView(next);
