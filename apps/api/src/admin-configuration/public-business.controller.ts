@@ -16,7 +16,7 @@ export class PublicBusinessController {
     });
     if(!identity)throw new ApiProblem(503,"UNAVAILABLE","Business identity unavailable.");
     const branding=brandingView(await this.db.businessBranding.findUnique({where:{id:"main"}}));
-    const parsed=publicBusinessIdentitySchema.safeParse({...identity,...(branding.logoDataUrl?{logoDataUrl:branding.logoDataUrl}:{})});
+    const parsed=publicBusinessIdentitySchema.safeParse({...identity,...(branding.logoDataUrl?{logoDataUrl:branding.logoDataUrl}:{}),...(branding.palette?{palette:branding.palette}:{})});
     if(!parsed.success)throw new ApiProblem(503,"UNAVAILABLE","Business identity unavailable.");
     return {ok:true,data:parsed.data};
   }

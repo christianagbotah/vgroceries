@@ -88,6 +88,7 @@ export const restEndpoints: Record<string, RestEndpoint> = {
   "admin.branding.view": { method: "GET", path: "/admin/settings/branding" },
   "admin.branding.upload": { method: "POST", path: "/admin/settings/branding/logo" },
   "admin.branding.remove": { method: "POST", path: "/admin/settings/branding/logo/remove" },
+  "admin.branding.palette": { method: "POST", path: "/admin/settings/branding/palette" },
   "admin.delivery.partners": { method: "GET", path: "/admin/delivery-providers" },
   "admin.delivery.partner.create": { method: "POST", path: "/admin/delivery-providers" },
   "admin.delivery.partner.update": { method: "POST", path: "/admin/delivery-providers/{id}/update" },

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import sharp from "sharp";
-import { MAX_BUSINESS_LOGO_BYTES, type BusinessBrandingView } from "@variety/contracts";
+import { MAX_BUSINESS_LOGO_BYTES, brandPaletteSchema, type BrandPalette, type BusinessBrandingView } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
 import { Database } from "../database/database";
 
@@ -27,13 +27,14 @@ export async function normalizeBusinessLogo(input:Buffer):Promise<Buffer>{
   throw new ApiProblem(400,"VALIDATION_FAILED","Use a valid non-animated PNG, JPEG or WebP logo within 4096 × 4096 pixels.");
  }
 }
-export function brandingView(row:{version:number;logo:Uint8Array|null}|null):BusinessBrandingView{
- if(!row?.logo)return {version:row?.version??0,logoDataUrl:null};
+export function brandingView(row:{version:number;logo:Uint8Array|null;palette:string|null}|null):BusinessBrandingView{
+ const palette=row?.palette==null?{}:{palette:brandPaletteSchema.parse(row.palette)};
+ if(!row?.logo)return {version:row?.version??0,logoDataUrl:null,...palette};
  const bytes=Buffer.from(row.logo);
  if(bytes.length<12||bytes.length>MAX_BUSINESS_LOGO_BYTES||
     bytes.subarray(0,4).toString("ascii")!=="RIFF"||bytes.subarray(8,12).toString("ascii")!=="WEBP")
   throw new ApiProblem(503,"UNAVAILABLE","Business logo unavailable.");
- return {version:row.version,logoDataUrl:"data:image/webp;base64,"+bytes.toString("base64")};
+ return {version:row.version,logoDataUrl:"data:image/webp;base64,"+bytes.toString("base64"),...palette};
 }
 export async function saveBusinessLogo(db:Database,version:number,logo:Buffer|null,actorId:string,requestId:string){
  return db.$transaction(async tx=>{
@@ -48,6 +49,19 @@ export async function saveBusinessLogo(db:Database,version:number,logo:Buffer|nu
    create:{id:"main",logo:storedLogo,version:1},update:{logo:storedLogo,version:{increment:1}}});
   await tx.auditEvent.create({data:{actorId,requestId,action:logo?"business_branding.logo_updated":"business_branding.logo_removed",
    entityId:"main",details:{version:next.version,byteSize:logo?.length??0,sha256:logo?createHash("sha256").update(logo).digest("hex"):null}}});
+  return brandingView(next);
+ });
+}
+
+/** Same profile lock and version as logo updates: concurrent edits fail safely. */
+export async function saveBusinessPalette(db:Database,version:number,palette:BrandPalette|null,actorId:string,requestId:string){
+ return db.$transaction(async tx=>{
+  const profile=await tx.$queryRaw<{id:string}[]>`SELECT "id" FROM "BusinessProfile" WHERE "id"='main' FOR UPDATE`;
+  if(profile.length!==1)throw new ApiProblem(503,"UNAVAILABLE","Business profile unavailable.");
+  const previous=await tx.businessBranding.findUnique({where:{id:"main"}});
+  if((previous?.version??0)!==version)throw new ApiProblem(409,"CONFLICT","Branding changed. Reload before saving.");
+  const next=await tx.businessBranding.upsert({where:{id:"main"},create:{id:"main",palette,version:1},update:{palette,version:{increment:1}}});
+  await tx.auditEvent.create({data:{actorId,requestId,action:"business_branding.palette_updated",entityId:"main",details:{version:next.version,palette}}});
   return brandingView(next);
  });
 }

@@ -1,6 +1,6 @@
 import type { BranchMarketDraftInput, BranchMarketDraftView, BranchMerchantDraftInput, BranchMerchantStatusResponse } from "@/services/contracts";
 import { api } from "@/services/client";
-import {businessBrandingViewSchema,type BusinessBrandingView} from "@/services/contracts";
+import {businessBrandingViewSchema,type BusinessBrandingView,type BrandPalette} from "@/services/contracts";
 import { resolveClientAdapter, ApiError } from "@/services/adapters/browser";
 
 export type BusinessInput = {version:number;businessName:string;supportPhone:string;supportEmail:string;address:string;registrationNumber:string;operatingHours:string;receiptFooter:string};
@@ -23,6 +23,7 @@ export const configurationApi = {
   branding:async():Promise<BusinessBrandingView>=>{requireRealAdminTransport();return businessBrandingViewSchema.parse(await api("admin.branding.view"));},
   uploadLogo:async(file:File,version:number)=>{requireRealAdminTransport();const formData=new FormData();formData.append("file",file);formData.append("version",String(version));return businessBrandingViewSchema.parse(await api("admin.branding.upload",{formData}));},
   removeLogo:async(version:number)=>{requireRealAdminTransport();return businessBrandingViewSchema.parse(await api("admin.branding.remove",{body:{version}}));},
+  savePalette:async(palette:BrandPalette|null,version:number)=>{requireRealAdminTransport();return businessBrandingViewSchema.parse(await api("admin.branding.palette",{body:{version,palette}}));},
   partners:async()=>{requireRealAdminTransport();return api<Partner[]>("admin.delivery.partners");},
   createPartner:(body:PartnerInput)=>{requireRealAdminTransport();return api<Partner>("admin.delivery.partner.create",{body});},
   updatePartner:(id:string,body:PartnerInput & {version:number})=>{requireRealAdminTransport();return api<Partner>("admin.delivery.partner.update",{query:{id},body});},
