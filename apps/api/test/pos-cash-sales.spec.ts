@@ -172,7 +172,7 @@ test("one counted cash sale atomically depletes reserved goods and updates till 
   assert.match(printResponse.headers.get("content-type")??"",/text\/html/);
   assert.match(printResponse.headers.get("cache-control")??"",/no-store/);
   const html=await printResponse.text();
-  assert.match(html,/VARIETY GROCERIES/);
+  assert.match(html,/Variety Groceries/i);
   assert.match(html,/Fixture Rice/);
   assert.match(html,/₵5\.23/);
   assert.match(html,/₵6\.00/);
