@@ -26,3 +26,17 @@ test("tenant logo projection is a bounded inert raster rather than an arbitrary 
  expect(settings).toContain("<BusinessBrandingSettings/>");
  expect(readFileSync("src/components/layout/storefront-shell.tsx","utf8")).toContain("logoDataUrl ? <Image");
 });
+
+import {configuredMerchantOrigin,merchantMetadata} from "../src/features/business/merchant-metadata";
+test("dedicated SaaS metadata never reuses Variety social previews or foreign canonical host",()=>{
+ const legacy={title:"Variety Groceries",openGraph:{images:["https://varietygroceries.com/preview.jpg"]}};
+ const origin=configuredMerchantOrigin("adom-commerce.lightworldtech.com");
+ expect(origin).toBe("https://adom-commerce.lightworldtech.com");
+ for(const invalid of ["https://evil.example","adom-commerce.lightworldtech.com/evil","adom--shop-commerce.lightworldtech.com","adom-commerce.lightworldtech.com.evil.example"])expect(()=>configuredMerchantOrigin(invalid)).toThrow();
+ const custom=merchantMetadata({businessName:"Adom Electronics"},origin,legacy);
+ expect(custom.applicationName).toBe("Adom Electronics");
+ expect(JSON.stringify(custom)).not.toContain("varietygroceries.com");
+ expect(custom.robots).toEqual({index:false,follow:false});
+ expect(merchantMetadata({businessName:"Variety Groceries"},null,legacy)).toEqual(legacy);
+ expect(JSON.stringify(merchantMetadata({businessName:"Storefront"},origin,legacy))).not.toContain("Variety Groceries");
+});

@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
+import {useBusinessIdentity} from "@/features/business/business-identity";
 import { useRouter } from "next/navigation";
 import { FlaskConical, LockKeyhole, Mail, Store } from "lucide-react";
 import { ApiError, apiOps } from "@/services/client";
@@ -15,6 +17,7 @@ import { clearDemoStaffSession, isDemoStaffSessionActive, startDemoStaffSession 
 
 export function StaffLoginForm({ demoEnabled = false }: { demoEnabled?: boolean }) {
   const router = useRouter();
+  const {businessName,logoDataUrl}=useBusinessIdentity();
   const [liveOnly, setLiveOnly] = useState(false);
   const [returnPath, setReturnPath] = useState("/admin");
   const [demoAccountId, setDemoAccountId] = useState("");
@@ -88,8 +91,8 @@ export function StaffLoginForm({ demoEnabled = false }: { demoEnabled?: boolean 
     <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-10">
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
-          <span className="mx-auto flex size-14 items-center justify-center rounded-xl bg-primary font-serif text-2xl font-bold text-primary-foreground" aria-hidden>V</span>
-          <h1 className="mt-4 font-serif text-2xl font-bold">Variety Groceries staff</h1>
+          {logoDataUrl||businessName==="Variety Groceries"?<Image src={logoDataUrl??"/brand/variety-mark.svg"} unoptimized={Boolean(logoDataUrl)} alt={businessName} width={160} height={64} className="mx-auto h-16 w-auto max-w-full object-contain"/>:<span className="mx-auto flex size-14 items-center justify-center rounded-xl bg-primary text-primary-foreground"><Store className="size-7" aria-hidden="true"/></span>}
+          <h1 className="mt-4 font-serif text-2xl font-bold">{businessName} staff</h1>
           <p className="mt-1 text-sm text-muted-foreground">Sign in with your real staff account to manage customer orders.</p>
         </div>
 

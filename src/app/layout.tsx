@@ -1,3 +1,5 @@
+import { getPublicBusinessIdentity } from "@/services/server-data";
+import { configuredMerchantOrigin, merchantMetadata } from "@/features/business/merchant-metadata";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -13,7 +15,7 @@ const geistMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
+const legacyMetadata: Metadata = {
   metadataBase: new URL("https://portal.varietygroceries.com"),
   title: {
     default: "Variety Groceries — Fresh groceries for Ghanaian homes",
@@ -49,6 +51,14 @@ export const metadata: Metadata = {
   },
 };
 
+export async function generateMetadata():Promise<Metadata>{
+ const origin=configuredMerchantOrigin(process.env.ICOMMERCEPLUX_TENANT_HOSTNAME);
+ const identity=await getPublicBusinessIdentity();
+ // Preserve original merchant metadata during a legacy API outage; never
+ // inherit it for an explicitly provisioned SaaS installation.
+ if(!origin&&identity.businessName==="Storefront"&&!identity.logoDataUrl)return legacyMetadata;
+ return merchantMetadata(identity,origin,legacyMetadata);
+}
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
