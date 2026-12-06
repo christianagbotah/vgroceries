@@ -19,13 +19,18 @@ async function context(){
   return {ctx,page};
 }
 async function login(page,email){
+  // The unauthenticated account-session request is fired by the mounted
+  // client effect, not SSR. Wait for it before filling controlled inputs.
+  const mounted=page.waitForResponse(r=>r.url()===api+"/auth/me"&&r.request().method()==="GET");
   await page.goto(web+"/account/login?next=%2Fshop",{waitUntil:"domcontentloaded"});
+  await mounted;
   await page.locator("#customer-identity").fill(email);
   await page.locator("#customer-password").fill("Commerce-test-password-2026");
   const response=page.waitForResponse(r=>r.url()===api+"/auth/sessions"&&r.request().method()==="POST");
   await page.locator("form").getByRole("button",{name:"Sign in",exact:true}).click();
   assert.equal((await response).status(),201);
   await page.waitForURL(web+"/shop");
+  console.log("BROWSER_LOGIN_VERIFIED",email);
 }
 try{
   const {page}=await context();
