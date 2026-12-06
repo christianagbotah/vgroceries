@@ -3,6 +3,7 @@ import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
 import { publicBusinessContactSchema, publicBusinessIdentitySchema } from "@variety/contracts";
 import { ApiProblem } from "../http/errors";
+import { brandingView } from "./business-branding";
 
 @ApiExcludeController()
 @Controller("content")
@@ -13,7 +14,9 @@ export class PublicBusinessController {
     const identity=await this.db.businessProfile.findUnique({
       where:{id:"main"}, select:{businessName:true},
     });
-    const parsed=publicBusinessIdentitySchema.safeParse(identity);
+    if(!identity)throw new ApiProblem(503,"UNAVAILABLE","Business identity unavailable.");
+    const branding=brandingView(await this.db.businessBranding.findUnique({where:{id:"main"}}));
+    const parsed=publicBusinessIdentitySchema.safeParse({...identity,...(branding.logoDataUrl?{logoDataUrl:branding.logoDataUrl}:{})});
     if(!parsed.success)throw new ApiProblem(503,"UNAVAILABLE","Business identity unavailable.");
     return {ok:true,data:parsed.data};
   }

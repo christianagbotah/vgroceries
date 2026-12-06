@@ -61,7 +61,7 @@ const NAV: NavItem[] = [
 ];
 
 function Brand({ compact = false, inverse = false }: { compact?: boolean; inverse?: boolean }) {
-  const {businessName}=useBusinessIdentity();
+  const {businessName,logoDataUrl}=useBusinessIdentity();
   return (
     <Link
       href="/"
@@ -71,7 +71,9 @@ function Brand({ compact = false, inverse = false }: { compact?: boolean; invers
         inverse && "bg-white px-2.5 py-1.5 shadow-sm",
       )}
     >
-      {businessName==="Variety Groceries" ? <Image
+      {logoDataUrl ? <Image src={logoDataUrl} alt={businessName} unoptimized width={240} height={91}
+        className={cn("max-w-52 w-auto object-contain",compact?"h-10":"h-12 sm:h-14")} />
+      : businessName==="Variety Groceries" ? <Image
         src="/brand/variety-lockup.svg"
         alt={businessName}
         width={240}
