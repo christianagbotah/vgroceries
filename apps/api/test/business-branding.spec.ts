@@ -44,10 +44,22 @@ test("logo upload is normalized, versioned, administrator-only and reflected in 
   assert.deepEqual(await identity(),{businessName:"Example tenant",logoDataUrl:logo});
   assert.equal((await upload(png,0,owner)).status,409);
   const noCsrf=await upload(png,1,{origin,cookie:owner.cookie});assert.equal(noCsrf.status,403);
-  const remove=await fetch(root+"/admin/settings/branding/logo/remove",{method:"POST",headers:{...owner,"content-type":"application/json"},body:JSON.stringify({version:1})});
+  const palette=async(value:unknown,version:number,headers:Record<string,string>=owner)=>fetch(root+"/admin/settings/branding/palette",{method:"POST",headers:{...headers,"content-type":"application/json"},body:JSON.stringify({version,palette:value})});
+  assert.equal((await palette("ocean",1,customer)).status,403);
+  assert.equal((await palette("url(https://invalid.example)",1)).status,400);
+  const changed=await palette("ocean",1);assert.equal(changed.status,200);
+  assert.deepEqual((await changed.json()).data,{version:2,logoDataUrl:logo,palette:"ocean"});
+  assert.deepEqual(await identity(),{businessName:"Example tenant",logoDataUrl:logo,palette:"ocean"});
+  assert.equal((await palette("plum",1)).status,409);
+  assert.equal((await upload(png,1,owner)).status,409);
+  const remove=await fetch(root+"/admin/settings/branding/logo/remove",{method:"POST",headers:{...owner,"content-type":"application/json"},body:JSON.stringify({version:2})});
   assert.equal(remove.status,200);
-  assert.deepEqual((await remove.json()).data,{version:2,logoDataUrl:null});
+  assert.deepEqual((await remove.json()).data,{version:3,logoDataUrl:null,palette:"ocean"});
+  assert.deepEqual(await identity(),{businessName:"Example tenant",palette:"ocean"});
+  const reset=await palette(null,3);assert.equal(reset.status,200);
+  assert.deepEqual((await reset.json()).data,{version:4,logoDataUrl:null});
   assert.deepEqual(await identity(),{businessName:"Example tenant"});
+  assert.equal(await db.auditEvent.count({where:{action:"business_branding.palette_updated"}}),2);
   assert.equal(await db.auditEvent.count({where:{action:{in:["business_branding.logo_updated","business_branding.logo_removed"]}}}),2);
   await assert.rejects(()=>normalizeBusinessLogo(Buffer.alloc(2*1024*1024+1)));
  }finally{

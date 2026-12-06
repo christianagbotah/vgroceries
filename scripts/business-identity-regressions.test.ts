@@ -40,3 +40,24 @@ test("dedicated SaaS metadata never reuses Variety social previews or foreign ca
  expect(merchantMetadata({businessName:"Variety Groceries"},null,legacy)).toEqual(legacy);
  expect(JSON.stringify(merchantMetadata({businessName:"Storefront"},origin,legacy))).not.toContain("Variety Groceries");
 });
+
+import {brandPaletteSchema,brandPaletteUpdateSchema} from "../packages/contracts/src/business-identity";
+test("brand palettes are bounded, contrast-safe fixed design tokens",()=>{
+ const css=readFileSync("src/app/globals.css","utf8");
+ const luminance=(hex:string)=>{
+  const channels=hex.slice(1).match(/../g)!.map(x=>parseInt(x,16)/255).map(x=>x<=0.04045?x/12.92:((x+0.055)/1.055)**2.4);
+  return .2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+ };
+ for(const p of brandPaletteSchema.options){
+  const block=css.split('body[data-merchant-palette="'+p+'"] {')[1].split("}")[0];
+  const primary=block.match(/--primary:(#[0-9a-f]{6});/)![1];
+  const darkBlock=css.split('body.dark[data-merchant-palette="'+p+'"] {')[1].split("}")[0];
+  const dark=darkBlock.match(/--primary:(#[0-9a-f]{6});/)![1];
+  expect(1.05/(luminance(primary)+.05)).toBeGreaterThanOrEqual(4.5);
+  expect((luminance(dark)+.05)/(luminance("#171d26")+.05)).toBeGreaterThanOrEqual(4.5);
+  expect(publicBusinessIdentitySchema.safeParse({businessName:"Merchant",palette:p}).success).toBe(true);
+ }
+ for(const invalid of ["url(https://example.test)","#fff","--primary:red","<script>"])expect(brandPaletteUpdateSchema.safeParse({version:1,palette:invalid}).success).toBe(false);
+ expect(brandPaletteUpdateSchema.safeParse({version:1,palette:null}).success).toBe(true);
+ expect(readFileSync("src/app/layout.tsx","utf8")).toContain("data-merchant-palette={identity.palette}");
+});

@@ -1763,6 +1763,7 @@ model BusinessProfile {
 model BusinessBranding {
   id String @id
   logo Bytes?
+  palette String?
   version Int @default(1)
   updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
 }
