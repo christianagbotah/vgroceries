@@ -4,6 +4,7 @@ import { hashPassword } from "../src/identity/crypto";
 import { loginRequestSchema } from "@variety/contracts";
 async function main() {
   const config = readConfig();
+  if(config.installationBinding)throw Error("Dedicated tenants use tenant:initialize and normal administrator-managed onboarding");
   const { email, password } = loginRequestSchema.parse({
     email: process.env.OWNER_EMAIL,
     password: process.env.OWNER_PASSWORD,
@@ -13,6 +14,7 @@ async function main() {
   if (!name || name.length > 100) throw Error("OWNER_NAME is required");
   const db = new Database(config);
   try {
+    await db.onModuleInit();
     const user = await db.user.create({
       data: {
         email,

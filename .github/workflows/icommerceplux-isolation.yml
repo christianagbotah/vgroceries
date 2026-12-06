@@ -4,10 +4,10 @@ permissions:
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
   push:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
 jobs:
   two-database-isolation:
     runs-on: ubuntu-24.04
@@ -69,7 +69,7 @@ jobs:
           GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO :"role";
           REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON "InstallationIdentity" FROM :"role";
           INSERT INTO "InstallationIdentity" ("id","tenantId","slug","hostname") VALUES ('main',:'uuid'::uuid,:'slug',:'hostname');
-          UPDATE "BusinessProfile" SET "businessName"=:'slug' WHERE id='main';
+          -- The first-installation initializer replaces the untouched historical defaults.
           SQL
           done
           # Same synthetic password deliberately proves database ACL isolation,

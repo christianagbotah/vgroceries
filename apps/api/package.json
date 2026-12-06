@@ -12,6 +12,7 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test --test-concurrency=1 dist/test/*.spec.js",
     "start": "node --env-file-if-exists=.env dist/src/main.js",
+    "tenant:initialize": "node --env-file-if-exists=.env dist/scripts/initialize-new-merchant.js",
     "owner:create": "node --env-file-if-exists=.env dist/scripts/create-owner.js",
     "seed:preview": "node --env-file-if-exists=.env dist/scripts/seed-preview.js",
     "openapi": "node --env-file-if-exists=.env dist/scripts/openapi.js",
