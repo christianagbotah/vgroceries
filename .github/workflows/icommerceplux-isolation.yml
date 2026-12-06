@@ -4,10 +4,10 @@ permissions:
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
   push:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
 jobs:
   two-database-isolation:
     runs-on: ubuntu-24.04

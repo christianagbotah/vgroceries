@@ -1,3 +1,4 @@
+import {legacyMessageBrand,type MessageBrand} from "./message-brand";
 import { customerDestinationFingerprint } from "./customer-message-crypto";
 import { canStageCustomerDelivery } from "./customer-delivery-eligibility";
 import { customerMessage, type CustomerMessageEvent } from "./customer-channel-policy";
@@ -35,8 +36,8 @@ export function hasOrderEmailProof(consent:Consent,now:Date):boolean {
  const v=consent.verifiedAt?.getTime(), r=consent.recordedAt.getTime(), n=now.getTime();
  return v!==undefined&&Number.isFinite(v)&&Number.isFinite(r)&&Number.isFinite(n)&&v>=r&&v<=n&&(!consent.revokedAt||consent.revokedAt.getTime()>n);
 }
-export function orderEmailCopy(event:CustomerMessageEvent,order:{reference:string;totalMinor:number;paymentStatus:string;paymentMethod:string;fulfilmentStatus?:string},refundAmountMinor?:number){
- const base=customerMessage(event,order.reference,undefined,order.fulfilmentStatus);
+export function orderEmailCopy(event:CustomerMessageEvent,order:{reference:string;totalMinor:number;paymentStatus:string;paymentMethod:string;fulfilmentStatus?:string},refundAmountMinor?:number,brand:MessageBrand=legacyMessageBrand){
+ const base=customerMessage(event,order.reference,undefined,order.fulfilmentStatus,brand);
  let body=base.body;
  if(event==="payment.succeeded"){
   if(!Number.isSafeInteger(order.totalMinor)||order.totalMinor<=0)throw Error("Invalid verified amount.");

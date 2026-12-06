@@ -1,3 +1,4 @@
+import {loadMessageBrand} from "../src/notifications/message-brand";
 import {PrismaClient} from "@prisma/client";
 import {PrismaPg} from "@prisma/adapter-pg";
 import {stageOrderEmailBatch} from "../src/notifications/order-email-stage-batch";
@@ -14,6 +15,7 @@ async function main(){
  if(dispatch)validateOrderEmailConfig(config);
  const db=new PrismaClient({adapter:new PrismaPg({connectionString:databaseUrl})});
  try{
+  await db.$transaction(tx=>loadMessageBrand(tx));
   const stage=await stageOrderEmailBatch(db,{enabled:staging,keyHex,take:50});
   const counts:Record<string,number>={};
   if(dispatch)for(let i=0;i<10;i++){

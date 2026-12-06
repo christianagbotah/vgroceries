@@ -1,11 +1,13 @@
+import {legacyMessageBrand,messageSmsName,type MessageBrand} from "./message-brand";
 /** Use only assigned work contacts and authoritative order payment state. */
 export type DeliverySmsContact={kind:"rider"|"courier";name:string;phone?:string|null};
 export function outForDeliveryCopy(input:{
  reference:string;contact?:DeliverySmsContact|null;
  paymentMethod:string;paymentStatus:string;totalMinor:number;
-}):string{
+},brand:MessageBrand=legacyMessageBrand):string{
  if(!/^VG-[A-Z0-9]{8,32}$/.test(input.reference))throw Error("Invalid order reference.");
- const parts=[`Variety Groceries: Good news! Order ${input.reference} is on its way.`];
+ const name=messageSmsName(brand);
+ const parts=[`${name}: Good news! Order ${input.reference} is on its way.`];
  const contact=input.contact;
  if(contact){
   const name=contact.name.replace(/[\u0000-\u001f\u007f]/g," ").replace(/\s+/g," ").trim().slice(0,80);
@@ -20,6 +22,6 @@ export function outForDeliveryCopy(input:{
  }else if(input.paymentStatus==="succeeded"){
   parts.push("Fully paid. No payment is required upon delivery.");
  }
- parts.push("Thank you for shopping with Variety Groceries.",`Track: https://portal.varietygroceries.com/track?reference=${input.reference}`);
+ parts.push(`Thank you for shopping with ${name}.`,`Track: ${brand.origin}/track?reference=${input.reference}`);
  return parts.join("\n");
 }

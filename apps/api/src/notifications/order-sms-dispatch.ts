@@ -1,3 +1,4 @@
+import {loadMessageBrand} from "./message-brand";
 import type {PrismaClient} from "@prisma/client";
 import {customerMessage} from "./customer-channel-policy";
 import {decryptCustomerDestination} from "./customer-message-crypto";
@@ -79,10 +80,11 @@ export async function dispatchOneOrderSms(db:PrismaClient,options:{
     }
    }
    if(valid&&order&&plan&&recipientVerified){
+    const brand=await loadMessageBrand(tx);
     try{
      const recipient=decryptCustomerDestination(item.recipientEncrypted,options.keyHex);
      if(recipient===order.customerPhone){
-      let content=customerMessage(plan.templateKey,order.reference,plan.templateKey==="payment.succeeded"?order.totalMinor:plan.templateKey==="refund.succeeded"?resolved?.refundAmountMinor:undefined,order.fulfilmentStatus).body;
+      let content=customerMessage(plan.templateKey,order.reference,plan.templateKey==="payment.succeeded"?order.totalMinor:plan.templateKey==="refund.succeeded"?resolved?.refundAmountMinor:undefined,order.fulfilmentStatus,brand).body;
       if(plan.templateKey==="order.created")
        content+=orderCreatedPaymentInstruction(order.paymentMethod,order.paymentStatus);
       if(plan.templateKey==="delivery.out_for_delivery"){
@@ -95,7 +97,7 @@ export async function dispatchOneOrderSms(db:PrismaClient,options:{
         const partner=id?await tx.deliveryPartner.findUnique({where:{id},select:{contactPhone:true}}):null;
         contact={kind:"courier",name:job.providerNameSnapshot??"",phone:partner?.contactPhone};
        }
-       content=outForDeliveryCopy({reference:order.reference,contact,paymentMethod:order.paymentMethod,paymentStatus:order.paymentStatus,totalMinor:order.totalMinor});
+       content=outForDeliveryCopy({reference:order.reference,contact,paymentMethod:order.paymentMethod,paymentStatus:order.paymentStatus,totalMinor:order.totalMinor},brand);
       }
       prepared={recipient,content};
      }
