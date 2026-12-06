@@ -1,3 +1,4 @@
+import {isGeneralCommerceStorefront} from "@/features/business/storefront-template";
 import Image from "next/image";
 import Link from "next/link";
 import { getCategories, getCategory, getCategoryProducts } from "@/services/server-data";
@@ -15,10 +16,11 @@ interface CategoryPageProps { params: Promise<{ slug: string }>; }
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
   const category = await getCategory(slug);
-  return { title: category ? category.name : "Category", description: category?.description ?? "Shop by category at Variety Groceries." };
+  return { title: category ? category.name : "Category", description: category?.description ?? (isGeneralCommerceStorefront()?"Browse this product department.":"Shop by category at Variety Groceries.") };
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
+  const general=isGeneralCommerceStorefront();
   const { slug } = await params;
   const category = await getCategory(slug);
   if (!category || !category.isActive) notFound();
@@ -28,11 +30,11 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   return (
     <div className="mx-auto max-w-[1500px] px-3 pb-10 sm:px-4">
       <section className="category-rich-hero relative mt-3 min-h-[230px] overflow-hidden rounded-2xl border bg-[#eff5e7] shadow-sm">
-        <Image src={categoryImageFor(category.slug)} alt={`${category.name} category`} fill priority sizes="100vw" className="object-cover" />
+        {!general&&<Image src={categoryImageFor(category.slug)} alt={`${category.name} category`} fill priority sizes="100vw" className="object-cover" />}
         <div className="absolute inset-0 bg-gradient-to-r from-[#f8f9ed] via-[#f8f9ed]/95 to-[#f8f9ed]/25" />
         <div className="relative z-10 max-w-2xl px-5 py-6 sm:px-8 sm:py-8">
           <nav aria-label="Breadcrumb" className="text-xs font-semibold text-muted-foreground"><Link href="/" className="hover:underline">Home</Link><span aria-hidden> / </span><Link href="/categories" className="hover:underline">Categories</Link><span aria-hidden> / </span><span>{category.name}</span></nav>
-          <p className="mt-4 flex items-center gap-2 text-xs font-bold text-primary"><Leaf className="size-4" /> Grocery department</p>
+          <p className="mt-4 flex items-center gap-2 text-xs font-bold text-primary"><Leaf className="size-4" /> {general?"Product department":"Grocery department"}</p>
           <h1 className="mt-1 font-serif text-4xl font-black tracking-tight text-[color:var(--brand-green-deep)]">{category.name}</h1>
           <p className="mt-2 max-w-xl text-sm leading-relaxed text-foreground/75">{category.description}</p>
           <p className="mt-3 text-xs font-bold text-primary">{entries.length} available {entries.length === 1 ? "item" : "items"} · sold-out products are hidden</p>
@@ -41,7 +43,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
 
       <div className="mt-5">
         {entries.length === 0 ? (
-          <EmptyState title="Nothing available here right now" description="Everything in this category is currently reserved or sold out. Try the full shop." action={{ label: "Browse all groceries", href: "/shop" }} />
+          <EmptyState title="Nothing available here right now" description="Everything in this category is currently reserved or sold out. Try the full shop." action={{ label: general?"Browse all products":"Browse all groceries", href: "/shop" }} />
         ) : (
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">{entries.map((p, i) => <ProductTile key={p.id} product={p} priority={i < 6} />)}</div>
         )}

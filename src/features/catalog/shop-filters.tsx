@@ -20,9 +20,11 @@ export interface ShopFilterCategory {
 export function ShopFilters({
   categories,
   total,
+  general=false,
 }: {
   categories: ShopFilterCategory[];
   total: number;
+  general?:boolean;
 }) {
   const router = useRouter();
   const params = useSearchParams();
@@ -63,9 +65,9 @@ export function ShopFilters({
           name="shop-q"
           type="search"
           defaultValue={query}
-          placeholder="Search available groceries…"
+          placeholder={general?"Search available products…":"Search available groceries…"}
           className="h-11 pl-9"
-          aria-label="Search groceries"
+          aria-label={general?"Search products":"Search groceries"}
           key={query}
         />
         {query ? (
@@ -109,7 +111,7 @@ export function ShopFilters({
       </div>
 
       <nav id="category-filter-chips" className="flex gap-2 overflow-x-auto pb-1" aria-label="Quick category filters">
-        {[{ slug: "all", name: "All groceries", count: total }, ...categories].map((c) => {
+        {[{ slug: "all", name: general?"All products":"All groceries", count: total }, ...categories].map((c) => {
           const active = category === c.slug;
           return (
             <Link

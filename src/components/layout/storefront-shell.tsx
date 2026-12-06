@@ -85,7 +85,11 @@ function Brand({ compact = false, inverse = false }: { compact?: boolean; invers
   );
 }
 
-export function StorefrontHeader() {
+type MerchantCategory={slug:string;label:string};
+export function StorefrontHeader({general=false,categories=[]}:{general?:boolean;categories?:MerchantCategory[]}={}) {
+  const {businessName}=useBusinessIdentity();
+  const departments=general?categories:CATEGORY_NAV;
+  const nav:NavItem[]=general?[{href:"/shop",label:"All products"},...departments.slice(0,6).map(c=>({href:"/shop?category="+encodeURIComponent(c.slug),label:c.label,category:c.slug})),{href:"/help",label:"Help"}]:NAV;
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -128,7 +132,7 @@ export function StorefrontHeader() {
     <>
       <div data-testid="storefront-announcement" className="bg-[color:var(--brand-green-deep)] text-white">
         <div className="mx-auto flex min-h-8 max-w-[1500px] items-center justify-between gap-3 px-4 text-[11px] font-semibold sm:text-xs">
-          <p className="truncate">Fresh groceries for Accra homes · delivery and collection available in this demo</p>
+          <p className="truncate">{general?businessName+" · Browse our catalogue":"Fresh groceries for Accra homes · delivery and collection available in this demo"}</p>
           <div className="hidden items-center gap-4 md:flex">
             <Link href="/track" className="inline-flex items-center gap-1.5 hover:underline"><Package className="size-3.5" /> Track order</Link>
             <Link href="/help" className="inline-flex items-center gap-1.5 hover:underline"><CircleHelp className="size-3.5" /> Help</Link>
@@ -147,7 +151,7 @@ export function StorefrontHeader() {
               <SheetContent side="left" className="w-[310px] p-0">
                 <SheetTitle className="border-b p-4"><Brand compact /></SheetTitle>
                 <nav className="flex flex-col p-2" aria-label="Mobile navigation">
-                  {NAV.map((item) => (
+                  {nav.map((item) => (
                     <Link key={item.href} href={item.href} onClick={() => setOpen(false)} className={cn("rounded-xl px-3 py-3 text-[15px] font-medium hover:bg-accent", isActive(item) && "bg-[color:var(--brand-green-deep)] font-bold text-white shadow-sm hover:bg-[color:var(--brand-green-deep)] hover:text-white")}>{item.label}</Link>
                   ))}
                   <div className="my-2 border-t" />
@@ -164,7 +168,7 @@ export function StorefrontHeader() {
           <form className="order-3 col-span-2 flex min-w-0 h-11 overflow-hidden rounded-xl border bg-white shadow-sm md:order-none md:col-span-1" role="search" onSubmit={(e) => { e.preventDefault(); submitSearch(); }}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <button type="button" className="hidden items-center gap-2 border-r bg-[#fbfbf7] px-3 text-xs font-bold text-foreground transition hover:bg-accent lg:flex" aria-label="Open all grocery categories">
+                <button type="button" className="hidden items-center gap-2 border-r bg-[#fbfbf7] px-3 text-xs font-bold text-foreground transition hover:bg-accent lg:flex" aria-label={general?"Open all product categories":"Open all grocery categories"}>
                   All Categories <ChevronDown className="size-3.5" />
                 </button>
               </DropdownMenuTrigger>
@@ -174,9 +178,9 @@ export function StorefrontHeader() {
                   <Link href="/categories" className="flex w-full items-center justify-between px-3 py-2.5 font-bold text-primary">Browse all categories <ChevronDown className="size-3.5 -rotate-90" /></Link>
                 </DropdownMenuItem>
                 <DropdownMenuSeparator />
-                {CATEGORY_NAV.map((category) => (
+                {departments.map((category) => (
                   <DropdownMenuItem key={category.slug} asChild className={cn("rounded-lg p-0", selectedCategory === category.slug && "bg-primary/10 text-primary")}>
-                    <Link href={`/shop?category=${category.slug}`} className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-semibold">
+                    <Link href={`/shop?category=${encodeURIComponent(category.slug)}`} className="flex w-full items-center justify-between px-3 py-2.5 text-sm font-semibold">
                       {category.label}
                       {selectedCategory === category.slug ? <span className="size-2 rounded-full bg-brand-amber" aria-hidden /> : null}
                     </Link>
@@ -186,16 +190,16 @@ export function StorefrontHeader() {
             </DropdownMenu>
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground md:hidden" aria-hidden />
-              <Input type="search" placeholder="Search for fresh groceries, products, brands…" className="h-full rounded-none border-0 pl-9 shadow-none focus-visible:ring-0 md:pl-4" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search products" />
+              <Input type="search" placeholder={general?"Search products, brands…":"Search for fresh groceries, products, brands…"} className="h-full rounded-none border-0 pl-9 shadow-none focus-visible:ring-0 md:pl-4" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search products" />
             </div>
             <button type="submit" className="grid w-12 shrink-0 place-items-center bg-primary text-primary-foreground hover:bg-[color:var(--brand-green-deep)]" aria-label="Search"><Search className="size-4.5" /></button>
           </form>
 
           <div className="ml-auto flex items-center gap-0.5 sm:gap-2">
-            <div className="hidden items-center gap-2 border-r pr-3 lg:flex">
+            {!general&&<div className="hidden items-center gap-2 border-r pr-3 lg:flex">
               <MapPin className="size-5 text-primary" aria-hidden />
               <div className="text-[10px] leading-tight text-muted-foreground">Deliver to<br /><strong className="text-xs text-foreground">Accra, Ghana</strong></div>
-            </div>
+            </div>}
             <Link href="/account" className="hidden min-w-[58px] flex-col items-center justify-center gap-0.5 rounded-xl px-2 py-1.5 text-foreground transition hover:bg-accent sm:flex" aria-label="Account">
               <UserRound className="size-5" aria-hidden /><span className="text-[10px] font-semibold">Account</span>
             </Link>
@@ -218,7 +222,7 @@ export function StorefrontHeader() {
 
       <div className="shrink-0 border-b border-black/5 bg-white">
         <nav className="mx-auto max-w-[1500px] px-3 sm:px-4 hidden h-10 items-center gap-1 overflow-x-auto border-t border-black/5 lg:flex" aria-label="Categories">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <Link
               key={item.href}
               href={item.href}
@@ -237,7 +241,7 @@ export function StorefrontHeader() {
   );
 }
 
-export function StorefrontMobileNav() {
+export function StorefrontMobileNav({general=false}:{general?:boolean}={}) {
   const {businessName}=useBusinessIdentity();
   const pathname = usePathname();
   const router = useRouter();
@@ -261,7 +265,7 @@ export function StorefrontMobileNav() {
       <nav className="fixed inset-x-0 bottom-0 z-50 grid grid-cols-5 border-t border-black/10 bg-white/95 px-1 pt-1 shadow-[0_-8px_30px_rgba(8,61,42,0.10)] backdrop-blur-xl pb-[max(.35rem,env(safe-area-inset-bottom))] md:hidden" aria-label="Mobile storefront navigation">
         <Link href="/" className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold", active("/") ? "text-primary" : "text-muted-foreground")}><House className="size-5" aria-hidden />Home</Link>
         <Link href="/shop" className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold", active("/shop") || pathname.startsWith("/categories") || pathname.startsWith("/products") ? "text-primary" : "text-muted-foreground")}><Store className="size-5" aria-hidden />Shop</Link>
-        <button type="button" onClick={() => setSearchOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold text-muted-foreground" aria-label="Search groceries"><Search className="size-5" aria-hidden />Search</button>
+        <button type="button" onClick={() => setSearchOpen(true)} className="flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold text-muted-foreground" aria-label={general?"Search products":"Search groceries"}><Search className="size-5" aria-hidden />Search</button>
         <Link href="/cart" className={cn("relative flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold", active("/cart") ? "text-primary" : "text-muted-foreground")}><MotionCartIcon count={itemCount} mobile />Cart</Link>
         <Link href="/account" className={cn("flex min-h-14 flex-col items-center justify-center gap-1 rounded-xl text-[10px] font-semibold", active("/account") ? "text-primary" : "text-muted-foreground")}><UserRound className="size-5" aria-hidden />Account</Link>
       </nav>
@@ -272,7 +276,7 @@ export function StorefrontMobileNav() {
           <form onSubmit={mobileSearch} className="mt-3 flex h-12 overflow-hidden rounded-xl border bg-white shadow-sm">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-              <Input autoFocus type="search" value={mobileQuery} onChange={(event) => setMobileQuery(event.target.value)} placeholder="Search groceries, products, brands…" className="h-full border-0 pl-9 shadow-none focus-visible:ring-0" />
+              <Input autoFocus type="search" value={mobileQuery} onChange={(event) => setMobileQuery(event.target.value)} placeholder={general?"Search products, brands…":"Search groceries, products, brands…"} className="h-full border-0 pl-9 shadow-none focus-visible:ring-0" />
             </div>
             <Button type="submit" className="h-full rounded-none px-5">Search</Button>
           </form>
@@ -288,19 +292,19 @@ export function StorefrontMobileNav() {
   );
 }
 
-export function StorefrontFooter() {
+export function StorefrontFooter({general=false,categories=[]}:{general?:boolean;categories?:MerchantCategory[]}={}) {
   const {businessName}=useBusinessIdentity();
   return (
     <footer className="storefront-footer-rich mt-auto bg-[color:var(--brand-green-deep)] text-white">
       <div className="mx-auto grid max-w-[1500px] grid-cols-2 gap-x-4 gap-y-8 px-4 py-10 sm:gap-x-8 lg:grid-cols-[1.35fr_.8fr_.9fr_.8fr_1.3fr]">
         <div className="col-span-2 space-y-4 lg:col-span-1">
           <Brand compact inverse />
-          <p className="max-w-xs text-sm leading-relaxed text-white/70">A connected grocery experience for everyday Ghanaian homes — fresh food, pantry staples, household essentials and order support in one place.</p>
+          <p className="max-w-xs text-sm leading-relaxed text-white/70">{general?"Browse our products, manage your orders and contact our team.":"A connected grocery experience for everyday Ghanaian homes — fresh food, pantry staples, household essentials and order support in one place."}</p>
           <p className="text-xs font-semibold text-brand-amber">Prices shown in Ghana cedis (₵).</p>
         </div>
         <div>
           <p className="mb-3 text-sm font-bold">Shop</p>
-          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/shop">All products</Link></li><li><Link href="/shop?category=fresh-produce">Fresh produce</Link></li><li><Link href="/shop?category=dairy-eggs">Dairy & eggs</Link></li><li><Link href="/shop?category=meat-fish">Meat & fish</Link></li></ul>
+          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/shop">All products</Link></li>{general?categories.slice(0,3).map(c=><li key={c.slug}><Link href={"/shop?category="+encodeURIComponent(c.slug)}>{c.label}</Link></li>):<><li><Link href="/shop?category=fresh-produce">Fresh produce</Link></li><li><Link href="/shop?category=dairy-eggs">Dairy & eggs</Link></li><li><Link href="/shop?category=meat-fish">Meat & fish</Link></li></>}</ul>
         </div>
         <div>
           <p className="mb-3 text-sm font-bold">Customer service</p>
@@ -308,7 +312,7 @@ export function StorefrontFooter() {
         </div>
         <div>
           <p className="mb-3 text-sm font-bold">About</p>
-          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/careers">Careers</Link></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/returns-policy">Returns policy</Link></li><li><Link href="/assistant">Shopping assistant</Link></li></ul>
+          <ul className="space-y-2 text-xs text-white/70"><li><Link href="/careers">Careers</Link></li><li><Link href="/privacy">Privacy</Link></li><li><Link href="/terms">Terms</Link></li><li><Link href="/returns-policy">Returns policy</Link></li>{!general&&<li><Link href="/assistant">Shopping assistant</Link></li>}</ul>
         </div>
         <div>
           <p className="text-sm font-bold">Stay connected</p>
@@ -324,7 +328,7 @@ export function StorefrontFooter() {
           <Button asChild className="h-11 min-w-0 w-full whitespace-nowrap bg-brand-amber px-3 text-sm text-[color:var(--brand-green-deep)] hover:bg-brand-amber/90"><Link href="/shop">Shop now</Link></Button>
         </div>
       </div>
-      <div className="border-t border-white/10"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-white/55"><p>© {new Date().getFullYear()} {businessName} · Ghana{!process.env.NEXT_PUBLIC_API_BASE_URL ? " · Demo storefront" : ""}</p><p>Mobile Money · Card · Bank transfer · Cash — provider connections remain clearly labelled in the checkout.</p></div></div>
+      <div className="border-t border-white/10"><div className="mx-auto flex max-w-[1500px] flex-wrap items-center justify-between gap-2 px-4 py-4 text-[11px] text-white/55"><p>© {new Date().getFullYear()} {businessName} · Ghana{!process.env.NEXT_PUBLIC_API_BASE_URL ? " · Demo storefront" : ""}</p><p>{general?"Available payment methods are shown at checkout.":"Mobile Money · Card · Bank transfer · Cash — provider connections remain clearly labelled in the checkout."}</p></div></div>
     </footer>
   );
 }

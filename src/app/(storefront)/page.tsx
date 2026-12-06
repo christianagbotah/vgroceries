@@ -1,3 +1,5 @@
+import {isGeneralCommerceStorefront} from "@/features/business/storefront-template";
+import {GeneralCommerceHome} from "@/features/catalog/general-commerce-home";
 import Image from "next/image";
 import Link from "next/link";
 import { getCmsHomepage, getHomeData, getShopData } from "@/services/server-data";
@@ -88,6 +90,7 @@ function ProductSection({
 }
 
 export default async function HomePage() {
+  if(isGeneralCommerceStorefront())return <GeneralCommerceHome/>;
   const [{ categories, offers, popular, trendingNew, demoTrack }, catalogue, homepageContent] = await Promise.all([
     getHomeData(),
     getShopData({ sort: "name", page: 1, perPage: 48 }),
