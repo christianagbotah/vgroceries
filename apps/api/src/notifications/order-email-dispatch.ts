@@ -32,10 +32,10 @@ export async function dispatchOneOrderEmail(db:PrismaClient,options:{
      await tx.customerMessageDelivery.updateMany({where:{id:item.id,status:"pending",attempts:0},data:{nextAttemptAt:new Date(now.getTime()+30000),lastErrorCode:"awaiting_email_verification"}});
      return {outcome:"deferred" as const};
     }
+    const brand=await loadMessageBrand(tx);
     try{
      const recipient=decryptCustomerDestination(item.recipientEncrypted,options.keyHex);
      if(recipient===normalizeOrderEmail(order.customerEmail)){
-      const brand=await loadMessageBrand(tx);
       const products=await tx.product.findMany({where:{id:{in:[...new Set(order.lines.slice(0,40).map(l=>l.productId))]},published:true},select:{id:true,published:true,image:true,featuredMedia:{select:{publicUrl:true,status:true,archivedAt:true}}}});
       const images=new Map(products.map(p=>[p.id,emailProductImage(p,brand)]));
       message={recipient,...itemizedOrderEmail(orderEmailCopy(plan.templateKey,order,resolved?.refundAmountMinor,brand),{...order,lines:order.lines.map(l=>({...l,quantity:l.quantity.toString(),image:images.get(l.productId)}))},brand)};

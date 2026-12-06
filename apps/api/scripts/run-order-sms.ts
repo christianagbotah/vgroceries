@@ -1,3 +1,4 @@
+import {loadMessageBrand} from "../src/notifications/message-brand";
 import { PrismaClient } from "@prisma/client";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { stageOrderSmsBatch } from "../src/notifications/order-sms-stage-batch";
@@ -24,6 +25,7 @@ async function main() {
   if (dispatch) validateHubtelSmsConfig(config);
   const db = new PrismaClient({ adapter: new PrismaPg({ connectionString: databaseUrl }) });
   try {
+    await db.$transaction(tx=>loadMessageBrand(tx));
     const batch = await stageOrderSmsBatch(db, { enabled: staging, keyHex, take: 50 });
     const counts: Record<string, number> = {};
     if (dispatch) {

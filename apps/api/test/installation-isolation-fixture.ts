@@ -1,3 +1,4 @@
+import {loadMessageBrand} from "../src/notifications/message-brand";
 import assert from "node:assert/strict";
 import {readConfig} from "../src/config";
 import {Database} from "../src/database/database";
@@ -29,6 +30,16 @@ async function main(){
   assert.equal(await a.user.count(),1);assert.equal(await b.user.count(),1);
   assert.equal(await a.product.count(),0);assert.equal(await b.product.count(),0);
   const aCms=await a.cmsContent.findMany();assert.ok(!JSON.stringify(aCms).includes("Variety Groceries"));
+  const workerEnv=(cfg:ReturnType<typeof config>)=>({
+   DATABASE_URL:cfg.databaseUrl,WEB_ORIGINS:cfg.webOrigins.join(","),PORT:String(cfg.port),
+   ICOMMERCEPLUX_TENANT_ID:cfg.installationBinding!.tenantId,
+   ICOMMERCEPLUX_TENANT_SLUG:cfg.installationBinding!.slug,
+   ICOMMERCEPLUX_TENANT_HOSTNAME:cfg.installationBinding!.hostname,
+  });
+  assert.deepEqual(await a.$transaction(tx=>loadMessageBrand(tx,workerEnv(aConfig))),{businessName:"fixture-a",origin:"https://fixture-a-commerce.lightworldtech.com",legacy:false});
+  assert.deepEqual(await b.$transaction(tx=>loadMessageBrand(tx,workerEnv(bConfig))),{businessName:"fixture-b",origin:"https://fixture-b-commerce.lightworldtech.com",legacy:false});
+  await assert.rejects(()=>a.$transaction(tx=>loadMessageBrand(tx,workerEnv(bConfig))),/database binding mismatch/);
+  await assert.rejects(()=>a.$transaction(tx=>loadMessageBrand(tx,{})),/worker identity required/);
   assert.equal(await a.location.count(),1);
   assert.equal(await a.auditEvent.count({where:{action:"installation.initialized"}}),1);
   assert.equal((await a.businessProfile.findUniqueOrThrow({where:{id:"main"}})).businessName,"fixture-a");

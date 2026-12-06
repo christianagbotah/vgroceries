@@ -80,10 +80,10 @@ export async function dispatchOneOrderSms(db:PrismaClient,options:{
     }
    }
    if(valid&&order&&plan&&recipientVerified){
+    const brand=await loadMessageBrand(tx);
     try{
      const recipient=decryptCustomerDestination(item.recipientEncrypted,options.keyHex);
      if(recipient===order.customerPhone){
-      const brand=await loadMessageBrand(tx);
       let content=customerMessage(plan.templateKey,order.reference,plan.templateKey==="payment.succeeded"?order.totalMinor:plan.templateKey==="refund.succeeded"?resolved?.refundAmountMinor:undefined,order.fulfilmentStatus,brand).body;
       if(plan.templateKey==="order.created")
        content+=orderCreatedPaymentInstruction(order.paymentMethod,order.paymentStatus);
