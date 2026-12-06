@@ -1654,6 +1654,7 @@ model PosCashSale {
   goodsHandedOver Boolean
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   receiptLines PosCashReceiptLine[]
+  merchantSnapshot Json?
   @@index([tillSessionId, createdAt], map: "pos_cash_by_till")
   @@index([locationId, createdAt], map: "pos_cash_by_location")
   @@index([customerUserId, createdAt])
