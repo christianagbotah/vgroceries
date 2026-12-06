@@ -36,3 +36,7 @@ integrity, immutable audit history and idempotent commands. No stock increase
 at destination before receipt. Support direct branch procurement through
 supplier purchase orders, branch-addressed receipts, invoice and accounting
 reconciliation. These are design requirements, not yet implemented.
+
+## Company-owned branding, December 2026
+
+The merchant administrator settings now include upload, replacement and removal of a bounded normalized company logo. The logo is stored inside the installation database (not a shared media directory), with a revision check under the BusinessProfile row lock and an audit event recording actor, revision, size and digest. The public identity exposes only the approved raster projection and business name; contact details use the existing public-contact projection, with registration number/credentials excluded. Existing Variety Groceries fallback is retained for compatibility. The current source still needs generic merchant metadata/favicon, brand palette/template choices and historical receipt/notification branding. New installations must replace the historical seeded Variety Groceries profile before exposure, and must receive an independent PostgreSQL database and role, own API/web instances, hostnames and runtime/media configuration. A shared control plane coordinates provisioning and subscriptions; do not copy live Variety Groceries business data into a customer database. This source change is not deployment or SaaS isolation certification.
