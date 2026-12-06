@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import {readConfig} from "../src/config";
 import {Database} from "../src/database/database";
+import {initializeNewMerchant} from "../src/initialize-new-merchant";
 function config(suffix:"a"|"b"){
  const slug="fixture-"+suffix,db="icommerceplux_fixture_"+suffix,hostname=slug+"-commerce.lightworldtech.com";
  return readConfig({
@@ -17,7 +18,19 @@ async function main(){
  const aConfig=config("a"),bConfig=config("b");
  const a=new Database(aConfig),b=new Database(bConfig);
  try{
+  const input=(name:string)=>({profile:{businessName:name,supportPhone:"",supportEmail:"",address:"",registrationNumber:"",operatingHours:"",receiptFooter:""},owner:{name:"Synthetic owner",email:"fixture-owner@example.test",password:"Synthetic-fixture-password-2026"},locationName:"Main location"});
+  await assert.rejects(()=>initializeNewMerchant(aConfig,input("fixture-a"),bConfig.installationBinding!.tenantId),/identity confirmation required/);
+  for(const [cfg,name] of [[aConfig,"fixture-a"],[bConfig,"fixture-b"]] as const){
+   const created=await initializeNewMerchant(cfg,input(name),cfg.installationBinding!.tenantId);
+   assert.deepEqual(created,{initialized:true,activation:false,policyApprovalRequired:true,locations:1});
+   await assert.rejects(()=>initializeNewMerchant(cfg,input(name),cfg.installationBinding!.tenantId),/untouched migration default/);
+  }
   await Promise.all([a.onModuleInit(),b.onModuleInit()]);
+  assert.equal(await a.user.count(),1);assert.equal(await b.user.count(),1);
+  assert.equal(await a.product.count(),0);assert.equal(await b.product.count(),0);
+  const aCms=await a.cmsContent.findMany();assert.ok(!JSON.stringify(aCms).includes("Variety Groceries"));
+  assert.equal(await a.location.count(),1);
+  assert.equal(await a.auditEvent.count({where:{action:"installation.initialized"}}),1);
   assert.equal((await a.businessProfile.findUniqueOrThrow({where:{id:"main"}})).businessName,"fixture-a");
   assert.equal((await b.businessProfile.findUniqueOrThrow({where:{id:"main"}})).businessName,"fixture-b");
   await a.businessProfile.update({where:{id:"main"},data:{businessName:"Fixture A updated"}});

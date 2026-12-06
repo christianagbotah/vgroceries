@@ -6,8 +6,10 @@ async function main() {
   if (process.env.NODE_ENV === "production")
     throw Error("Preview seeding is prohibited in production");
   const config = readConfig();
+  if(config.installationBinding)throw Error("Preview seeding is prohibited in dedicated merchant installations");
   const db = new Database(config);
   try {
+    await db.onModuleInit();
     await db.$transaction(async (tx) => {
       await tx.location.upsert({
         where: { id: config.stockLocationId },
