@@ -26,6 +26,30 @@ try {
   });
   await page.goto(new URL("/shop",root).href);
   await page.waitForLoadState("networkidle",{timeout:15000}).catch(()=>{});
+  const purchaseRows=page.locator("[data-product-purchase-row]");
+  await purchaseRows.first().waitFor();
+  for(const width of [320,360,390,430,640,768,1024,1280,1440]){
+    await page.setViewportSize({width,height:844});
+    const rows=await purchaseRows.evaluateAll(elements=>elements.map(el=>{
+      const price=el.querySelector("[data-product-price]"),button=el.querySelector("button"),card=el.closest("article");
+      if(!button)return null;
+      const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,w:r.width,h:r.height,right:r.right,bottom:r.bottom};};
+      return {row:rect(el),price:rect(price),button:rect(button),card:rect(card),
+        label:getComputedStyle(button.querySelector("[data-product-add-label]")).display,
+        icons:button.querySelectorAll("svg").length,overflow:el.scrollWidth>el.clientWidth+1};
+    }).filter(Boolean));
+    assert.ok(rows.length>0,"Purchasable product cards must exist");
+    for(const g of rows){
+      assert.ok(g.price.right<=g.button.x+1&&g.button.right<=g.row.right+1&&!g.overflow,`Price and add action must not overlap at ${width}px`);
+      assert.ok(g.price.bottom>g.button.y&&g.price.y<g.button.bottom,`Price and action share a row at ${width}px`);
+      assert.ok(g.button.h>=44&&g.button.w>=44,"Preserve touch target");
+      assert.ok(g.icons===2,"Cart plus icon");
+      assert.equal(g.label==="none",width<640||g.card.w-2<218);
+      if(g.label==="none")assert.ok(g.button.w<=45,"Icon-only action must remain compact");
+    }
+    console.log("PRODUCT_PRICE_CART_ROW_PASS",width);
+  }
+  await page.setViewportSize({width:390,height:844});
   await page.getByRole("button",{name:/^Add .+ to cart$/}).first().click();
   await page.waitForFunction(()=>JSON.parse(localStorage.getItem("vg-cart-v1")||"null")?.state?.lines?.length>0);
   await page.goto(new URL("/cart",root).href);

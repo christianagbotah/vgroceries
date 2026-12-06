@@ -232,3 +232,15 @@
     width: 100%;
   }
 }
+
+/* Keep dense product grids usable even inside narrow editorial sections.
+   The label follows the actual card width, not just the screen breakpoint. */
+.product-tile { container-type: inline-size; }
+.product-quick-add { width: 2.75rem; gap: .25rem; }
+.product-quick-add-label { display: none; }
+@media (min-width: 640px) {
+  @container (min-width: 218px) {
+    .product-quick-add { width: auto; padding-inline: .625rem; }
+    .product-quick-add-label { display: inline; }
+  }
+}
