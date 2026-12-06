@@ -11,7 +11,7 @@ import { WishlistButton } from "@/features/catalog/wishlist-button";
 import { selectedPurchasableVariant } from "@/features/catalog/selected-purchasable-variant";
 import type { CatalogProduct } from "@/services/client";
 import { formatMoney } from "@/lib/money";
-import { Check, ShoppingCart } from "lucide-react";
+import { Check, ShoppingCart, Plus } from "lucide-react";
 
 export function ProductTile({ product, priority }: { product: CatalogProduct; priority?: boolean }) {
   const [checking,setChecking]=useState(false);
@@ -41,7 +41,7 @@ export function ProductTile({ product, priority }: { product: CatalogProduct; pr
   };
 
   return (
-    <article className="group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_4px_15px_rgba(0,0,0,.035)] transition duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_12px_28px_rgba(5,74,49,.10)]">
+    <article className="product-tile group flex h-full min-w-0 flex-col overflow-hidden rounded-2xl border bg-white shadow-[0_4px_15px_rgba(0,0,0,.035)] transition duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_12px_28px_rgba(5,74,49,.10)]">
       <div ref={photoRef} className="product-card-photo relative aspect-[1.18/1] overflow-hidden bg-[#f8f8f4]">
         <Link href={`/products/${product.slug}`} className="absolute inset-0 focus-visible:outline-2" aria-label={`${product.name} — view details`}>
           <Image src={productImage} alt={product.featuredImage?.altText || `${product.name} product photo`} fill unoptimized={Boolean(product.featuredImage)} sizes="(max-width:640px) 50vw, (max-width:1024px) 25vw, 190px" className="object-cover transition-transform duration-300 group-hover:scale-[1.035]" priority={priority} />
@@ -67,21 +67,24 @@ export function ProductTile({ product, priority }: { product: CatalogProduct; pr
         )}
 
         <div className="mt-auto pt-2">
-          <div className="mb-2 flex min-h-8 items-end gap-1.5">
-            <p className="text-base font-black leading-none text-[color:var(--brand-green-deep)]">{chosen?.priceLabel ?? product.minPriceLabel}</p>
-            {purchasable?.compareAtPriceMinor ? <p className="text-[10px] leading-none text-muted-foreground line-through">{formatMoney(purchasable.compareAtPriceMinor)}</p> : null}
-          </div>
           {available.length > 0 && !purchasable ? (
             <p role="status" className="mb-2 text-xs font-medium text-amber-800">Selected size unavailable. Choose another available size.</p>
           ) : null}
           {stockError&&<p role="alert" className="mb-2 text-xs text-destructive">{stockError}</p>}
-          {purchasable ? (
-            <Button ref={addRef} className="h-11 w-full rounded-xl text-xs font-extrabold sm:text-sm" onClick={quickAdd} disabled={checking} aria-label={`Add ${product.name} (${purchasable.name}) to cart`}>
-              <ShoppingCart className="size-3.5" /> Add to cart
-            </Button>
-          ) : (
-            <Button variant="outline" className="h-11 w-full rounded-xl" disabled>{available.length ? "Choose available size" : "Sold out"}</Button>
-          )}
+          <div data-product-purchase-row className="product-purchase-row flex items-center justify-between gap-1.5">
+            <div className="min-w-0 flex-1">
+              <p data-product-price className="break-words text-sm font-black leading-tight text-[color:var(--brand-green-deep)] sm:text-base">{chosen?.priceLabel ?? product.minPriceLabel}</p>
+              {purchasable?.compareAtPriceMinor ? <p className="mt-0.5 break-words text-[10px] leading-tight text-muted-foreground line-through">{formatMoney(purchasable.compareAtPriceMinor)}</p> : null}
+            </div>
+            {purchasable ? (
+              <Button ref={addRef} size="icon" className="product-quick-add h-11 min-w-11 shrink-0 rounded-lg px-2 text-xs font-bold" onClick={quickAdd} disabled={checking} aria-busy={checking} aria-label={`Add ${product.name} (${purchasable.name}) to cart`}>
+                <span className="inline-flex items-center gap-0.5" aria-hidden="true"><Plus className="size-3" /><ShoppingCart className="size-4" /></span>
+                <span data-product-add-label className="product-quick-add-label" aria-hidden="true">Add</span>
+              </Button>
+            ) : (
+              <span className="max-w-[48%] shrink-0 text-right text-[11px] font-semibold leading-tight text-muted-foreground" role="status">{available.length ? "Choose size" : "Sold out"}</span>
+            )}
+          </div>
         </div>
       </div>
     </article>
