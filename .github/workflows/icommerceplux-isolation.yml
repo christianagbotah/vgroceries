@@ -1,0 +1,80 @@
+name: iCommercePlux tenant isolation
+permissions:
+  contents: read
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','.github/workflows/icommerceplux-isolation.yml']
+  push:
+    branches: [main]
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','.github/workflows/icommerceplux-isolation.yml']
+jobs:
+  two-database-isolation:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: synthetic-ci-only
+          POSTGRES_DB: postgres
+        ports: [5432:5432]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:synthetic-ci-only@127.0.0.1:5432/postgres
+      ICOMMERCEPLUX_ISOLATION_FIXTURE: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Build contracts and API
+        run: |
+          npm ci --prefix packages/contracts
+          npm run --prefix packages/contracts build
+          npm ci --prefix apps/api
+          npm run --prefix apps/api generate
+          npm run --prefix apps/api build
+      - name: Create two disposable databases with independent roles
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$ICOMMERCEPLUX_ISOLATION_FIXTURE" == 1 && "$DATABASE_URL" == 'postgresql://postgres:synthetic-ci-only@127.0.0.1:5432/postgres' ]]
+          export PGPASSWORD=synthetic-ci-only
+          psql -h 127.0.0.1 -U postgres -d postgres -X -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE icommerceplux_fixture_a_app LOGIN PASSWORD 'synthetic-ci-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE icommerceplux_fixture_b_app LOGIN PASSWORD 'synthetic-ci-only' NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+          CREATE ROLE icommerceplux_fixture_a_migration NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE ROLE icommerceplux_fixture_b_migration NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE;
+          CREATE DATABASE icommerceplux_fixture_a OWNER icommerceplux_fixture_a_migration;
+          CREATE DATABASE icommerceplux_fixture_b OWNER icommerceplux_fixture_b_migration;
+          REVOKE ALL ON DATABASE icommerceplux_fixture_a FROM PUBLIC;
+          REVOKE ALL ON DATABASE icommerceplux_fixture_b FROM PUBLIC;
+          GRANT CONNECT ON DATABASE icommerceplux_fixture_a TO icommerceplux_fixture_a_app;
+          GRANT CONNECT ON DATABASE icommerceplux_fixture_b TO icommerceplux_fixture_b_app;
+          SQL
+          for suffix in a b; do
+            db="icommerceplux_fixture_${suffix}"
+            DATABASE_URL="postgresql://postgres:synthetic-ci-only@127.0.0.1:5432/$db" npm run --prefix apps/api migrate:deploy
+            if [[ "$suffix" == a ]]; then uuid=12345678-1234-4234-8234-123456789abc; else uuid=23456789-1234-4234-8234-123456789abc; fi
+            psql -h 127.0.0.1 -U postgres -d "$db" -X -v ON_ERROR_STOP=1 -v db="$db" -v role="${db}_app" -v uuid="$uuid" -v slug="fixture-$suffix" -v hostname="fixture-$suffix-commerce.lightworldtech.com" <<'SQL'
+          REVOKE ALL ON SCHEMA public FROM PUBLIC;
+          GRANT USAGE ON SCHEMA public TO :"role";
+          GRANT SELECT,INSERT,UPDATE,DELETE ON ALL TABLES IN SCHEMA public TO :"role";
+          GRANT USAGE,SELECT ON ALL SEQUENCES IN SCHEMA public TO :"role";
+          REVOKE INSERT,UPDATE,DELETE,TRUNCATE ON "InstallationIdentity" FROM :"role";
+          INSERT INTO "InstallationIdentity" ("id","tenantId","slug","hostname") VALUES ('main',:'uuid'::uuid,:'slug',:'hostname');
+          UPDATE "BusinessProfile" SET "businessName"=:'slug' WHERE id='main';
+          SQL
+          done
+          # Same synthetic password deliberately proves database ACL isolation,
+          # not merely failure due to a different password.
+          if psql -h 127.0.0.1 -U icommerceplux_fixture_a_app -d icommerceplux_fixture_b -X -w -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
+          if psql -h 127.0.0.1 -U icommerceplux_fixture_b_app -d icommerceplux_fixture_a -X -w -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
+      - name: Verify real Prisma runtime startup and two-database isolation
+        run: node apps/api/dist/test/installation-isolation-fixture.js

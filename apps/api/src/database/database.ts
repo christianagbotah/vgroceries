@@ -55,6 +55,11 @@ export class Database
           WHERE r.rolname=current_user
         `;
         assertInstallationDatabase(this.config.installationBinding,evidence);
+      }else{
+        // A tenant-enrolled database cannot be started in legacy mode just
+        // because an installation environment file was omitted.
+        const enrolled=await this.$queryRaw<{id:string}[]>`SELECT id FROM "InstallationIdentity" WHERE id='main'`;
+        if(enrolled.length)throw new Error("iCommercePlux installation identity configuration required");
       }
     } catch (error) {
       await this.$disconnect();
