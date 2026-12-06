@@ -1,3 +1,4 @@
+import {loadMessageBrand} from "./message-brand";
 import {itemizedOrderEmail,emailProductImage} from "./itemized-order-email";
 import type {PrismaClient} from "@prisma/client";
 import {decryptCustomerDestination} from "./customer-message-crypto";
@@ -34,9 +35,10 @@ export async function dispatchOneOrderEmail(db:PrismaClient,options:{
     try{
      const recipient=decryptCustomerDestination(item.recipientEncrypted,options.keyHex);
      if(recipient===normalizeOrderEmail(order.customerEmail)){
+      const brand=await loadMessageBrand(tx);
       const products=await tx.product.findMany({where:{id:{in:[...new Set(order.lines.slice(0,40).map(l=>l.productId))]},published:true},select:{id:true,published:true,image:true,featuredMedia:{select:{publicUrl:true,status:true,archivedAt:true}}}});
-      const images=new Map(products.map(p=>[p.id,emailProductImage(p)]));
-      message={recipient,...itemizedOrderEmail(orderEmailCopy(plan.templateKey,order,resolved?.refundAmountMinor),{...order,lines:order.lines.map(l=>({...l,quantity:l.quantity.toString(),image:images.get(l.productId)}))})};
+      const images=new Map(products.map(p=>[p.id,emailProductImage(p,brand)]));
+      message={recipient,...itemizedOrderEmail(orderEmailCopy(plan.templateKey,order,resolved?.refundAmountMinor,brand),{...order,lines:order.lines.map(l=>({...l,quantity:l.quantity.toString(),image:images.get(l.productId)}))},brand)};
      }
     }catch{/* Suppress invalid ciphertext or copy. */}
    }

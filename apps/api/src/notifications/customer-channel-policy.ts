@@ -1,3 +1,4 @@
+import {legacyMessageBrand,messageHeaderName,messageSmsName,type MessageBrand} from "./message-brand";
 /** Provider-independent customer messaging policy. No network calls are made here. */
 export type CustomerChannel = "sms" | "email" | "whatsapp";
 export type CustomerMessageEvent = "order.created" | "payment.succeeded" | "payment.pending" | "payment.failed" | "payment.expired" | "payment.requires_review" |
@@ -38,32 +39,34 @@ export function customerMessage(
   reference: string,
   amountMinor?: number,
   fulfilmentStatus?: string,
+  brand:MessageBrand=legacyMessageBrand,
 ): { subject: string; body: string } {
   if (!/^VG-[A-Z0-9]{8,32}$/.test(reference)) throw new Error("Invalid order reference.");
   const amount = amountMinor === undefined ? "" :
     (Number.isSafeInteger(amountMinor) && amountMinor >= 0
       ? ` GHS ${(amountMinor / 100).toFixed(2)}.`
       : (() => { throw new Error("Invalid amount."); })());
-  const tracking = ` Track: https://portal.varietygroceries.com/track?reference=${reference}`;
+  const tracking = ` Track: ${brand.origin}/track?reference=${reference}`;
+  const header=messageHeaderName(brand),name=messageSmsName(brand);
   switch (event) {
-    case "order.created": return { subject: "Variety Groceries - Order received", body: `Variety Groceries: We received order ${reference}.${tracking}` };
-    case "payment.succeeded": return { subject: "Variety Groceries - Payment confirmed", body: `Variety Groceries: Payment confirmed for ${reference}.${amount}${tracking}` };
-    case "payment.pending": return { subject: "Variety Groceries - Payment pending", body: `Variety Groceries: Payment for ${reference} is awaiting confirmation. If already debited, do not pay again.${tracking}` };
-    case "payment.failed": return { subject: "Variety Groceries - Payment unsuccessful", body: `Variety Groceries: Payment for ${reference} was unsuccessful. Check your existing order. If debited, contact support before retrying.${tracking}` };
-    case "payment.expired": return { subject: "Variety Groceries - Payment expired", body: `Variety Groceries: Payment request for ${reference} expired. Check your existing order before retrying. If debited, contact support.${tracking}` };
-    case "payment.requires_review": return { subject: "Variety Groceries - Payment under review", body: `Variety Groceries: Payment for ${reference} is under review. Do not pay again until the issue is resolved.${tracking}` };
-    case "fulfilment.confirmed": return { subject: "Variety Groceries - Order confirmed", body: `Variety Groceries: Order ${reference} was confirmed for preparation.${tracking}` };
+    case "order.created": return { subject: `${header} - Order received`, body: `${name}: We received order ${reference}.${tracking}` };
+    case "payment.succeeded": return { subject: `${header} - Payment confirmed`, body: `${name}: Payment confirmed for ${reference}.${amount}${tracking}` };
+    case "payment.pending": return { subject: `${header} - Payment pending`, body: `${name}: Payment for ${reference} is awaiting confirmation. If already debited, do not pay again.${tracking}` };
+    case "payment.failed": return { subject: `${header} - Payment unsuccessful`, body: `${name}: Payment for ${reference} was unsuccessful. Check your existing order. If debited, contact support before retrying.${tracking}` };
+    case "payment.expired": return { subject: `${header} - Payment expired`, body: `${name}: Payment request for ${reference} expired. Check your existing order before retrying. If debited, contact support.${tracking}` };
+    case "payment.requires_review": return { subject: `${header} - Payment under review`, body: `${name}: Payment for ${reference} is under review. Do not pay again until the issue is resolved.${tracking}` };
+    case "fulfilment.confirmed": return { subject: `${header} - Order confirmed`, body: `${name}: Order ${reference} was confirmed for preparation.${tracking}` };
     case "fulfilment.picking_started": return fulfilmentStatus && fulfilmentStatus !== "picking"
-      ? { subject: "Variety Groceries - Preparation started", body: `Variety Groceries: Preparation started for order ${reference}. Check tracking for the latest status.${tracking}` }
-      : { subject: "Variety Groceries - Preparing your order", body: `Variety Groceries: We are preparing order ${reference}.${tracking}` };
+      ? { subject: `${header} - Preparation started`, body: `${name}: Preparation started for order ${reference}. Check tracking for the latest status.${tracking}` }
+      : { subject: `${header} - Preparing your order`, body: `${name}: We are preparing order ${reference}.${tracking}` };
     case "fulfilment.packed": return fulfilmentStatus === "ready_for_collection"
-      ? { subject: "Variety Groceries - Ready for collection", body: `Variety Groceries: Order ${reference} is ready for collection.${tracking}` }
-      : { subject: "Variety Groceries - Order packed", body: `Variety Groceries: Order ${reference} was packed.${tracking}` };
-    case "fulfilment.handed_over": return { subject: "Variety Groceries - Order collected", body: `Variety Groceries: Order ${reference} has been collected. Thank you for shopping with us.${tracking}` };
-    case "delivery.out_for_delivery": return { subject: "Variety Groceries - Out for delivery", body: `Variety Groceries: Order ${reference} is out for delivery.${tracking}` };
-    case "delivery.delivered": return { subject: "Variety Groceries - Delivered", body: `Variety Groceries: Order ${reference} has been delivered.${tracking}` };
-    case "delivery.failed": return { subject: "Variety Groceries - Delivery update", body: `Variety Groceries: We could not complete delivery for ${reference}. Check your order for updates or contact support.${tracking}` };
-    case "order.cancelled": return { subject: "Variety Groceries - Order cancelled", body: `Variety Groceries: Order ${reference} was cancelled. Check tracking for updates.${tracking}` };
-    case "refund.succeeded": return { subject: "Variety Groceries - Refund confirmed", body: `Variety Groceries: Refund confirmed for order ${reference}.${amount}${tracking}` };
+      ? { subject: `${header} - Ready for collection`, body: `${name}: Order ${reference} is ready for collection.${tracking}` }
+      : { subject: `${header} - Order packed`, body: `${name}: Order ${reference} was packed.${tracking}` };
+    case "fulfilment.handed_over": return { subject: `${header} - Order collected`, body: `${name}: Order ${reference} has been collected. Thank you for shopping with us.${tracking}` };
+    case "delivery.out_for_delivery": return { subject: `${header} - Out for delivery`, body: `${name}: Order ${reference} is out for delivery.${tracking}` };
+    case "delivery.delivered": return { subject: `${header} - Delivered`, body: `${name}: Order ${reference} has been delivered.${tracking}` };
+    case "delivery.failed": return { subject: `${header} - Delivery update`, body: `${name}: We could not complete delivery for ${reference}. Check your order for updates or contact support.${tracking}` };
+    case "order.cancelled": return { subject: `${header} - Order cancelled`, body: `${name}: Order ${reference} was cancelled. Check tracking for updates.${tracking}` };
+    case "refund.succeeded": return { subject: `${header} - Refund confirmed`, body: `${name}: Refund confirmed for order ${reference}.${amount}${tracking}` };
   }
 }
