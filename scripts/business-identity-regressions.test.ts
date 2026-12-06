@@ -61,3 +61,15 @@ test("brand palettes are bounded, contrast-safe fixed design tokens",()=>{
  expect(brandPaletteUpdateSchema.safeParse({version:1,palette:null}).success).toBe(true);
  expect(readFileSync("src/app/layout.tsx","utf8")).toContain("data-merchant-palette={identity.palette}");
 });
+
+import {isGeneralCommerceStorefront} from "../src/features/business/storefront-template";
+test("dedicated installations choose neutral retail template without changing Variety default",()=>{
+ expect(isGeneralCommerceStorefront({})).toBe(false);
+ expect(isGeneralCommerceStorefront({ICOMMERCEPLUX_TENANT_HOSTNAME:"adom-commerce.lightworldtech.com"})).toBe(true);
+ const home=readFileSync("src/features/catalog/general-commerce-home.tsx","utf8");
+ expect(home).toContain('data-storefront-template="general-commerce-001"');
+ expect(home).toContain("getCategories()");
+ expect(home).toContain("getShopData(");
+ for(const marker of ["Variety Groceries","fresh-produce","storefrontHeroImage","categoryImageFor","demoTrack"])expect(home).not.toContain(marker);
+ expect(readFileSync("src/app/(storefront)/page.tsx","utf8")).toContain("if(isGeneralCommerceStorefront())return <GeneralCommerceHome/>");
+});
