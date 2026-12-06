@@ -17,3 +17,12 @@ test("storefront identity is resolved once at layout and consumed by header/foot
  expect(controller).toContain('select:{businessName:true}');
  expect(controller).toContain('@Get("business-contact")');
 });
+
+test("tenant logo projection is a bounded inert raster rather than an arbitrary public URL",()=>{
+ const value={businessName:"Example Electronics",logoDataUrl:"data:image/webp;base64,UklGRgAAAAA="};
+ expect(publicBusinessIdentitySchema.safeParse(value).success).toBe(true);
+ for(const logoDataUrl of ["https://other.example/logo.svg","javascript:alert(1)","data:image/svg+xml;base64,PHN2Zz4=","data:image/webp;base64,"+"A".repeat(180000)])expect(publicBusinessIdentitySchema.safeParse({...value,logoDataUrl}).success).toBe(false);
+ const settings=readFileSync("src/app/admin/settings/page.tsx","utf8");
+ expect(settings).toContain("<BusinessBrandingSettings/>");
+ expect(readFileSync("src/components/layout/storefront-shell.tsx","utf8")).toContain("logoDataUrl ? <Image");
+});

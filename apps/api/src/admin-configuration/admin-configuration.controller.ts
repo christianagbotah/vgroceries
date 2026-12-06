@@ -1,6 +1,9 @@
 import { Prisma } from "@prisma/client";
 import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft, branchMerchantDraftSchema, branchMerchantAllowed, branchMerchantVaultIdentity } from "@variety/contracts";
-import { Body, Controller, Get, Header, HttpCode, Inject, Module, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Header, HttpCode, Inject, Module, Param, Post, Req, UseGuards, UseInterceptors, UploadedFile } from "@nestjs/common";
+import { FileInterceptor } from "@nestjs/platform-express";
+import { z } from "zod";
+import { brandingView, MAX_LOGO_UPLOAD_BYTES, normalizeBusinessLogo, saveBusinessLogo } from "./business-branding";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
 import { AccessGuard } from "../identity/access.guard";
@@ -39,6 +42,27 @@ export class AdminConfigurationController {
       await tx.auditEvent.create({data:{actorId:req.actor.id,requestId:req.requestId,action:"business_profile.updated",entityId:"main",details:{version:version+1,fields:Object.keys(fields)}}});
       return {...await tx.businessProfile.findUniqueOrThrow({where:{id:"main"}}),currency:"GHS"};
     }));
+  }
+  @Get("settings/branding") @Header("Cache-Control","no-store")
+  async branding(@Req() req:AuthRequest) {
+    requireAdmin(req);
+    return ok(brandingView(await this.db.businessBranding.findUnique({where:{id:"main"}})));
+  }
+  @Post("settings/branding/logo") @HttpCode(200)
+  @UseInterceptors(FileInterceptor("file",{limits:{fileSize:MAX_LOGO_UPLOAD_BYTES,files:1,fields:1,parts:2}}))
+  async uploadLogo(@Req() req:AuthRequest,@UploadedFile() file:Express.Multer.File|undefined,@Body() body:unknown){
+    requireAdmin(req);
+    const parsed=z.strictObject({version:z.string().regex(/^(0|[1-9][0-9]{0,9})$/).transform(Number).pipe(z.number().int().min(0).max(2147483646))}).safeParse(body);
+    if(!parsed.success||!file)return invalid();
+    const logo=await normalizeBusinessLogo(file.buffer);
+    return ok(await saveBusinessLogo(this.db,parsed.data.version,logo,req.actor.id,req.requestId));
+  }
+  @Post("settings/branding/logo/remove") @HttpCode(200)
+  async removeLogo(@Req() req:AuthRequest,@Body() body:unknown){
+    requireAdmin(req);
+    const parsed=z.strictObject({version:z.number().int().min(0).max(2147483646)}).safeParse(body);
+    if(!parsed.success)return invalid();
+    return ok(await saveBusinessLogo(this.db,parsed.data.version,null,req.actor.id,req.requestId));
   }
   // Draft-only administrative onboarding. No stock location, merchant or storefront is activated.
   @Get("settings/branch-markets")

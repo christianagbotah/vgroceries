@@ -1,0 +1,39 @@
+name: iCommercePlux web
+permissions:
+  contents: read
+on:
+  pull_request:
+    branches: [main]
+    paths: ['apps/icommerceplux-web/**', '.github/workflows/icommerceplux-web.yml']
+  push:
+    branches: [main]
+    paths: ['apps/icommerceplux-web/**', '.github/workflows/icommerceplux-web.yml']
+jobs:
+  verify-product-web:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Validate separate product frontend
+        run: node --test apps/icommerceplux-web/workspace.test.mjs
+      - name: Package exact static assets only
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/icommerceplux-web
+          for name in index.html style.css mark.svg workspace.mjs portal.mjs; do
+            cp "apps/icommerceplux-web/$name" /tmp/icommerceplux-web/
+          done
+          cd /tmp/icommerceplux-web
+          printf '%s\n' "$GITHUB_SHA" > source-sha.txt
+          sha256sum index.html style.css mark.svg workspace.mjs portal.mjs source-sha.txt > SHA256SUMS
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: icommerceplux-web-${{ github.sha }}
+          path: /tmp/icommerceplux-web/
+          retention-days: 7

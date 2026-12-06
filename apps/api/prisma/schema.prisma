@@ -1759,6 +1759,14 @@ model BusinessProfile {
   updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
 }
 
+/// Tenant-owned, bounded and normalized branding. Never a shared control-plane record.
+model BusinessBranding {
+  id String @id
+  logo Bytes?
+  version Int @default(1)
+  updatedAt DateTime @updatedAt @default(now()) @db.Timestamptz(3)
+}
+
 /// Manual partner directory only; it cannot enable external API dispatch.
 model DeliveryPartner {
   id String @id @default(uuid())
