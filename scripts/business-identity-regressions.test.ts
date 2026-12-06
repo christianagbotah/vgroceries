@@ -40,3 +40,15 @@ test("dedicated SaaS metadata never reuses Variety social previews or foreign ca
  expect(merchantMetadata({businessName:"Variety Groceries"},null,legacy)).toEqual(legacy);
  expect(JSON.stringify(merchantMetadata({businessName:"Storefront"},origin,legacy))).not.toContain("Variety Groceries");
 });
+
+import {isGeneralCommerceStorefront} from "../src/features/business/storefront-template";
+test("dedicated installations choose neutral retail template without changing Variety default",()=>{
+ expect(isGeneralCommerceStorefront({})).toBe(false);
+ expect(isGeneralCommerceStorefront({ICOMMERCEPLUX_TENANT_HOSTNAME:"adom-commerce.lightworldtech.com"})).toBe(true);
+ const home=readFileSync("src/features/catalog/general-commerce-home.tsx","utf8");
+ expect(home).toContain('data-storefront-template="general-commerce-001"');
+ expect(home).toContain("getCategories()");
+ expect(home).toContain("getShopData(");
+ for(const marker of ["Variety Groceries","fresh-produce","storefrontHeroImage","categoryImageFor","demoTrack"])expect(home).not.toContain(marker);
+ expect(readFileSync("src/app/(storefront)/page.tsx","utf8")).toContain("if(isGeneralCommerceStorefront())return <GeneralCommerceHome/>");
+});
