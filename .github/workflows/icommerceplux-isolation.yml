@@ -4,10 +4,10 @@ permissions:
 on:
   pull_request:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/commerce-entitlement.ts','apps/api/src/commercial-admission.ts','apps/api/src/orders/checkout-command.service.ts','apps/api/src/cashier-tills/pos-holds.service.ts','apps/api/src/cashier-tills/cashier-tills.service.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
   push:
     branches: [main]
-    paths: ['apps/api/src/installation-binding.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
+    paths: ['apps/api/src/installation-binding.ts','apps/api/src/commerce-entitlement.ts','apps/api/src/commercial-admission.ts','apps/api/src/orders/checkout-command.service.ts','apps/api/src/cashier-tills/pos-holds.service.ts','apps/api/src/cashier-tills/cashier-tills.service.ts','apps/api/src/database/**','apps/api/src/config.ts','apps/api/prisma/**','apps/api/test/installation-*.ts','apps/api/src/initialize-new-merchant.ts','apps/api/src/notifications/message-brand.ts','apps/api/scripts/initialize-new-merchant.ts','.github/workflows/icommerceplux-isolation.yml']
 jobs:
   two-database-isolation:
     runs-on: ubuntu-24.04
@@ -76,5 +76,23 @@ jobs:
           # not merely failure due to a different password.
           if psql -h 127.0.0.1 -U icommerceplux_fixture_a_app -d icommerceplux_fixture_b -X -w -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
           if psql -h 127.0.0.1 -U icommerceplux_fixture_b_app -d icommerceplux_fixture_a -X -w -c 'SELECT 1' >/dev/null 2>&1; then exit 1; fi
+      - name: Install disposable signed entitlement for fixture A only
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_ACTIONS" == true && "$ICOMMERCEPLUX_ISOLATION_FIXTURE" == 1 && "$DATABASE_URL" == 'postgresql://postgres:synthetic-ci-only@127.0.0.1:5432/postgres' ]]
+          [[ ! -e /etc/lightworld/icommerceplux/fixture_a && ! -e /etc/lightworld/icommerceplux/fixture_b ]]
+          node --input-type=module > "$RUNNER_TEMP/commerce-fixture-entitlement.json" <<'JS'
+          import {generateKeyPairSync,sign} from "node:crypto";
+          const {privateKey,publicKey}=generateKeyPairSync("ed25519");
+          const now=Math.floor(Date.now()/1000);
+          const claims={version:1,purpose:"lightworld_subscription_v1",product:"icommerceplux",tenant:"12345678-1234-4234-8234-123456789abc",slug:"fixture-a",hostname:"fixture-a-commerce.lightworldtech.com",package:"fixture",modules:["storefront","pos"],users:2,branches:1,revision:1,state:"paid",issuedAt:now-1,expiresAt:now+600,paidUntil:now+3600,graceUntil:now+3600};
+          const raw=Buffer.from(JSON.stringify(claims));
+          console.log(JSON.stringify({minimumRevision:1,revoked:false,publicKey:publicKey.export({type:"spki",format:"pem"}).toString(),envelope:{payload:raw.toString("base64url"),signature:sign(null,raw,privateKey).toString("base64url")}}));
+          JS
+          sudo install -d -o root -g root -m 0755 /etc/lightworld /etc/lightworld/icommerceplux /etc/lightworld/icommerceplux/fixture_a /etc/lightworld/icommerceplux/fixture_b
+          sudo install -o root -g root -m 0644 "$RUNNER_TEMP/commerce-fixture-entitlement.json" /etc/lightworld/icommerceplux/fixture_a/entitlement.json
+          # Deliberately copy A's signature to B; B must not gain admission.
+          sudo install -o root -g root -m 0644 "$RUNNER_TEMP/commerce-fixture-entitlement.json" /etc/lightworld/icommerceplux/fixture_b/entitlement.json
       - name: Verify real Prisma runtime startup and two-database isolation
         run: node apps/api/dist/test/installation-isolation-fixture.js

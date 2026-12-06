@@ -1,3 +1,5 @@
+import {assertCommercialAdmission} from "../src/commercial-admission";
+import {CashierTillsService} from "../src/cashier-tills/cashier-tills.service";
 import {loadMessageBrand} from "../src/notifications/message-brand";
 import assert from "node:assert/strict";
 import {readConfig} from "../src/config";
@@ -52,6 +54,20 @@ async function main(){
   await assert.rejects(()=>wrong.onModuleInit(),/database binding mismatch/);
   const unbound=new Database({...aConfig,installationBinding:null});
   await assert.rejects(()=>unbound.onModuleInit(),/identity configuration required/);
+  await assertCommercialAdmission(aConfig,"storefront");
+  await assert.rejects(()=>assertCommercialAdmission(bConfig,"storefront"),/active company subscription/);
+  const aTills=new CashierTillsService(a,{...aConfig,posTillFoundationEnabled:true});
+  const bTills=new CashierTillsService(b,{...bConfig,posTillFoundationEnabled:true});
+  const aOwner=await a.user.findFirstOrThrow({where:{role:"admin"}});
+  const bOwner=await b.user.findFirstOrThrow({where:{role:"admin"}});
+  const till={locationId:"loc_accra",tillCode:"FIXTURE-01",openingFloatMinor:1000};
+  const opened=await aTills.open(aOwner.id,"licence-fixture-open","licence-fixture-request",till);
+  assert.equal(opened.status,"open");
+  assert.equal((await aTills.open(aOwner.id,"licence-fixture-open","licence-fixture-replay",till)).id,opened.id);
+  await assert.rejects(()=>bTills.open(bOwner.id,"licence-fixture-open","licence-fixture-request",till),/active company subscription/);
+  assert.equal(await a.cashierTillSession.count(),1);
+  assert.equal(await b.cashierTillSession.count(),0);
+  console.log("TENANT_LICENCE_ADMISSION_PASS: actual root-owned signed bundle, tenant A accepted, foreign bundle B denied, replay remains idempotent.");
   console.log("TWO_DATABASE_ISOLATION_PASS: independent database ACLs, actual runtime role/binding, immutable marker and independent business state.");
  }finally{await Promise.all([a.$disconnect(),b.$disconnect()]);}
 }
