@@ -65,11 +65,12 @@ export const viewport: Viewport = {
   themeColor: "#2d5a3d",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const identity=await getPublicBusinessIdentity();
   const adsenseClient = process.env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
   const adsenseEnabled = Boolean(adsenseClient && /^ca-pub-\d{16}$/.test(adsenseClient));
 
@@ -84,7 +85,7 @@ export default function RootLayout({
           />
         ) : null}
       </head>
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}>
+      <body data-merchant-palette={identity.palette} className={`${geistSans.variable} ${geistMono.variable} antialiased bg-background text-foreground`}>
         {children}
         <Toaster />
       </body>
