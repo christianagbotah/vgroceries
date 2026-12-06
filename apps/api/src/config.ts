@@ -1,3 +1,4 @@
+import { readInstallationBinding, type InstallationBinding } from "./installation-binding";
 import {
   electronicPaymentMethodSchema,
   type ElectronicPaymentMethod,
@@ -94,6 +95,7 @@ export interface ImageGenerationConfig {
 
 export interface ApiConfig {
   databaseUrl: string;
+  installationBinding?: InstallationBinding | null;
   webOrigins: string[];
   stockLocationId: string;
   secureCookies: boolean;
@@ -793,6 +795,7 @@ export function readConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
 
   return {
     databaseUrl: env.DATABASE_URL,
+    installationBinding: readInstallationBinding(env,webOrigins,port),
     webOrigins,
     stockLocationId: env.API_STOCK_LOCATION_ID,
     secureCookies: env.API_INSECURE_COOKIES !== "true",

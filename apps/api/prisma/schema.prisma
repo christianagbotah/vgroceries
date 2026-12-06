@@ -1738,6 +1738,14 @@ model CustomerOtpChallenge {
 
 /// Administrator-managed public business identity. Financial and runtime policy
 /// remains under its existing authority.
+/// Immutable operator-enrolled identity of an independently provisioned tenant DB.
+model InstallationIdentity {
+  id String @id
+  tenantId String @unique @db.Uuid
+  slug String @unique
+  hostname String @unique
+}
+
 model BusinessProfile {
   id String @id
   businessName String
