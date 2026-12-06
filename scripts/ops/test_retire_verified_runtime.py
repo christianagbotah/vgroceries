@@ -65,4 +65,33 @@ class RetentionTests(unittest.TestCase):
  def test_missing_config_fails_closed(self):
   with patch.dict("os.environ",{},clear=True):
    with self.assertRaises(KeyError): r.configure()
+ def test_draft_release_requires_unique_exact_identity_and_uploaded_assets(self):
+  import hashlib,json,subprocess
+  marker={"version":"v1.0.0-rc.57","source_sha":"a"*40,"archive_sha256":hashlib.sha256(b"runtime.tar.gz").hexdigest()}
+  def record():
+   return {"tag_name":marker["version"],"target_commitish":marker["source_sha"],"draft":True,
+           "assets":[{"name":name,"id":i+1,"state":"uploaded","size":len(name),"digest":"sha256:"+hashlib.sha256(name.encode()).hexdigest()} for i,name in enumerate(sorted(r.ASSET_NAMES))]}
+  with patch.object(r,"REPO","owner/repo"):
+   first=[{"tag_name":"other"} for _ in range(100)]
+   with patch.object(r,"run",side_effect=[json.dumps(first),json.dumps([record()])]) as call:
+    assets=r.trusted_release_assets(marker)
+    self.assertEqual(set(assets),r.ASSET_NAMES)
+    self.assertIn("page=2",call.call_args.args[-1])
+   for bad in ([],[record(),record()], [{**record(),"target_commitish":"b"*40}], [{**record(),"assets":record()["assets"][:-1]}]):
+    with patch.object(r,"run",return_value=json.dumps(bad)),self.assertRaises(r.ReleaseHold):
+     r.trusted_release_assets(marker)
+   with patch.object(r,"run",side_effect=subprocess.CalledProcessError(1,["gh"])),self.assertRaises(r.ReleaseHold):
+    r.trusted_release_assets(marker)
+   with patch.object(r,"run",return_value=json.dumps([record()])):
+    assets=r.trusted_release_assets(marker)
+   names={asset["id"]:name for name,asset in assets.items()}
+   def download(args,**kwargs):
+    self.assertEqual(args[4:6],["-H","Accept: application/octet-stream"])
+    self.assertNotIn("token"," ".join(args))
+    kwargs["stdout"].write(names[int(args[-1].split("/")[-1])].encode())
+   with tempfile.TemporaryDirectory() as tmp,patch.object(r.subprocess,"run",side_effect=download):
+    r.download_release_assets(assets,Path(tmp))
+    self.assertEqual({p.name for p in Path(tmp).iterdir()},r.ASSET_NAMES)
+   with tempfile.TemporaryDirectory() as tmp,patch.object(r.subprocess,"run",side_effect=lambda args,**kw:kw["stdout"].write(b"tampered")):
+    with self.assertRaises(r.ReleaseHold): r.download_release_assets(assets,Path(tmp))
 if __name__=="__main__": unittest.main()

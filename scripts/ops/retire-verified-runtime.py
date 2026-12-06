@@ -82,13 +82,63 @@ def refs(p):
     s=str(x.resolve()); assert not (s==q or s.startswith(q+'/')),'application symlink'
  for l in P('/proc/self/mountinfo').read_text().splitlines():
   mount=l.split()[4]; assert not (mount==q or mount.startswith(q+'/')),'mounted filesystem'
+class ReleaseHold(RuntimeError):
+ """Missing, ambiguous or unverified recovery authority; never retire."""
+ASSET_NAMES={"runtime.tar.gz","SHA256SUMS","source-sha.txt","version.txt","format.txt"}
+def trusted_release_assets(marker):
+ # Drafts are visible by repository release listing to the authorized owner
+ # service identity. A tag lookup alone cannot establish a draft's existence.
+ matches=[]
+ try:
+  for page in range(1,21):
+   rows=json.loads(run("gh","api","--method","GET",f"repos/{REPO}/releases?per_page=100&page={page}",stderr=subprocess.DEVNULL))
+   if not isinstance(rows,list) or len(rows)>100 or not all(isinstance(row,dict) for row in rows):
+    raise ReleaseHold("Invalid release listing")
+   matches.extend(row for row in rows if row.get("tag_name")==marker["version"])
+   if len(rows)<100: break
+  else: raise ReleaseHold("Release inventory exceeds bounded review")
+ except (OSError,subprocess.SubprocessError,ValueError):
+  raise ReleaseHold("Authorized GitHub release metadata unavailable") from None
+ if len(matches)!=1: raise ReleaseHold("Exact release not visible or ambiguous; verify service credential")
+ release=matches[0]
+ if release.get("target_commitish")!=marker["source_sha"]: raise ReleaseHold("Release source identity mismatch")
+ assets=release.get("assets")
+ if not isinstance(assets,list) or len(assets)!=len(ASSET_NAMES) or not all(isinstance(a,dict) for a in assets):
+  raise ReleaseHold("Release asset inventory incomplete")
+ by_name={}
+ ids=set()
+ for asset in assets:
+  name=asset.get("name")
+  if not isinstance(name,str) or name not in ASSET_NAMES or name in by_name: raise ReleaseHold("Unexpected or duplicate release asset")
+  size=asset.get("size"); aid=asset.get("id"); checksum=asset.get("digest")
+  if (type(aid) is not int or aid<=0 or aid in ids or type(size) is not int or
+      not 0<size<=(2*1024**3 if name=="runtime.tar.gz" else 4096) or
+      asset.get("state")!="uploaded" or not isinstance(checksum,str) or not re.fullmatch(r"sha256:[a-f0-9]{64}",checksum)):
+   raise ReleaseHold("Invalid release asset authority")
+  ids.add(aid);by_name[name]=asset
+ if set(by_name)!=ASSET_NAMES or by_name["runtime.tar.gz"]["digest"]!="sha256:"+marker["archive_sha256"]:
+  raise ReleaseHold("Release archive identity mismatch")
+ return by_name
+
+def download_release_assets(assets,tmp):
+ for name in sorted(ASSET_NAMES):
+  asset=assets[name]
+  path=tmp/name
+  try:
+   with path.open("xb") as output:
+    subprocess.run(["gh","api","--method","GET","-H","Accept: application/octet-stream",
+                    f"repos/{REPO}/releases/assets/{asset['id']}"],stdout=output,stderr=subprocess.DEVNULL,check=True,timeout=150)
+   with path.open("rb") as stream:
+    if path.stat().st_size!=asset["size"] or "sha256:"+digest(stream)!=asset["digest"]:
+     raise ReleaseHold("Downloaded release asset identity mismatch")
+  except (OSError,subprocess.SubprocessError):
+   raise ReleaseHold("Authorized GitHub release asset unavailable") from None
+
 def compare(p,a,tmp):
- release=json.loads(run('gh','release','view',a['version'],'--repo',REPO,'--json','targetCommitish,assets'))
- assert release['targetCommitish']==a['source_sha']
- asset=next(x for x in release['assets'] if x['name']=='runtime.tar.gz')
- assert asset['digest']=='sha256:'+a['archive_sha256']
- subprocess.run([CAPACITY,'artifact',str((asset['size']+1048575)//1048576)],check=True,stdout=subprocess.DEVNULL,timeout=30)
- subprocess.run(['gh','release','download',a['version'],'--repo',REPO,'--dir',str(tmp)],check=True,timeout=150)
+ assets=trusted_release_assets(a)
+ size=sum(asset['size'] for asset in assets.values())
+ subprocess.run([CAPACITY,'artifact',str((size+1048575)//1048576)],check=True,stdout=subprocess.DEVNULL,timeout=30)
+ download_release_assets(assets,tmp)
  subprocess.run(['python3',str(OPS/'verify-github-runtime.py'),str(tmp),'--sha',a['source_sha'],'--version',a['version'],'--archive-sha256',a['archive_sha256']],check=True,timeout=90)
  compare_tree(p,a,tmp/"runtime.tar.gz",{"API_RELEASE","STOREFRONT_RELEASE"})
 
@@ -103,10 +153,11 @@ def stage_marker(p):
  return a
 
 def verify_stage(p,a):
- release=json.loads(run("gh","release","view",a["version"],"--repo",REPO,"--json","targetCommitish,assets"))
- assert release["targetCommitish"]==a["source_sha"]
- asset=next(x for x in release["assets"] if x["name"]=="runtime.tar.gz")
- assert asset["digest"]=="sha256:"+a["archive_sha256"] and asset["size"]==(p/"runtime.tar.gz").stat().st_size
+ assets=trusted_release_assets(a)
+ for name,asset in assets.items():
+  path=p/name
+  assert path.is_file() and not path.is_symlink() and path.stat().st_size==asset["size"]
+  with path.open("rb") as stream: assert "sha256:"+digest(stream)==asset["digest"]
  subprocess.run(["python3",str(OPS/"verify-github-runtime.py"),str(p),"--sha",a["source_sha"],"--version",a["version"],"--archive-sha256",a["archive_sha256"]],check=True,timeout=90)
  allowed={"runtime.tar.gz","SHA256SUMS","source-sha.txt","version.txt","format.txt"}
  if (p/"schema-engine").exists():
@@ -224,15 +275,18 @@ def main():
    # Retain every candidate. An additive migration can still change runtime
    # behaviour; never infer compatibility or delete from a checksum subset.
    raise SystemExit(75)
-  record=json.loads(run('gh','release','view',active['version'],'--repo',REPO,'--json','targetCommitish,assets'))
-  assert record['targetCommitish']==active['source_sha']
-  assert any(a['name']=='runtime.tar.gz' and a['digest']=='sha256:'+active['archive_sha256'] for a in record['assets'])
+  try: trusted_release_assets(active)
+  except ReleaseHold as error:
+   print("HOLD:",str(error),flush=True);raise SystemExit(75) from None
   health()
   print('ACTIVE',active['version'],'KEEP',keep.name,rollback['version'],flush=True)
   pending=stage_candidates(ROOT,n)+candidates(ROOT,n,keep)
   blocked=nested_link_holds(pending) if pending else set()
   if pending:
-   with tempfile.TemporaryDirectory(prefix="vg-retention-rollback-") as tmp: compare(keep,rollback,P(tmp))
+   try:
+    with tempfile.TemporaryDirectory(prefix="vg-retention-rollback-") as tmp: compare(keep,rollback,P(tmp))
+   except ReleaseHold as error:
+    print("HOLD: rollback recovery",str(error),flush=True);raise SystemExit(75) from None
   retired=0
   for p in pending:
    if retired>=args.limit:break
