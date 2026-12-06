@@ -102,7 +102,7 @@ export async function getCmsContentPage(slug: CmsContentPageSlug): Promise<CmsCo
 export async function getPublicBusinessIdentity() {
   const { publicBusinessIdentitySchema } = await import("./contracts");
   if (!process.env.API_BASE_URL && !process.env.NEXT_PUBLIC_API_BASE_URL) {
-    return {businessName:"Variety Groceries"};
+    return {businessName:process.env.ICOMMERCEPLUX_TENANT_HOSTNAME!==undefined?"Storefront":"Variety Groceries"};
   }
   try {
     const value=await call<unknown>("content.business-identity");
