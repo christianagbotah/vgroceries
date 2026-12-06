@@ -69,7 +69,9 @@ describe("rich storefront visual system", () => {
     const tile = read("src/features/catalog/product-tile.tsx");
 
     expect(tile).toContain("product-card-photo");
-    expect(tile).toContain("Add to cart");
+    expect(tile).toContain("data-product-purchase-row");
+    expect(tile).toContain("data-product-add-label");
+    expect(tile).toContain("to cart`");
     expect(tile).toContain("Wishlist");
   });
 
