@@ -176,3 +176,15 @@ test("public support projection excludes private fields and receipt exports esca
  expect(html).not.toContain(order.verificationCode as string);
  expect(receiptDownloadHtml(order,null)).not.toContain("Current support information:");
 });
+
+test("online receipt branding is tenant-specific, escaped and clearly current rather than historical",()=>{
+ const identity={businessName:"Adom & <Retail>",logoDataUrl:"data:image/webp;base64,UklGRgAAAAA="};
+ const html=receiptDownloadHtml(order,null,identity);
+ expect(html).toContain("Adom &amp; &lt;Retail&gt;");
+ expect(html).toContain("data:image/webp;base64,");
+ expect(html).toContain("not a sale-time identity snapshot");
+ expect(html).not.toContain("Variety Groceries");
+ expect(receiptPlainText(order,null,identity)).toContain("Adom & <Retail>");
+ expect(receiptPlainText(order,null,identity)).not.toContain("varietygroceries.com");
+ expect(receiptDownloadHtml(order,null,{businessName:"Adom",logoDataUrl:"https://example.test/tracker"})).not.toContain("example.test");
+});

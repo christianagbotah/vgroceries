@@ -7,6 +7,7 @@ import { Download, FileText, Printer, QrCode, ReceiptText, ShieldCheck } from "l
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import type { PublicOrder } from "@/services/contracts";
+import {useBusinessIdentity} from "@/features/business/business-identity";
 import { usePublicBusinessContact } from "@/features/business/public-contact";
 import { formatMoney } from "@/lib/money";
 import {
@@ -35,8 +36,9 @@ export function OrderReceiptExperience({ order }: { order: PublicOrder }) {
   const reducedMotion = useReducedMotion();
   const state = receiptStatus(order);
   const contact = usePublicBusinessContact();
+  const identity=useBusinessIdentity();
   const fileId = order.reference.replace(/[^a-z0-9_-]/gi, "_").slice(0, 75);
-  const filePrefix = "Variety-" + fileId + (state.confirmed ? "-receipt" : "-order-summary");
+  const filePrefix = (identity.businessName.replace(/[^a-z0-9_-]/gi,"_").slice(0,40)||"Merchant")+"-" + fileId + (state.confirmed ? "-receipt" : "-order-summary");
 
   useEffect(() => {
     if (!open) return;
@@ -68,14 +70,14 @@ export function OrderReceiptExperience({ order }: { order: PublicOrder }) {
     // A same-origin, script-free document renders only the immutable
     // current order snapshot instead of printing the entire app UI.
     const frame = document.createElement("iframe");
-    frame.title = "Variety Groceries printable order record";
+    frame.title = identity.businessName+" printable order record";
     frame.style.position = "fixed";
     frame.style.width = "1px";
     frame.style.height = "1px";
     frame.style.opacity = "0";
     frame.style.pointerEvents = "none";
     frame.style.left = "-10000px";
-    frame.srcdoc = receiptDownloadHtml(order, contact);
+    frame.srcdoc = receiptDownloadHtml(order, contact,identity);
     const remove = () => { if (frame.isConnected) frame.remove(); };
     frame.onload = () => {
       try {
@@ -99,7 +101,7 @@ export function OrderReceiptExperience({ order }: { order: PublicOrder }) {
         <DialogContent className="max-h-[93dvh] max-w-[min(96vw,640px)] overflow-y-auto border-none bg-[#f0f1ea] p-4 shadow-2xl sm:p-6">
           <DialogHeader className="text-left">
             <DialogTitle className="font-serif text-2xl font-bold text-[#0d422d]">
-              Your grocery story, on paper
+              Your order, on paper
             </DialogTitle>
             <DialogDescription>
               A printable record pulled from your order. Download it, print it, or save it as a PDF.
@@ -118,8 +120,9 @@ export function OrderReceiptExperience({ order }: { order: PublicOrder }) {
               aria-label={state.title}
             >
               <div className="text-center">
-                <p className="text-xl font-black tracking-[-.07em]">VARIETY</p>
-                <p className="text-xs font-black tracking-[.33em]">GROCERIES</p>
+                {identity.logoDataUrl&&<Image src={identity.logoDataUrl} width={180} height={64} unoptimized alt="Company logo" className="mx-auto mb-2 h-14 w-auto max-w-full object-contain"/>}
+                <p className="break-words text-xl font-black">{identity.businessName}</p>
+                <p className="mt-1 text-[9px] text-muted-foreground">Current merchant identity</p>
                 <p className="mt-2 text-[10px] font-semibold uppercase tracking-widest">{state.title}</p>
               </div>
               <div className="my-5 border-t border-dashed border-[#a4b0a6]" />
@@ -182,11 +185,11 @@ export function OrderReceiptExperience({ order }: { order: PublicOrder }) {
               <Printer className="size-4" aria-hidden /> Print / Save as PDF
             </Button>
             <Button type="button" variant="outline" className="min-h-11 rounded-xl"
-              onClick={() => downloadFile(filePrefix + ".html", receiptDownloadHtml(order, contact), "text/html;charset=utf-8")}>
+              onClick={() => downloadFile(filePrefix + ".html", receiptDownloadHtml(order, contact,identity), "text/html;charset=utf-8")}>
               <Download className="size-4" aria-hidden /> Download full receipt
             </Button>
             <Button type="button" variant="outline" className="min-h-11 rounded-xl"
-              onClick={() => downloadFile(filePrefix + ".txt", receiptPlainText(order, contact), "text/plain;charset=utf-8")}>
+              onClick={() => downloadFile(filePrefix + ".txt", receiptPlainText(order, contact,identity), "text/plain;charset=utf-8")}>
               <FileText className="size-4" aria-hidden /> Download text
             </Button>
             <Button type="button" variant="outline" className="min-h-11 rounded-xl"

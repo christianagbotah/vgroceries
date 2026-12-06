@@ -1,7 +1,11 @@
 /** Print-safe, data-only 80 mm cash receipt. No scripts, requests, fonts,
  * tax invoice claims, customer phone/email or mutable catalog lookup.
  */
+export interface PosReceiptMerchant {
+ businessName:string;address:string;supportPhone:string;supportEmail:string;receiptFooter:string;
+}
 export interface PosCashReceiptPrintData {
+  merchant?:PosReceiptMerchant;
   reference:string;
   tillCode:string;
   customerName:string;
@@ -78,7 +82,8 @@ export function renderPosCashReceiptHtml(data:PosCashReceiptPrintData):string{
     ".footer{text-align:center;font-size:10px;margin-top:14px}",
     "@media print{html,body{background:white;margin:0;padding:0;min-height:0}.printer-shell{display:none!important}.paper{border:0;margin:0;width:100%;padding:0;box-shadow:none;animation:none!important;clip-path:none!important;transform:none!important}}",
     "</style></head><body><div class='printer-shell' aria-hidden='true'><div class='printer-slot'></div></div><main class='paper'>",
-    "<h1>VARIETY GROCERIES</h1>",
+    "<h1>"+escapeHtml(data.merchant?.businessName??"VARIETY GROCERIES")+"</h1>",
+    ...(data.merchant?[data.merchant.address,data.merchant.supportPhone,data.merchant.supportEmail].filter(Boolean).map(value=>"<p class='muted'>"+escapeHtml(value)+"</p>"):[]),
     "<h2>CASH SALE RECEIPT</h2>",
     "<div class='meta'><span>Reference</span><strong>"+
       escapeHtml(data.reference)+"</strong>",
@@ -88,7 +93,7 @@ export function renderPosCashReceiptHtml(data:PosCashReceiptPrintData):string{
     "<span>Customer</span><span>"+escapeHtml(data.customerName)+"</span>",
     "<span>Payment</span><span>CASH</span></div>",
     "<hr class='rule'>",
-    "<table aria-label='Purchased grocery items'><thead><tr>",
+    "<table aria-label='Purchased items'><thead><tr>",
     "<th>Item</th><th>Qty</th><th class='right'>Unit</th>",
     "<th class='right'>Amount</th></tr></thead><tbody>",
     body,"</tbody></table>",
@@ -101,7 +106,9 @@ export function renderPosCashReceiptHtml(data:PosCashReceiptPrintData):string{
     "<hr class='rule'>",
     "<div class='footer'><strong>Goods handed over · Cash counted</strong>",
     "<p class='muted'>Internal cash sale confirmation. NOT A TAX INVOICE.</p>",
-    "<p class='muted'>Keep this reference for enquiries.</p></div>",
+    "<p class='muted'>Keep this reference for enquiries.</p>",
+    data.merchant?.receiptFooter?"<p class='muted'>"+escapeHtml(data.merchant.receiptFooter)+"</p>":"",
+    "</div>",
     "</main></body></html>",
   ].join("\n");
 }

@@ -10,6 +10,8 @@ import {Database} from "../database/database";
 import {ApiProblem} from "../http/errors";
 import {StockDepletionService} from "../inventory/stock-depletion.service";
 import {renderPosCashReceiptHtml} from "./pos-receipt-html";
+import {z} from "zod";
+const receiptMerchantSchema=z.strictObject({businessName:z.string().trim().min(1).max(160),address:z.string().max(500),supportPhone:z.string().max(32),supportEmail:z.string().max(254),receiptFooter:z.string().max(300)});
 import {decodePosCashHistoryCursor,encodePosCashHistoryCursor} from "./pos-cash-history-cursor";
 
 type Tx=Prisma.TransactionClient;
@@ -77,7 +79,10 @@ export class PosCashSalesService {
     if(row.receiptLines.length===0)
       throw new ApiProblem(409,"POS_RECEIPT_SNAPSHOT_UNAVAILABLE",
         "This historical sale predates immutable product descriptions; do not print an inaccurate receipt.");
+    const merchant=receiptMerchantSchema.safeParse(row.merchantSnapshot);
+    if(!merchant.success&&(row.merchantSnapshot!==null||this.cfg.installationBinding))throw new ApiProblem(409,"POS_RECEIPT_SNAPSHOT_UNAVAILABLE","Merchant identity for this historical receipt is unavailable.");
     return renderPosCashReceiptHtml({
+      ...(merchant.success?{merchant:merchant.data}:{}),
       reference:row.reference,tillCode:row.till.tillCode,
       customerName:row.customerName,
       createdAt:row.createdAt,subtotalMinor:row.subtotalMinor,

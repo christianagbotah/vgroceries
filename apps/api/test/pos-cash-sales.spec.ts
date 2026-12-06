@@ -172,7 +172,7 @@ test("one counted cash sale atomically depletes reserved goods and updates till 
   assert.match(printResponse.headers.get("content-type")??"",/text\/html/);
   assert.match(printResponse.headers.get("cache-control")??"",/no-store/);
   const html=await printResponse.text();
-  assert.match(html,/VARIETY GROCERIES/);
+  assert.match(html,/Variety Groceries/i);
   assert.match(html,/Fixture Rice/);
   assert.match(html,/₵5\.23/);
   assert.match(html,/₵6\.00/);
@@ -458,4 +458,25 @@ test("rejects mismatched customer identity modes and supplied customer phone bef
   }
   assert.equal(await db.posCashSale.count(),0);
   assert.equal(await db.stockDepletion.count({where:{claimType:"pos_draft"}}),0);
+});
+
+test("new POS receipts preserve sale-time company identity and never use renamed current profile",async()=>{
+ const original=await db.businessProfile.findUniqueOrThrow({where:{id:"main"}});
+ try{
+  await db.businessProfile.update({where:{id:"main"},data:{businessName:"Adom & <Retail>",address:"Fixture address",supportPhone:"+233241111111",supportEmail:"shop@example.test",receiptFooter:"Thank you <customer>"}});
+  const {hold}=await held();
+  const sale=await sales.complete("admin-commerce","merchant-snapshot-001","merchant-print",request(hold.id));
+  await db.businessProfile.update({where:{id:"main"},data:{businessName:"Renamed company",receiptFooter:"New footer"}});
+  const html=await sales.printReceipt(sale.id);
+  assert.ok(html.includes("Adom &amp; &lt;Retail&gt;"));
+  assert.ok(html.includes("Thank you &lt;customer&gt;"));
+  assert.ok(html.includes("shop@example.test"));
+  assert.ok(!html.includes("Renamed company"));
+  assert.ok(!html.includes("New footer"));
+  assert.ok(!html.includes("VARIETY GROCERIES"));
+  await assert.rejects(()=>db.posCashSale.update({where:{id:sale.id},data:{merchantSnapshot:{businessName:"Changed"}}}));
+ }finally{
+  const {id:_,updatedAt:__,...fields}=original;
+  await db.businessProfile.update({where:{id:"main"},data:fields});
+ }
 });

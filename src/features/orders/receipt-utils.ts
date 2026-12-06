@@ -1,3 +1,4 @@
+import { publicBusinessIdentitySchema, type PublicBusinessIdentity } from "@/services/contracts";
 import type { PublicBusinessContact } from "@/services/contracts";
 import type { PublicOrder } from "@/services/contracts";
 import { formatMoney } from "@/lib/money";
@@ -46,10 +47,15 @@ function currentSupport(contact?: PublicBusinessContact | null): string[] {
   return lines.length ? ["Current support information:", ...lines] : [];
 }
 
-export function receiptPlainText(order: PublicOrder, contact?: PublicBusinessContact | null): string {
+const receiptIdentity=(identity?:PublicBusinessIdentity)=>{
+ const parsed=publicBusinessIdentitySchema.safeParse(identity);
+ return parsed.success?parsed.data:{businessName:"Merchant"};
+};
+export function receiptPlainText(order: PublicOrder, contact?: PublicBusinessContact | null, identity?:PublicBusinessIdentity): string {
   const state = receiptStatus(order);
   return [
-    "VARIETY GROCERIES",
+    receiptIdentity(identity).businessName,
+    "Current merchant identity (not a sale-time identity snapshot).",
     state.title.toUpperCase(),
     "Reference: " + order.reference,
     "Placed (UTC): " + order.createdAt,
@@ -70,7 +76,7 @@ export function receiptPlainText(order: PublicOrder, contact?: PublicBusinessCon
     state.confirmed ? "Payment state from the verified order record." :
       "NOT PROOF OF PAYMENT. Payment has not been verified.",
     "Not a tax invoice. Verify fulfilment separately.",
-    "For order details, sign in to varietygroceries.com.",
+    "For order details, sign in to your merchant storefront.",
     ...currentSupport(contact),
   ].join("\n");
 }
@@ -81,7 +87,8 @@ export function receiptPlainText(order: PublicOrder, contact?: PublicBusinessCon
  * It is a record of the current server-returned order state, not
  * a tax invoice or authoritative payment settlement certificate.
  */
-export function receiptDownloadHtml(order: PublicOrder, contact?: PublicBusinessContact | null): string {
+export function receiptDownloadHtml(order: PublicOrder, contact?: PublicBusinessContact | null, identity?:PublicBusinessIdentity): string {
+  const brand=receiptIdentity(identity);
   const status = receiptStatus(order);
   const lines = order.lines.map(line =>
     "<tr><td>" + clean(line.productName) + "<small>" + clean(line.variantName) +
@@ -94,7 +101,7 @@ export function receiptDownloadHtml(order: PublicOrder, contact?: PublicBusiness
   return [
     "<!doctype html><html lang='en'><head><meta charset='utf-8'>",
     "<meta name='viewport' content='width=device-width,initial-scale=1'>",
-    "<title>Variety Groceries · " + clean(order.reference) + "</title>",
+    "<title>"+clean(brand.businessName)+" · " + clean(order.reference) + "</title>",
     "<style>@page{size:80mm auto;margin:5mm}body{font:12px system-ui,Arial;color:#183b29;margin:0;background:#f5f5f0;padding:20px}",
     "main{box-sizing:border-box;max-width:88mm;background:#fff;margin:0 auto;padding:16px;box-shadow:0 8px 28px #0002}",
     "h1{text-align:center;font-size:17px;margin:0}h2{text-align:center;font-size:12px;letter-spacing:.08em;text-transform:uppercase}",
@@ -102,7 +109,10 @@ export function receiptDownloadHtml(order: PublicOrder, contact?: PublicBusiness
     "td:last-child{text-align:right;white-space:nowrap}small{display:block;color:#777}.row{display:flex;justify-content:space-between;gap:10px;margin:7px 0}",
     ".total{border-top:2px solid #183b29;padding-top:8px;font-size:14px}footer{font-size:10px;text-align:center;color:#5b695c;margin-top:16px}",
     "@media print{body{padding:0;background:white}main{box-shadow:none;padding:0}}",
-    "</style></head><body><main><h1>VARIETY GROCERIES</h1><h2>" + clean(status.title) + "</h2>",
+    "</style></head><body><main>",
+    ("logoDataUrl" in brand&&brand.logoDataUrl)?"<img alt='Company logo' style='display:block;margin:0 auto 8px;max-width:180px;max-height:64px' src='"+clean(String(brand.logoDataUrl))+"'>":"",
+    "<h1>"+clean(brand.businessName)+"</h1><h2>" + clean(status.title) + "</h2>",
+    "<p style='text-align:center;font-size:10px'>Current merchant identity; not a sale-time identity snapshot.</p>",
     "<p><b>Order:</b> " + clean(order.reference) + "<br><b>Placed:</b> " +
       clean(order.createdAt) + " UTC<br><b>Customer:</b> " + clean(order.customerName) +
       "<br><b>Payment:</b> " + clean(status.statusText) + "</p>",
