@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
+import {useBusinessIdentity} from "@/features/business/business-identity";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { apiOps } from "@/services/client";
@@ -114,6 +115,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { role, setRole, can } = useStaff();
+  const {businessName,logoDataUrl}=useBusinessIdentity();
   const [open, setOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
@@ -169,10 +171,10 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const sidebar = (compact = false) => (
     <div className="flex h-full flex-col">
       <div className={cn("flex items-center gap-2 border-b border-sidebar-border px-3 py-3", compact && "justify-center px-1")}>
-        <Image src="/brand/variety-mark.svg" alt="Variety Groceries" width={36} height={38} className="h-9 w-9 shrink-0 object-contain" />
+        {logoDataUrl||businessName==="Variety Groceries"?<Image src={logoDataUrl??"/brand/variety-mark.svg"} alt={businessName} unoptimized={Boolean(logoDataUrl)} width={36} height={38} className="h-9 w-9 shrink-0 rounded bg-white object-contain" />:<Store className="size-9 shrink-0" aria-hidden="true"/>}
         {!compact && (
           <div className="min-w-0 leading-tight">
-            <p className="truncate font-serif text-sm font-bold text-sidebar-foreground">Variety Groceries</p>
+            <p className="truncate font-serif text-sm font-bold text-sidebar-foreground">{businessName}</p>
             <p className="text-[11px] text-sidebar-foreground/70">{demoSessionActive ? "Back office · demo" : "Back office"}</p>
           </div>
         )}
@@ -273,7 +275,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
 
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold">{activeItem?.label ?? "Back office"}</p>
-            <p className="truncate text-xs text-muted-foreground">varietygrocery.com operations</p>
+            <p className="truncate text-xs text-muted-foreground">{businessName} operations</p>
           </div>
 
           <div className="ml-auto flex items-center gap-2">
