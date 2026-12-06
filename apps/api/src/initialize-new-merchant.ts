@@ -13,7 +13,7 @@ export const newMerchantSchema=z.strictObject({
  locationName:z.string().trim().min(1).max(100),
 });
 export type NewMerchant=z.infer<typeof newMerchantSchema>;
-const initialKeys=["homepage","help","privacy","returns-policy","terms"];
+const initialKeys=["help","homepage","privacy","returns-policy","terms"];
 const allowedSeedTables=new Set(["_prisma_migrations","InstallationIdentity","BusinessProfile","CmsContent"]);
 /** Only a stopped, independently provisioned, freshly migrated tenant may use this. */
 export async function initializeNewMerchant(config:ApiConfig,raw:unknown,confirmedTenantId:string){
