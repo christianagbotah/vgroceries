@@ -1,9 +1,9 @@
 import { Prisma } from "@prisma/client";
-import { branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft, branchMerchantDraftSchema, branchMerchantAllowed, branchMerchantVaultIdentity } from "@variety/contracts";
+import { brandPaletteUpdateSchema, branchMarketDraftCreateSchema, branchMarketDraftUpdateSchema, deriveBranchDraft, branchMerchantDraftSchema, branchMerchantAllowed, branchMerchantVaultIdentity } from "@variety/contracts";
 import { Body, Controller, Get, Header, HttpCode, Inject, Module, Param, Post, Req, UseGuards, UseInterceptors, UploadedFile } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { z } from "zod";
-import { brandingView, MAX_LOGO_UPLOAD_BYTES, normalizeBusinessLogo, saveBusinessLogo } from "./business-branding";
+import { brandingView, MAX_LOGO_UPLOAD_BYTES, normalizeBusinessLogo, saveBusinessLogo, saveBusinessPalette } from "./business-branding";
 import { ApiExcludeController } from "@nestjs/swagger";
 import { Database } from "../database/database";
 import { AccessGuard } from "../identity/access.guard";
@@ -63,6 +63,13 @@ export class AdminConfigurationController {
     const parsed=z.strictObject({version:z.number().int().min(0).max(2147483646)}).safeParse(body);
     if(!parsed.success)return invalid();
     return ok(await saveBusinessLogo(this.db,parsed.data.version,null,req.actor.id,req.requestId));
+  }
+  @Post("settings/branding/palette") @HttpCode(200) @Header("Cache-Control","no-store")
+  async updatePalette(@Req() req:AuthRequest,@Body() body:unknown){
+    requireAdmin(req);
+    const parsed=brandPaletteUpdateSchema.safeParse(body);
+    if(!parsed.success)return invalid();
+    return ok(await saveBusinessPalette(this.db,parsed.data.version,parsed.data.palette,req.actor.id,req.requestId));
   }
   // Draft-only administrative onboarding. No stock location, merchant or storefront is activated.
   @Get("settings/branch-markets")
