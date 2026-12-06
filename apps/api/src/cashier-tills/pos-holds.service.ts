@@ -1,3 +1,4 @@
+import {assertCommercialAdmission} from "../commercial-admission";
 import {lockSalePublication} from "../catalog/sale-publication-lock";
 import {Inject,Injectable} from "@nestjs/common";
 import {createHash,randomUUID} from "node:crypto";
@@ -140,6 +141,7 @@ export class PosHoldsService {
         hashtextextended(${lock(actorId,operation,key)},0))`;
       const prev=await this.replay(tx,actorId,operation,key,requestHash);
       if(prev)return prev;
+      await assertCommercialAdmission(this.cfg,"pos");
       const till=await this.lockTill(tx,input.tillSessionId);
       await this.expirePrevious(tx,till.id,actorId,requestId);
       const ids=[...new Set(input.lines.map(x=>x.variantId))];

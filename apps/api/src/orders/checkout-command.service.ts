@@ -1,3 +1,4 @@
+import {assertCommercialAdmission} from "../commercial-admission";
 import {lockSalePublication} from "../catalog/sale-publication-lock";
 import { Inject, Injectable } from "@nestjs/common";
 import { Prisma } from "@prisma/client";
@@ -44,6 +45,7 @@ export class CheckoutCommandService {
     return this.db.$transaction(async tx=>{
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([principal.actorScope,"checkout.complete",key])},0))`;
       const replay=await this.replay(tx,principal.actorScope,key,hash); if(replay)return replay;
+      await assertCommercialAdmission(this.config,"storefront");
       if(input.emailUpdatesOptIn===true && process.env.CUSTOMER_ORDER_EMAIL_CONSENT_ENABLED!=="true")
         throw new ApiProblem(503,"FEATURE_DISABLED","Order email updates are not available yet.");
       const location=await tx.location.findUnique({where:{id:commerce.locationId},select:{active:true}});
