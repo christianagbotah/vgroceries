@@ -4,6 +4,7 @@ import { getBrowserCsrfToken, resolveClientAdapter } from "../src/services/adapt
 import {
   FRESH_GUEST_CAPABILITY_MESSAGE,
   withFreshGuestCheckoutRetry,
+  verifyCustomerCheckoutSession,
 } from "../src/services/checkout-guest-csrf";
 
 const originalFetch = globalThis.fetch;
@@ -108,5 +109,43 @@ describe("actual browser -> HTTP transport -> guest checkout retry", () => {
       message: "Valid guest checkout CSRF token required.",
     } satisfies Partial<ApiError>);
     expect(calls).toBe(1);
+  });
+});
+
+
+describe("signed-in checkout session preflight", () => {
+  test("accepts only the original authenticated customer with a valid current CSRF token", async () => {
+    await expect(verifyCustomerCheckoutSession("customer-a", async () => ({
+      actor: { id: "customer-a", role: "customer" }, csrfToken: "c".repeat(64),
+    }))).resolves.toBeUndefined();
+    for (const session of [
+      { actor: { id: "customer-b", role: "customer" }, csrfToken: "c".repeat(64) },
+      { actor: { id: "customer-a", role: "admin" }, csrfToken: "c".repeat(64) },
+      { actor: { id: "customer-a", role: "customer" } },
+      { actor: { id: "customer-a", role: "customer" }, csrfToken: "invalid" },
+    ]) {
+      await expect(verifyCustomerCheckoutSession("customer-a", async () => session)).rejects.toMatchObject({code:"FORBIDDEN"});
+    }
+  });
+
+  test("failed session read prevents any checkout mutation", async () => {
+    let posts = 0;
+    const submit = async () => {
+      await verifyCustomerCheckoutSession("customer-a", async () => {
+        throw new ApiError("UNAUTHENTICATED", "Authentication required.");
+      });
+      posts++;
+    };
+    await expect(submit()).rejects.toMatchObject({code:"UNAUTHENTICATED"});
+    expect(posts).toBe(0);
+  });
+
+  test("signed-in checkout CSRF rejection is never automatically resubmitted by guest retry logic", async () => {
+    let posts = 0;
+    await expect(withFreshGuestCheckoutRetry(async () => {
+      posts++;
+      throw new ApiError("FORBIDDEN", "Valid CSRF token required.");
+    }, () => guestCsrf)).rejects.toMatchObject({code:"FORBIDDEN",message:"Valid CSRF token required."});
+    expect(posts).toBe(1);
   });
 });
