@@ -216,3 +216,92 @@ test("outbox failure rolls back lot decrement reservation consumption provenance
   assert.equal(await db.stockDepletionLine.count(), 0);
   assert.equal(await db.auditEvent.count({ where: { entityId: "dep-fault", action: "inventory.depleted" } }), 0);
 });
+
+
+test("concurrent retries of one fractional handover deduct stock exactly once", async () => {
+  const claimId = "dep-concurrent-identical";
+  const reservationId = "dep-concurrent-identical-res";
+  await reserve({ id: reservationId, claimId, claimLineId: "line-rice", quantity: "1.125" });
+  const before = (await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity;
+  const results = await Promise.all(["first", "second", "third"].map((suffix) =>
+    db.$transaction((tx) => depletion.consumeClaim(tx, {
+      ...input(claimId, "1.125"),
+      requestId: `req-${claimId}-${suffix}`,
+    })),
+  ));
+
+  assert.equal(results.filter((r) => !r.replayed).length, 1);
+  assert.equal(results.filter((r) => r.replayed).length, 2);
+  const original = results.find((r) => !r.replayed)!;
+  for (const result of results) {
+    assert.equal(result.depletionId, original.depletionId);
+    assert.deepEqual(result.lines, original.lines);
+    assert.deepEqual(result.createdAt, original.createdAt);
+  }
+  const after = await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } });
+  assert.equal(after.quantity.toString(), before.minus("1.125").toString());
+  assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: reservationId } })).state, "consumed");
+  const persisted = await db.stockDepletion.findUniqueOrThrow({ where: { id: original.depletionId } });
+  assert.equal(await db.stockDepletion.count({ where: { claimType: "order", claimId } }), 1);
+  assert.equal(await db.stockDepletionLine.count({ where: { depletionId: original.depletionId } }), 1);
+  const audit = await db.auditEvent.findMany({ where: { entityId: claimId, action: "inventory.depleted" } });
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0]!.requestId, persisted.requestId);
+  assert.equal(audit[0]!.actorId, persisted.actorId);
+  assert.equal(await db.outboxEvent.count({ where: { aggregateId: claimId, type: "inventory.depleted" } }), 1);
+});
+
+test("competing handover identities cannot both consume the same reservation", async () => {
+  const claimId = "dep-concurrent-conflict";
+  const reservationId = "dep-concurrent-conflict-res";
+  await reserve({ id: reservationId, claimId, claimLineId: "line-rice", quantity: "2" });
+  const before = (await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity;
+  const kinds = ["dispatch_handover", "collection_handover"] as const;
+  const results = await Promise.allSettled(kinds.map((kind) =>
+    db.$transaction((tx) => depletion.consumeClaim(tx, {
+      ...input(claimId),
+      kind,
+      requestId: `req-${kind}`,
+    })),
+  ));
+  const winner = results.findIndex((r) => r.status === "fulfilled");
+  assert.notEqual(winner, -1);
+  assert.equal(results.filter((r) => r.status === "fulfilled").length, 1);
+  const denied = results[1 - winner]!;
+  assert.equal(denied.status, "rejected");
+  if (denied.status === "rejected") {
+    assert.ok(denied.reason instanceof ApiProblem);
+    assert.equal(denied.reason.getStatus(), 409);
+    assert.equal((denied.reason.getResponse() as { code: string }).code, "CONFLICT");
+  }
+  const persisted = await db.stockDepletion.findUniqueOrThrow({
+    where: { claimType_claimId: { claimType: "order", claimId } },
+  });
+  assert.equal(persisted.kind, kinds[winner]);
+  assert.equal(persisted.requestId, `req-${kinds[winner]}`);
+  assert.equal((await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } })).quantity.toString(), before.minus("2").toString());
+  assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: reservationId } })).state, "consumed");
+  assert.equal(await db.stockDepletionLine.count({ where: { depletionId: persisted.id } }), 1);
+  assert.equal(await db.auditEvent.count({ where: { entityId: claimId, action: "inventory.depleted" } }), 1);
+  assert.equal(await db.outboxEvent.count({ where: { aggregateId: claimId, type: "inventory.depleted" } }), 1);
+});
+
+test("expired reservation and wrong-location handover leave physical stock unchanged", async () => {
+  const claimId = "dep-invalid-handover";
+  const reservationId = "dep-invalid-handover-res";
+  await reserve({ id: reservationId, claimId, claimLineId: "line-rice", quantity: "2" });
+  const before = await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } });
+  await assert.rejects(() => db.$transaction((tx) => depletion.consumeClaim(tx, {
+    ...input(claimId), locationId: "another-stock-location",
+  })), expectReservationLost);
+  assert.equal((await db.reservation.findUniqueOrThrow({ where: { id: reservationId } })).state, "active");
+  await db.reservation.update({
+    where: { id: reservationId }, data: { expiresAt: new Date(Date.now() - 60_000) },
+  });
+  await assert.rejects(() => db.$transaction((tx) => depletion.consumeClaim(tx, input(claimId))), expectReservationLost);
+  const retained = await db.stockLot.findUniqueOrThrow({ where: { id: "lot-rice" } });
+  assert.equal(retained.quantity.toString(), before.quantity.toString());
+  assert.equal(await db.stockDepletion.count({ where: { claimType: "order", claimId } }), 0);
+  assert.equal(await db.auditEvent.count({ where: { entityId: claimId, action: "inventory.depleted" } }), 0);
+  assert.equal(await db.outboxEvent.count({ where: { aggregateId: claimId, type: "inventory.depleted" } }), 0);
+});
