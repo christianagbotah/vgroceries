@@ -216,9 +216,9 @@ test("lookup-required provider call sees committed evidence before external look
 });
 
 
-test("a delayed failed lookup cannot overwrite a successfully processed concurrent redelivery", async () => {
+async function assertConcurrentRedeliveryPreservesCompletion(delayedResult: "error" | "failed" | "succeeded") {
   const { orderId, attempt } = await createOrderAndAttempt();
-  const eventId = "evt-concurrent-lookup-failure";
+  const eventId = `evt-concurrent-lookup-${delayedResult}`;
   fake.verifyHandler = async () => ({
     verification: "lookup_required",
     providerEventId: eventId,
@@ -231,16 +231,18 @@ test("a delayed failed lookup cannot overwrite a successfully processed concurre
   const firstRelease = new Promise<void>((resolve) => { releaseFirst = resolve; });
   let lookups = 0;
   fake.lookupHandler = async (input) => {
+    let state: "failed" | "succeeded" = "succeeded";
     if (++lookups === 1) {
       announceFirst();
       await firstRelease;
-      throw new Error("Simulated delayed provider lookup failure");
+      if (delayedResult === "error") throw new Error("Simulated delayed provider lookup failure");
+      state = delayedResult;
     }
     return {
       providerId: "fake",
       merchantReference: input.merchantReference,
       providerReference: input.providerReference,
-      state: "succeeded",
+      state,
       amountMinor: attempt.amountMinor,
       currency: "GHS",
     };
@@ -270,6 +272,8 @@ test("a delayed failed lookup cannot overwrite a successfully processed concurre
     assert.equal(retained.rawBodyHash, completed.rawBodyHash);
     assert.equal(await db.paymentProviderEvent.count({ where: { providerEventId: eventId } }), 1);
     assert.equal(await db.outboxEvent.count({ where: { type: "payment.succeeded", aggregateId: attempt.id } }), 1);
+    assert.equal(await db.outboxEvent.count({ where: { type: "payment.requires_review", aggregateId: attempt.id } }), 0);
+    assert.notEqual((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).settlementState, "exception");
     assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).status, "succeeded");
     assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
     const replay = await deliver();
@@ -280,4 +284,14 @@ test("a delayed failed lookup cannot overwrite a successfully processed concurre
     releaseFirst();
     await first.catch(() => undefined);
   }
+}
+
+test("a delayed failed lookup cannot overwrite a successfully processed concurrent redelivery", async () => {
+  await assertConcurrentRedeliveryPreservesCompletion("error");
+});
+test("a delayed stale failure observation cannot downgrade an already completed identical event", async () => {
+  await assertConcurrentRedeliveryPreservesCompletion("failed");
+});
+test("a delayed successful observation cannot replace the original completion evidence", async () => {
+  await assertConcurrentRedeliveryPreservesCompletion("succeeded");
 });
