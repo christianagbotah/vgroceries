@@ -28,10 +28,9 @@ export function AiChatLauncher() {
       >
         <div
           className="pointer-events-auto flex items-center gap-2 rounded-full border border-white/15 bg-[color:var(--brand-green-deep)] p-1.5 text-white shadow-[0_12px_34px_rgba(8,61,42,0.30)] transition-[padding,box-shadow] duration-200"
+          // Keep the expanded launcher stable while the pointer moves across
+          // its animated controls. Collapse is an explicit user action.
           onMouseEnter={() => setExpanded(true)}
-          onMouseLeave={() => {
-            if (!open) setExpanded(false);
-          }}
         >
           <button
             type="button"

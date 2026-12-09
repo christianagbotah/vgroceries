@@ -29,6 +29,12 @@ try {
     assert.equal(await page.locator('meta[name="twitter:card"]').getAttribute("content"), "summary_large_image");
     if (width >= 768) await launcher.hover();
     else await launcher.click();
+    await page.waitForFunction(() => document.querySelector('[data-testid="ai-chat-launcher"]')?.getAttribute("aria-expanded") === "true");
+    // Moving from the icon across a changing launcher boundary used to
+    // collapse the action controls before the user could open the dialog.
+    // Expansion must remain stable until the explicit collapse action.
+    await page.mouse.move(8, 8);
+    assert.equal(await launcher.getAttribute("aria-expanded"), "true", "pointer movement must not collapse the expanded launcher");
     await page.getByTestId("ai-chat-open").waitFor({ state: "visible" });
     assert.equal(await launcher.getAttribute("aria-expanded"), "true");
     assert.equal(await launcher.getAttribute("aria-label"), "Shopping assistant launcher");
