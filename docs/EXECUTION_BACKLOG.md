@@ -89,6 +89,12 @@ P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each ch
 - [ ] AUTH-06 Review dependency advisories, secret scanning, headers, privacy retention and abuse controls.
 - [ ] AUTH-07 Document permissions, run full security regression and role UAT.
 
+## 2026-12-09 — payment and stock acceptance checkpoint
+
+- [x] PAY-03 / INC-03: #364 merged at `b15b3a9299ba95a8715b2f7f5822b62fe3053473`; exact-main [CI](https://github.com/christianagbotah/vgroceries/actions/runs/48294621296) and [API](https://github.com/christianagbotah/vgroceries/actions/runs/48294621208) passed. #365 exact-head [CI](https://github.com/christianagbotah/vgroceries/actions/runs/48294837936) and [API](https://github.com/christianagbotah/vgroceries/actions/runs/48294838106) passed; all three delayed-callback cases explicitly confirmed in logs. Merged at `2a7f47267709af7915002183c90b896dc68ce87a`. Integrated verification of the latter merge and live provider acceptance remain separate.
+- [x] AUTH-04/05 partial: #363 complete AccessGuard role/permission matrix and identity regressions merged at `a3c5ffd15d26c8cf01a24284e94eb3a3f7b8b2a3`, with successful exact-main CI and API. Full route/resource-specific authorization and staff UAT remain open.
+- [ ] INV-03/04: existing isolated suites cover atomic multi-line reservations, expiry, shared online/POS last-unit contention, and sequential depletion replay. This change adds concurrent identical fractional handovers, competing handover identities, expired reservation and wrong-location rejection with stock, depletion, audit and outbox invariants. CI verification and real stock/handovers remain outstanding; no change to live inventory.
+
 ## P0 — stock and catalogue authority
 - [ ] INV-01 Audit PostgreSQL SKU/variant/location/lot schema, constraints and migrations.
 - [ ] INV-02 Verify exact decimal unit conversions, eligibility, safety stock and availability calculations.
