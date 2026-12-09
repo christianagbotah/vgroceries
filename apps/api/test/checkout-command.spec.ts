@@ -192,3 +192,37 @@ test("operational evidence is administrator-only, counts expired claims and reda
  assert.equal(await db.reservation.count({where:{claimId:id,state:"active"} }),before);
  assert.equal(await db.customerMessageDelivery.count({where:{id:{in:fixtureIds}}}),4);
 });
+
+
+test("accepted checkout prices reject stale product and delivery totals without partial order state", async () => {
+  const token = await native("customer-a@example.test");
+  const auth = { authorization: "Bearer " + token };
+  const body = { ...collectionBody("1"), expectedPrice: { subtotalMinor: 199, deliveryFeeMinor: 0 } };
+  await db.variant.update({ where: { id: "var-rice" }, data: { priceMinor: 249 } });
+  const stale = await complete(body, "price-stale-product-001", auth);
+  assert.equal(stale.r.status, 409);
+  assert.equal(stale.body.error.code, "CHECKOUT_PRICE_CHANGED");
+  assert.deepEqual(stale.body.error.details, { subtotalMinor: 249, deliveryFeeMinor: 0, totalMinor: 249 });
+  const zone = await db.deliveryZone.findUniqueOrThrow({ where: { id: "zone-required" } });
+  const delivery = { ...collectionBody("6"), fulfilment: "delivery", zoneId: zone.id,
+    slotId: "slot-future", addressId: "address-a", paymentMethod: "cash_on_delivery",
+    expectedPrice: { subtotalMinor: 1494, deliveryFeeMinor: zone.feeMinor } };
+  await db.deliveryZone.update({ where: { id: zone.id }, data: { feeMinor: zone.feeMinor + 100 } });
+  const staleDelivery = await complete(delivery, "price-stale-delivery-001", auth);
+  assert.equal(staleDelivery.r.status, 409);
+  assert.equal(staleDelivery.body.error.code, "CHECKOUT_PRICE_CHANGED");
+  assert.deepEqual(staleDelivery.body.error.details, { subtotalMinor: 1494, deliveryFeeMinor: zone.feeMinor + 100, totalMinor: 1594 + zone.feeMinor });
+  assert.deepEqual(await Promise.all([db.order.count(), db.reservation.count(), db.deliverySlotBooking.count(), db.paymentAttempt.count(), db.idempotency.count()]), [0, 0, 0, 0, 0]);
+  const accepted = { ...body, expectedPrice: { subtotalMinor: 249, deliveryFeeMinor: 0 } };
+  const created = await complete(accepted, "price-accepted-product-001", auth);
+  assert.equal(created.r.status, 201);
+  await db.variant.update({ where: { id: "var-rice" }, data: { priceMinor: 299 } });
+  const replay = await complete(accepted, "price-accepted-product-001", auth);
+  assert.equal(replay.r.status, 201);
+  assert.deepEqual(replay.body.data, created.body.data);
+  const changed = await complete({ ...accepted, expectedPrice: { subtotalMinor: 299, deliveryFeeMinor: 0 } }, "price-accepted-product-001", auth);
+  assert.equal(changed.r.status, 409);
+  assert.equal(changed.body.error.code, "IDEMPOTENCY_CONFLICT");
+  assert.equal(await db.order.count(), 1);
+  assert.equal((await db.order.findUniqueOrThrow({ where: { id: created.body.data.orderId } })).totalMinor, 249);
+});

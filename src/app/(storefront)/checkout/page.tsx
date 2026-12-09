@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { useCart } from "@/features/checkout/cart-store";
-import { CHECKOUT_ATTEMPT_KEY, clearCheckoutAttemptAfterDefiniteRejection, clearCheckoutAttemptKey, getOrCreateCheckoutAttemptKey } from "@/features/checkout/checkout-attempt";
+import { CHECKOUT_ATTEMPT_KEY, clearCheckoutAttemptAfterDefiniteRejection, clearCheckoutAttemptKey, getOrCreateCheckoutAttemptKey, retainNewCheckoutPrice, retainedCheckoutPrice } from "@/features/checkout/checkout-attempt";
 import { apiOps, ApiError } from "@/services/client";
 import { verifyCustomerCheckoutSession, verifyGuestCheckoutSession } from "@/services/checkout-guest-csrf";
 import { clearBrowserCsrfToken } from "@/services/adapters/browser";
@@ -174,7 +174,7 @@ export default function CheckoutPage() {
 
   const subtotal = useMemo(() => {
     // estimate from known prices; the service recalculates authoritatively
-    return lines.reduce((a, l) => a + (l.priceMinor ?? 0) * Number(l.quantity), 0);
+    return lines.reduce((a, l) => a + Math.round((l.priceMinor ?? 0) * Math.round(Number(l.quantity) * 1000) / 1000), 0);
   }, [lines]);
 
   const deliveryFee = fulfilment === "delivery"
@@ -264,9 +264,11 @@ export default function CheckoutPage() {
       // allocate new stock because an HTTP response was lost.
       let idempotencyKey: string;
       let hasPreviousAttempt: boolean;
+      let expectedPrice: ReturnType<typeof retainedCheckoutPrice>;
       try {
         hasPreviousAttempt = window.sessionStorage.getItem(CHECKOUT_ATTEMPT_KEY) !== null;
-        idempotencyKey = getOrCreateCheckoutAttemptKey(window.sessionStorage, () => window.crypto.randomUUID());
+        idempotencyKey = getOrCreateCheckoutAttemptKey(window.sessionStorage, () => retainNewCheckoutPrice(window.sessionStorage, window.crypto.randomUUID(), { subtotalMinor: subtotal, deliveryFeeMinor: deliveryFee }));
+        expectedPrice = retainedCheckoutPrice(window.sessionStorage, idempotencyKey);
       } catch {
         // No checkout request was sent by this click. A previous attempt
         // might still have committed, so never replace a corrupt/unstored key.
@@ -285,6 +287,7 @@ export default function CheckoutPage() {
         destinationKind: fulfilment === "delivery" ? destinationKind : undefined,
         finalPickupNodeId: fulfilment === "delivery" && destinationKind === "pickup_point" ? finalPickupNodeId : undefined,
         expectedDeliveryFeeMinor: fulfilment === "delivery" && destinationKind === "pickup_point" ? selectedPickupPoint?.feeMinor : undefined,
+        ...(expectedPrice ? { expectedPrice } : {}),
         slotId: fulfilment === "delivery" ? slotId : undefined,
         paymentMethod,
         note: note.trim() || undefined,
@@ -333,6 +336,29 @@ export default function CheckoutPage() {
         setOrderError(e.code === "IDEMPOTENCY_CONFLICT"
           ? "This checkout may already have been placed using different details. To avoid a duplicate order, check your order history or contact customer support before trying a new checkout."
           : e.message);
+        if (e.code === "CHECKOUT_PRICE_CHANGED") {
+          // Refresh displayed prices only. The next explicit customer action
+          // creates a new attempt; never silently resubmit a changed amount.
+          try {
+            const quote = await apiOps.quote(lines.map(l => ({ variantId: l.variantId, quantity: l.quantity })),
+              fulfilment === "delivery" ? zoneId : undefined,
+              fulfilment === "delivery" && destinationKind === "pickup_point"
+                ? { destinationKind: "pickup_point", finalPickupNodeId } : undefined);
+            const current = new Map(quote.lines.map(l => [l.variantId, l.unitPriceMinor]));
+            useCart.setState(state => ({ lines: state.lines.map(l => current.has(l.variantId)
+              ? { ...l, priceMinor: current.get(l.variantId)! } : l) }));
+            if (fulfilment === "delivery" && destinationKind === "pickup_point") {
+              setPickupPoints(points => points.map(point => point.id === finalPickupNodeId
+                ? { ...point, feeMinor: quote.deliveryFeeMinor, feeBasis: quote.feeBasis ?? point.feeBasis } : point));
+            } else if (fulfilment === "delivery") {
+              setZones(items => items.map(item => item.id === zoneId
+                ? { ...item, feeMinor: quote.deliveryFeeMinor, minimumOrderMinor: quote.minOrderMinor } : item));
+            }
+            setOrderError("Prices changed. No new order or payment was created. Review the updated total before placing your order again.");
+          } catch {
+            setOrderError("Prices changed and could not be refreshed. No new order or payment was created. Reload checkout to review current prices.");
+          }
+        }
         if (e.code === "PICKUP_FEE_CHANGED" && zoneId) {
           // Refresh the centre price, but require a second explicit customer
           // submit. Never silently accept a changed charge.
@@ -809,7 +835,7 @@ export default function CheckoutPage() {
                 <span className="min-w-0 flex-1 truncate">
                   {l.name} <span className="text-muted-foreground">×{l.quantity}</span>
                 </span>
-                <span className="font-medium tabular-nums">{formatMoney((l.priceMinor ?? 0) * Number(l.quantity))}</span>
+                <span className="font-medium tabular-nums">{formatMoney(Math.round((l.priceMinor ?? 0) * Math.round(Number(l.quantity) * 1000) / 1000))}</span>
               </li>
             ))}
           </ul>

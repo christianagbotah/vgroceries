@@ -110,6 +110,8 @@ export function canonicalCheckoutRequest(input: CompleteOrderRequest): Record<st
     destinationKind: input.fulfilment === "delivery" && input.destinationKind === "pickup_point" ? "pickup_point" : undefined,
     finalPickupNodeId: input.destinationKind === "pickup_point" ? input.finalPickupNodeId : undefined,
     expectedDeliveryFeeMinor: input.destinationKind === "pickup_point" ? input.expectedDeliveryFeeMinor : undefined,
+    // Omission keeps historical checkout hashes unchanged.
+    expectedPrice: input.expectedPrice,
     zoneId: input.zoneId,
     slotId: input.slotId,
     paymentMethod: input.paymentMethod,
