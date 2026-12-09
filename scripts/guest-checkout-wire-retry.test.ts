@@ -5,6 +5,7 @@ import {
   FRESH_GUEST_CAPABILITY_MESSAGE,
   withFreshGuestCheckoutRetry,
   verifyCustomerCheckoutSession,
+  verifyGuestCheckoutSession,
 } from "../src/services/checkout-guest-csrf";
 
 const originalFetch = globalThis.fetch;
@@ -147,5 +148,44 @@ describe("signed-in checkout session preflight", () => {
       throw new ApiError("FORBIDDEN", "Valid CSRF token required.");
     }, () => guestCsrf)).rejects.toMatchObject({code:"FORBIDDEN",message:"Valid CSRF token required."});
     expect(posts).toBe(1);
+  });
+});
+
+
+describe("guest checkout session isolation", () => {
+  test("a confirmed anonymous session clears only stale account CSRF and sends the guest cookie token", async () => {
+    let stale: string | null = "a".repeat(64);
+    installBrowser(() => stale, () => "vg_guest_csrf=" + guestCsrf);
+    await verifyGuestCheckoutSession(async () => {
+      throw new ApiError("UNAUTHENTICATED", "Authentication required.");
+    }, () => { stale = null; });
+    expect(getBrowserCsrfToken()).toBe(guestCsrf);
+    let calls = 0;
+    globalThis.fetch = (async (_url: string | URL | Request, init?: RequestInit) => {
+      calls++;
+      expect((init?.headers as Record<string, string>)["X-CSRF-Token"]).toBe(guestCsrf);
+      expect((init?.headers as Record<string, string>)["Idempotency-Key"]).toBe(checkout.idempotencyKey);
+      return Response.json({ ok: true, data: { orderId: "mock-guest-order" } });
+    }) as typeof fetch;
+    await resolveClientAdapter().request({ op: "checkout.complete", body: checkout });
+    expect(calls).toBe(1);
+  });
+
+  test("an active customer or staff session blocks guest submission without clearing credentials", async () => {
+    for (const role of ["customer", "admin", "cashier"]) {
+      let cleared = false;
+      await expect(verifyGuestCheckoutSession(async () => ({ actor: { id: "existing", role } }),
+        () => { cleared = true; })).rejects.toMatchObject({code:"GUEST_SESSION_CONFLICT"});
+      expect(cleared).toBe(false);
+    }
+  });
+
+  test("session lookup failures never establish guest authority", async () => {
+    for (const code of ["FORBIDDEN", "NETWORK", "BAD_RESPONSE"]) {
+      let cleared = false;
+      await expect(verifyGuestCheckoutSession(async () => { throw new ApiError(code, "lookup failed"); },
+        () => { cleared = true; })).rejects.toMatchObject({code});
+      expect(cleared).toBe(false);
+    }
   });
 });
