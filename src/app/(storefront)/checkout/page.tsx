@@ -9,7 +9,8 @@ import Image from "next/image";
 import { useCart } from "@/features/checkout/cart-store";
 import { CHECKOUT_ATTEMPT_KEY, clearCheckoutAttemptAfterDefiniteRejection, clearCheckoutAttemptKey, getOrCreateCheckoutAttemptKey } from "@/features/checkout/checkout-attempt";
 import { apiOps, ApiError } from "@/services/client";
-import { verifyCustomerCheckoutSession } from "@/services/checkout-guest-csrf";
+import { verifyCustomerCheckoutSession, verifyGuestCheckoutSession } from "@/services/checkout-guest-csrf";
+import { clearBrowserCsrfToken } from "@/services/adapters/browser";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { isValidGhanaPostGps } from "@/lib/format";
 import { normalizeGhanaPhone } from "@/services/contracts";
@@ -239,12 +240,22 @@ export default function CheckoutPage() {
       // CSRF token. Refresh the existing cookie-backed identity immediately
       // before a signed-in mutation. Never create a different principal or
       // clear a retained checkout key just because preflight failed.
-      if (account && process.env.NEXT_PUBLIC_API_BASE_URL?.trim()) {
+      if (process.env.NEXT_PUBLIC_API_BASE_URL?.trim()) {
         try {
-          await verifyCustomerCheckoutSession(account.customer.id, apiOps.accountSession);
-        } catch {
+          if (account) {
+            await verifyCustomerCheckoutSession(account.customer.id, apiOps.accountSession);
+          } else {
+            // A staff/customer cookie on this host takes precedence over
+            // guest capabilities on the server. Never silently order as
+            // that identity. Remove only a stale account CSRF token after
+            // the server explicitly confirms unauthenticated access.
+            await verifyGuestCheckoutSession(apiOps.accountSession, clearBrowserCsrfToken);
+          }
+        } catch (cause) {
           setSessionError(true);
-          setOrderError("Your checkout session could not be verified. No new order request was sent by this click. Retry here with the same account and details. If your session expired, check your order history or contact support before starting another checkout.");
+          setOrderError(cause instanceof ApiError && cause.code === "GUEST_SESSION_CONFLICT"
+            ? cause.message + " No new order request was sent by this click."
+            : "Your checkout session could not be verified. No new order request was sent by this click. Retry here with the same session and details, or contact support before starting another checkout if an earlier order may be unresolved.");
           return;
         }
       }
@@ -299,12 +310,15 @@ export default function CheckoutPage() {
       router.push(`/checkout/status/${result.orderId}`);
     } catch (e) {
       if (e instanceof ApiError) {
-        if (e.code === "FORBIDDEN" && e.message === "Valid CSRF token required.") {
+        if ((e.code === "FORBIDDEN" && ["Valid CSRF token required.", "Valid guest checkout CSRF token required."].includes(e.message)) ||
+            e.code === "UNAUTHENTICATED") {
           // No automatic POST retry: an older attempt may still have
           // committed. Keep the current key, and let the next explicit
           // submit refresh the same customer's authenticated session.
           setSessionError(true);
-          setOrderError("Your checkout security token is out of date. Retry Place order in this tab with the same account and details. If the problem continues, check your order history or contact support.");
+          setOrderError(account
+            ? "Your checkout security token is out of date. Retry Place order in this tab with the same account and details. If the problem continues, check your order history or contact support."
+            : "Your guest checkout session could not be verified. This can happen if another account is signed in on this browser or the guest security cookie is missing. Verify any earlier order with support before trying in a fresh private browser window.");
           return;
         }
         // A confirmed pre-commit rejection did not create an order, so a
