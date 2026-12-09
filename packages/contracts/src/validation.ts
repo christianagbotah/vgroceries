@@ -141,6 +141,7 @@ const checkoutCompleteBaseSchema = z.object({
   destinationKind: z.enum(["doorstep", "pickup_point"]).optional(),
   finalPickupNodeId: idSchema.optional(),
   expectedDeliveryFeeMinor: moneyMinorSchema.optional(),
+  expectedPrice: z.object({ subtotalMinor: moneyMinorSchema, deliveryFeeMinor: moneyMinorSchema }).strict().optional(),
   zoneId: idSchema.optional(),
   slotId: idSchema.optional(),
   paymentMethod: z.enum([
