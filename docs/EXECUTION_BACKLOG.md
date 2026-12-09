@@ -2,6 +2,15 @@
 
 Updated 2026-12-04. Owner-approved public repository. This is the public-safe engineering checkpoint; do not commit credentials, customer records, private operational evidence, infrastructure details or raw provider responses.
 
+## 2026-12-08 — release readiness checkpoint
+
+- [x] Exact integrated main `dad3172e0c1d9903662e1ea9539bb523020da436`: [CI](https://github.com/christianagbotah/vgroceries/actions/runs/47675829536), [API foundation](https://github.com/christianagbotah/vgroceries/actions/runs/47675829460) and [tenant isolation](https://github.com/christianagbotah/vgroceries/actions/runs/47675829468) succeeded. Source verification is not production acceptance.
+- [x] Draft-aware recovery transport #350 merged (`dd556da49350d5b95675f9bb3a3b1c9cd6e1554b`). RC57 active and RC56 rollback component markers agree with the earlier owner-visible draft metadata. The maintenance identity cannot establish draft access. An empty collaborator release list is not proof of deletion. Do not publish private draft artifacts or copy credentials to resolve this.
+- [ ] Owner-authorized release workflow dispatch: propose RC58 from the verified main SHA using RC57's existing storefront build flags (password recovery, order SMS/email, hosted payment refresh, POS cash history and read-only till reconciliation on; POS till commands off). Dispatch attempt was denied by repository authorization; no RC58 run or artifact is claimed. Recheck main SHA and exact workflow success before dispatch; retain any existing version. GitHub-only packaging, no VPS builds.
+- [ ] Verify the project-scoped maintenance identity can retrieve exact authorized draft assets, then review/install the merged recovery transport and run audit-only before bounded retention. Current runtime/rollback remain protected; reviewed cache and legacy release dry-runs identified no new eligible removals. Never infer rollback schema compatibility from an additive migration.
+- [ ] Complete INC-03/04/06–09 and authenticated POS/storefront UAT against an approved compatible runtime, including payment callback/poll convergence, notifications, stock integrity and receipt access. No real provider transaction or live service switch performed in this checkpoint.
+- [ ] PR #361 commercial admission: exact-head CI, API and two-database isolation checks passed, but independent review was skipped; retain as open until reviewed. This is not a production activation gate waiver.
+
 ## Operating rules
 P0 = release-critical; P1 = operational completeness; P2 = enhancements. Each checkbox is an acceptance task, not a claim of missing code. Audit existing implementation before changing it. Only mark verified with exact commit, test/run link and, where applicable, release and UAT evidence. Use independent PRs, merge only reviewed green changes, build/package through GitHub Actions, deploy verified runtime artifacts only, verify health and rollback. Do not build on the VPS. Continue next unblocked task in each active session; record checkpoint before ending. Never enable money, stock or logistics capabilities solely because UI exists.
 
