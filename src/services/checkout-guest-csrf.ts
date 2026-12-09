@@ -68,3 +68,22 @@ export async function withFreshGuestCheckoutRetry<T>(
     return placeOnce();
   }
 }
+
+
+/**
+ * Signed-in checkout needs the CSRF token belonging to the current
+ * HttpOnly account cookie, not a stale per-tab token or guest cookie.
+ * The caller must use the uncached authenticated GET /auth/me operation.
+ * Never mint a session or silently switch the checkout principal here.
+ */
+export async function verifyCustomerCheckoutSession(
+  expectedCustomerId: string,
+  readSession: () => Promise<{ actor: { id: string; role: string }; csrfToken?: string }>,
+): Promise<void> {
+  const session = await readSession();
+  if (!expectedCustomerId || session?.actor?.role !== "customer" ||
+      session.actor.id !== expectedCustomerId ||
+      typeof session.csrfToken !== "string" || !/^[a-f0-9]{64}$/.test(session.csrfToken)) {
+    throw new ApiError("FORBIDDEN", "Your signed-in checkout session could not be verified.");
+  }
+}
