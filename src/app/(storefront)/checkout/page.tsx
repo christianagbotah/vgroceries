@@ -9,6 +9,7 @@ import Image from "next/image";
 import { useCart } from "@/features/checkout/cart-store";
 import { CHECKOUT_ATTEMPT_KEY, clearCheckoutAttemptAfterDefiniteRejection, clearCheckoutAttemptKey, getOrCreateCheckoutAttemptKey } from "@/features/checkout/checkout-attempt";
 import { apiOps, ApiError } from "@/services/client";
+import { verifyCustomerCheckoutSession } from "@/services/checkout-guest-csrf";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { isValidGhanaPostGps } from "@/lib/format";
 import { normalizeGhanaPhone } from "@/services/contracts";
@@ -85,6 +86,7 @@ export default function CheckoutPage() {
   const placingRef = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState(false);
   const [conflicts, setConflicts] = useState<{ productName: string; variantName: string; requested: string; available: string }[]>([]);
 
   useEffect(() => {
@@ -230,8 +232,22 @@ export default function CheckoutPage() {
     placingRef.current = true;
     setPlacing(true);
     setOrderError(null);
+    setSessionError(false);
     setConflicts([]);
     try {
+      // The account summary is read-only and does not recover the browser's
+      // CSRF token. Refresh the existing cookie-backed identity immediately
+      // before a signed-in mutation. Never create a different principal or
+      // clear a retained checkout key just because preflight failed.
+      if (account && process.env.NEXT_PUBLIC_API_BASE_URL?.trim()) {
+        try {
+          await verifyCustomerCheckoutSession(account.customer.id, apiOps.accountSession);
+        } catch {
+          setSessionError(true);
+          setOrderError("Your checkout session could not be verified. No new order request was sent by this click. Retry here with the same account and details. If your session expired, check your order history or contact support before starting another checkout.");
+          return;
+        }
+      }
       // Retained across network retries and same-tab reloads. The backend
       // replays this exact order or rejects changed details; never silently
       // allocate new stock because an HTTP response was lost.
@@ -283,6 +299,14 @@ export default function CheckoutPage() {
       router.push(`/checkout/status/${result.orderId}`);
     } catch (e) {
       if (e instanceof ApiError) {
+        if (e.code === "FORBIDDEN" && e.message === "Valid CSRF token required.") {
+          // No automatic POST retry: an older attempt may still have
+          // committed. Keep the current key, and let the next explicit
+          // submit refresh the same customer's authenticated session.
+          setSessionError(true);
+          setOrderError("Your checkout security token is out of date. Retry Place order in this tab with the same account and details. If the problem continues, check your order history or contact support.");
+          return;
+        }
         // A confirmed pre-commit rejection did not create an order, so a
         // corrected basket/fee must receive a fresh completion identity.
         // Ambiguous failures and idempotency conflicts must retain the key.
@@ -727,9 +751,13 @@ export default function CheckoutPage() {
                       ))}
                     </ul>
                   ) : null}
-                  <Button asChild size="sm" variant="outline" className="h-9">
-                    <Link href="/cart">Adjust the cart</Link>
-                  </Button>
+                  {sessionError ? (
+                    <p className="text-muted-foreground">Keep this tab open. Do not clear your cart or checkout identity while an earlier order may be unresolved.</p>
+                  ) : (
+                    <Button asChild size="sm" variant="outline" className="h-9">
+                      <Link href="/cart">Adjust the cart</Link>
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : null}
