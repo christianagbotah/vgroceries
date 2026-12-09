@@ -87,3 +87,25 @@ export async function verifyCustomerCheckoutSession(
     throw new ApiError("FORBIDDEN", "Your signed-in checkout session could not be verified.");
   }
 }
+
+
+/** A guest must not accidentally use a different signed-in browser identity.
+ * Only an explicit unauthenticated session lookup permits clearing a stale
+ * per-tab account CSRF token. Transport failures do not establish anonymity.
+ */
+export async function verifyGuestCheckoutSession(
+  readSession: () => Promise<unknown>,
+  clearAccountToken: () => void,
+): Promise<void> {
+  try {
+    await readSession();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "UNAUTHENTICATED") {
+      clearAccountToken();
+      return;
+    }
+    throw error;
+  }
+  throw new ApiError("GUEST_SESSION_CONFLICT",
+    "Guest checkout is selected, but this browser still has a signed-in session. Use a separate private browser window for guest checkout after verifying any earlier order, or return to your signed-in account.");
+}
