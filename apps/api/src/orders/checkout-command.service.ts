@@ -111,6 +111,11 @@ export class CheckoutCommandService {
           feeMinor:deliveryFeeMinor,
         };
       }
+      // Prices and fees remain server-owned. Reject changed accepted amounts
+      // before creating orders, reservations, payment attempts or replay state.
+      if (input.expectedPrice && (input.expectedPrice.subtotalMinor !== subtotalMinor || input.expectedPrice.deliveryFeeMinor !== deliveryFeeMinor))
+        throw new ApiProblem(409, "CHECKOUT_PRICE_CHANGED", "Checkout prices changed. Review the updated total before placing your order.",
+          { subtotalMinor, deliveryFeeMinor, totalMinor: subtotalMinor + deliveryFeeMinor });
       if(zone&&subtotalMinor<zone.minimumOrderMinor)throw new ApiProblem(422,"RULE_VIOLATION","Delivery minimum order has not been met.",{minimumOrderMinor:zone.minimumOrderMinor,subtotalMinor});
       const orderId=randomUUID(); const reference=`VG-${randomUUID().replaceAll("-","").slice(0,12).toUpperCase()}`; const keyVersion=commerce.verificationActiveKeyVersion; const code=this.verification.codeFor(orderId,keyVersion); const codeHash=this.verification.digestFor(orderId,code,keyVersion); const paymentRequired=electronic.has(input.paymentMethod); const expiryMinutes=paymentRequired?commerce.paymentHoldMinutes:commerce.offlineHoldMinutes; const expiresAt=new Date(Date.now()+expiryMinutes*60000);
       let customerEmail=input.customerEmail?.trim().toLowerCase();
