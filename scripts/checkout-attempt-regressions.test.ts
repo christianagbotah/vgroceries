@@ -6,6 +6,8 @@ import {
   clearCheckoutAttemptKey,
   clearCheckoutAttemptAfterDefiniteRejection,
   getOrCreateCheckoutAttemptKey,
+  retainNewCheckoutPrice,
+  retainedCheckoutPrice,
   type CheckoutAttemptStore,
 } from "../src/features/checkout/checkout-attempt";
 
@@ -93,7 +95,7 @@ describe("checkout completion retry safety", () => {
   });
 
   test("a confirmed pre-commit rejection allows a corrected checkout with a fresh key", () => {
-    for (const code of ["OUT_OF_STOCK", "PICKUP_FEE_CHANGED", "RULE_VIOLATION", "VALIDATION_FAILED"]) {
+    for (const code of ["OUT_OF_STOCK", "PICKUP_FEE_CHANGED", "CHECKOUT_PRICE_CHANGED", "RULE_VIOLATION", "VALIDATION_FAILED"]) {
       const { store } = makeStore();
       const first = getOrCreateCheckoutAttemptKey(store, () => firstUuid);
       expect(clearCheckoutAttemptAfterDefiniteRejection(store, code)).toBe(true);
@@ -126,4 +128,31 @@ describe("checkout completion retry safety", () => {
     expect(() => clearCheckoutAttemptAfterDefiniteRejection(blocked, "PICKUP_FEE_CHANGED")).toThrow("blocked");
     expect(getOrCreateCheckoutAttemptKey(store, () => secondUuid)).toBe("co_60ad32124f174f5294a4a064fd32e9fb");
   });
+});
+
+
+test("new checkout attempts retain the original accepted price across ambiguous retries", () => {
+  const { store } = makeStore();
+  const initial = { subtotalMinor: 199, deliveryFeeMinor: 100 };
+  const first = getOrCreateCheckoutAttemptKey(store, () => retainNewCheckoutPrice(store, firstUuid, initial));
+  const retry = getOrCreateCheckoutAttemptKey(store, () => retainNewCheckoutPrice(store, secondUuid, { subtotalMinor: 249, deliveryFeeMinor: 200 }));
+  expect(retry).toBe(first);
+  expect(retainedCheckoutPrice(store, retry)).toEqual(initial);
+  expect(clearCheckoutAttemptAfterDefiniteRejection(store, "NETWORK_ERROR")).toBe(false);
+  expect(retainedCheckoutPrice(store, retry)).toEqual(initial);
+  expect(clearCheckoutAttemptAfterDefiniteRejection(store, "CHECKOUT_PRICE_CHANGED")).toBe(true);
+  const next = getOrCreateCheckoutAttemptKey(store, () => retainNewCheckoutPrice(store, secondUuid, { subtotalMinor: 249, deliveryFeeMinor: 200 }));
+  expect(next).not.toBe(first);
+  expect(retainedCheckoutPrice(store, next)).toEqual({ subtotalMinor: 249, deliveryFeeMinor: 200 });
+});
+test("legacy attempt keys omit the new price field to preserve their original request hash", () => {
+  const { store } = makeStore();
+  const key = getOrCreateCheckoutAttemptKey(store, () => firstUuid);
+  expect(retainedCheckoutPrice(store, key)).toBeUndefined();
+});
+test("failed price storage cannot create a new attempt key", () => {
+  const { store } = makeStore();
+  const dropped: CheckoutAttemptStore = { ...store, setItem: () => {} };
+  expect(() => getOrCreateCheckoutAttemptKey(dropped, () => retainNewCheckoutPrice(dropped, firstUuid, { subtotalMinor: 199, deliveryFeeMinor: 0 }))).toThrow("price could not be retained");
+  expect(store.getItem(CHECKOUT_ATTEMPT_KEY)).toBeNull();
 });
