@@ -135,6 +135,8 @@ export interface CompleteOrderRequest {
   finalPickupNodeId?: string;
   /** Price acceptance: reject a changed centre/zone fee before reserving or charging. */
   expectedDeliveryFeeMinor?: number;
+  /** Customer-visible price acceptance. Optional for existing clients and legacy retries. */
+  expectedPrice?: { subtotalMinor: number; deliveryFeeMinor: number };
   zoneId?: string;
   slotId?: string;
   paymentMethod: CheckoutPaymentMethod;
