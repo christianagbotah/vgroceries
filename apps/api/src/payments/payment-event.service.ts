@@ -12,6 +12,11 @@ export interface PaymentEventResult {
   duplicate: boolean;
 }
 
+const completedProcessingResults = new Set(["applied", "pending", "mismatch", "rejected", "duplicate"]);
+function isComplete(result: string | null) {
+  return completedProcessingResults.has(result ?? "");
+}
+
 function sha256(value: string | Buffer) {
   return createHash("sha256").update(value).digest("hex");
 }
@@ -150,19 +155,31 @@ export class PaymentEventService {
   }
 
   private async applyObservation(
-    eventId: string,
+    event: { id: string; provider: string; dedupeKey: string },
     attemptId: string,
     observation: PaymentProviderObservation,
     requestId: string,
   ) {
     return this.db.$transaction(async (tx) => {
+      // Use the same event-identity lock as evidence persistence, before
+      // taking the order/attempt locks in outcomes.apply. The external
+      // lookup stays outside the transaction. Re-read after locking because
+      // another delivery may have completed this exact event during lookup.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${JSON.stringify([event.provider, event.dedupeKey])},0))`;
+      const current = await tx.paymentProviderEvent.findUniqueOrThrow({
+        where: { id: event.id },
+        select: { processingResult: true, paymentAttemptId: true },
+      });
+      if (isComplete(current.processingResult)) return;
+      if (current.paymentAttemptId !== attemptId)
+        throw new ApiProblem(409, "CONFLICT", "Provider event attempt binding changed during processing.");
       const result = await this.outcomes.apply(tx, attemptId, observation, {
         actorId: "payment-provider",
         requestId,
         source: "provider_event",
       });
       await tx.paymentProviderEvent.update({
-        where: { id: eventId },
+        where: { id: event.id },
         data: { paymentAttemptId: attemptId, processingResult: result.processingResult, processedAt: new Date() },
       });
       return result;
@@ -189,8 +206,7 @@ export class PaymentEventService {
     const evidence = await this.persistEvidence(providerId, verification, sha256(rawBody), resolved?.id ?? null);
     if (evidence.collision)
       throw new ApiProblem(409, "CONFLICT", "Provider event identity was reused with different content.");
-    const alreadyComplete = ["applied", "pending", "mismatch", "rejected", "duplicate"].includes(evidence.row.processingResult ?? "");
-    if (alreadyComplete) return { accepted: true, duplicate: true };
+    if (isComplete(evidence.row.processingResult)) return { accepted: true, duplicate: true };
 
     const attemptId = evidence.row.paymentAttemptId ?? resolved?.id;
     if (!attemptId) {
@@ -221,7 +237,7 @@ export class PaymentEventService {
     }
 
     try {
-      await this.applyObservation(evidence.row.id, attemptId, observation, requestId);
+      await this.applyObservation(evidence.row, attemptId, observation, requestId);
     } catch (error) {
       try { await this.markProcessing(evidence.row.id, "exception"); } catch { /* preserve original failure */ }
       throw error;
