@@ -214,3 +214,70 @@ test("lookup-required provider call sees committed evidence before external look
   assert.equal(evidenceVisibleDuringLookup, true);
   assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
 });
+
+
+test("a delayed failed lookup cannot overwrite a successfully processed concurrent redelivery", async () => {
+  const { orderId, attempt } = await createOrderAndAttempt();
+  const eventId = "evt-concurrent-lookup-failure";
+  fake.verifyHandler = async () => ({
+    verification: "lookup_required",
+    providerEventId: eventId,
+    merchantReference: attempt.merchantReference,
+    providerReference: attempt.providerRef ?? undefined,
+  });
+  let announceFirst!: () => void;
+  let releaseFirst!: () => void;
+  const firstEntered = new Promise<void>((resolve) => { announceFirst = resolve; });
+  const firstRelease = new Promise<void>((resolve) => { releaseFirst = resolve; });
+  let lookups = 0;
+  fake.lookupHandler = async (input) => {
+    if (++lookups === 1) {
+      announceFirst();
+      await firstRelease;
+      throw new Error("Simulated delayed provider lookup failure");
+    }
+    return {
+      providerId: "fake",
+      merchantReference: input.merchantReference,
+      providerReference: input.providerReference,
+      state: "succeeded",
+      amountMinor: attempt.amountMinor,
+      currency: "GHS",
+    };
+  };
+  const deliver = () => postJson("/payments/providers/fake/events", { eventId });
+  const first = deliver();
+  try {
+    // Bound the synchronization so a broken implementation cannot hang CI.
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([firstEntered, new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error("First lookup did not start")), 5000);
+      })]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+    const second = await deliver();
+    assert.equal(second.response.status, 200);
+    assert.equal(second.body.data.duplicate, true);
+    const completed = await db.paymentProviderEvent.findFirstOrThrow({ where: { providerEventId: eventId } });
+    assert.equal(completed.processingResult, "applied");
+    releaseFirst();
+    assert.equal((await first).response.status, 200);
+    const retained = await db.paymentProviderEvent.findUniqueOrThrow({ where: { id: completed.id } });
+    assert.equal(retained.processingResult, "applied");
+    assert.deepEqual(retained.processedAt, completed.processedAt);
+    assert.equal(retained.rawBodyHash, completed.rawBodyHash);
+    assert.equal(await db.paymentProviderEvent.count({ where: { providerEventId: eventId } }), 1);
+    assert.equal(await db.outboxEvent.count({ where: { type: "payment.succeeded", aggregateId: attempt.id } }), 1);
+    assert.equal((await db.paymentAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).status, "succeeded");
+    assert.equal((await db.order.findUniqueOrThrow({ where: { id: orderId } })).paymentStatus, "succeeded");
+    const replay = await deliver();
+    assert.equal(replay.response.status, 200);
+    assert.equal(replay.body.data.duplicate, true);
+    assert.equal(lookups, 2, "completed redelivery must not trigger another provider lookup");
+  } finally {
+    releaseFirst();
+    await first.catch(() => undefined);
+  }
+});

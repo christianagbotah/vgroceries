@@ -137,8 +137,14 @@ export class PaymentEventService {
   }
 
   private async markProcessing(eventId: string, result: "mismatch" | "exception" | "rejected") {
-    await this.db.paymentProviderEvent.update({
-      where: { id: eventId },
+    // Another delivery of the same immutable event may complete while this
+    // request is awaiting a provider lookup. Never replace a completed result
+    // with a stale failure. The conditional write is atomic in PostgreSQL.
+    await this.db.paymentProviderEvent.updateMany({
+      where: {
+        id: eventId,
+        OR: [{ processingResult: null }, { processingResult: "exception" }],
+      },
       data: { processingResult: result, processedAt: new Date() },
     });
   }
