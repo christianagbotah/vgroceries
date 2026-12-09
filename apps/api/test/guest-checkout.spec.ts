@@ -183,3 +183,55 @@ test("read principal requires an existing owning customer or guest capability wi
   const p = await principal.forRead(request("GET", { cookie: cookieHeader(created) }));
   assert.deepEqual(p, { kind: "guest", guestSessionId: context.guestSessionId, actorId: `guest:${context.guestSessionId}`, actorScope: `guest:${context.guestSessionId}` });
 });
+
+
+test("missing or stale readable CSRF cookie is restored without rotating guest identity or expiry", async () => {
+  const issued = response();
+  const context = await guest.ensure(request("GET"), issued);
+  const raw = issued.cookies.get("vg_guest")!.value;
+  const csrf = issued.cookies.get("vg_guest_csrf")!.value;
+  const saved = await db.guestCheckoutSession.findUniqueOrThrow({ where: { id: context.guestSessionId } });
+  const before = await db.guestCheckoutSession.count();
+  for (const cookie of [`vg_guest=${raw}`, `vg_guest=${raw}; vg_guest_csrf=${"b".repeat(64)}`]) {
+    const repaired = response();
+    await assert.rejects(guest.requireMutation(request("POST", {
+      cookie, origin: "http://localhost:3000", "x-csrf-token": csrf,
+    }), repaired), (error: unknown) => {
+      assert.ok(error instanceof ApiProblem);
+      assert.equal(error.getStatus(), 403);
+      assert.equal((error.getResponse() as { message: string }).message,
+        "The existing guest checkout security cookie was restored. Retry with its CSRF token.");
+      return true;
+    });
+    assert.equal(repaired.cookies.size, 1);
+    assert.equal(repaired.cookies.has("vg_guest"), false);
+    assert.equal(repaired.cookies.get("vg_guest_csrf")!.value, csrf);
+    assert.deepEqual(repaired.cookies.get("vg_guest_csrf")!.options.expires, saved.expiresAt);
+    assert.equal(repaired.cookies.get("vg_guest_csrf")!.options.httpOnly, false);
+    const accepted = await guest.requireMutation(request("POST", {
+      cookie: `vg_guest=${raw}; vg_guest_csrf=${csrf}`,
+      origin: "http://localhost:3000", "x-csrf-token": csrf,
+    }), response());
+    assert.deepEqual(accepted, context);
+  }
+  const retained = await db.guestCheckoutSession.findUniqueOrThrow({ where: { id: context.guestSessionId } });
+  assert.equal(await db.guestCheckoutSession.count(), before);
+  assert.equal(retained.tokenHash, saved.tokenHash);
+  assert.equal(retained.csrfHash, saved.csrfHash);
+  assert.deepEqual(retained.expiresAt, saved.expiresAt);
+});
+
+test("untrusted origin and incorrect header with valid cookie cannot obtain a recovery challenge", async () => {
+  const issued = response();
+  await guest.ensure(request("GET"), issued);
+  const denied = response();
+  await expectProblem(guest.requireMutation(request("POST", {
+    cookie: cookieHeader(issued, ["vg_guest"]), origin: "https://evil.example",
+  }), denied), 403, "FORBIDDEN");
+  assert.equal(denied.cookies.size, 0);
+  const invalid = response();
+  await expectProblem(guest.requireMutation(request("POST", {
+    cookie: cookieHeader(issued), origin: "http://localhost:3000", "x-csrf-token": "invalid",
+  }), invalid), 403, "FORBIDDEN");
+  assert.equal(invalid.cookies.size, 0);
+});

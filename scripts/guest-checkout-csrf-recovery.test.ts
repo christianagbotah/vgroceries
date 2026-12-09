@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { ApiError } from "../src/services/adapters/types";
 import {
   FRESH_GUEST_CAPABILITY_MESSAGE,
+  RESTORED_GUEST_CSRF_MESSAGE,
   guestCheckoutCsrfFromCookie,
   readGuestCheckoutCsrfToken,
   withFreshGuestCheckoutRetry,
@@ -115,5 +116,36 @@ describe("guest checkout double-submit CSRF recovery", () => {
     expect(backend).toContain('cookieValue(req, "vg_guest_csrf")');
     expect(backend).toContain("sameSecretHash(header, session.csrfHash)");
     expect(backend).toContain(FRESH_GUEST_CAPABILITY_MESSAGE);
+  });
+});
+
+
+describe("existing guest CSRF cookie restoration", () => {
+  test("one new attempt retries the explicit pre-mutation restoration challenge with its original key", async () => {
+    const keys: string[] = [];
+    const key = "co_guest_repair_original";
+    const result = await withFreshGuestCheckoutRetry(async () => {
+      keys.push(key);
+      if (keys.length === 1) throw new ApiError("FORBIDDEN", RESTORED_GUEST_CSRF_MESSAGE);
+      return { orderId: "isolated-repair-test" };
+    }, () => token, true);
+    expect(result.orderId).toBe("isolated-repair-test");
+    expect(keys).toEqual([key, key]);
+  });
+  test("an unresolved prior checkout never automatically resubmits after restoration", async () => {
+    let calls = 0;
+    await expect(withFreshGuestCheckoutRetry(async () => {
+      calls++;
+      throw new ApiError("FORBIDDEN", RESTORED_GUEST_CSRF_MESSAGE);
+    }, () => token, false)).rejects.toMatchObject({code:"FORBIDDEN", message: expect.stringContaining("earlier unresolved order")});
+    expect(calls).toBe(1);
+  });
+  test("restoration without a readable token does not retry", async () => {
+    let calls = 0;
+    await expect(withFreshGuestCheckoutRetry(async () => {
+      calls++;
+      throw new ApiError("FORBIDDEN", RESTORED_GUEST_CSRF_MESSAGE);
+    }, () => undefined, true)).rejects.toMatchObject({code:"FORBIDDEN"});
+    expect(calls).toBe(1);
   });
 });

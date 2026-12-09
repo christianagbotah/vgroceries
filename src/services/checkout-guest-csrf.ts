@@ -3,6 +3,8 @@ import { ApiError } from "./adapters/types";
 /** Exact fail-closed API challenge returned before guest checkout can mutate stock. */
 export const FRESH_GUEST_CAPABILITY_MESSAGE =
   "A fresh guest checkout capability was issued. Retry with its CSRF token.";
+export const RESTORED_GUEST_CSRF_MESSAGE =
+  "The existing guest checkout security cookie was restored. Retry with its CSRF token.";
 
 /**
  * The API issues a readable, scoped vg_guest_csrf cookie in addition to
@@ -45,10 +47,15 @@ export async function withFreshGuestCheckoutRetry<T>(
   } catch (error) {
     if (!(error instanceof ApiError) ||
       error.code !== "FORBIDDEN" ||
-      error.message !== FRESH_GUEST_CAPABILITY_MESSAGE) {
+      ![FRESH_GUEST_CAPABILITY_MESSAGE, RESTORED_GUEST_CSRF_MESSAGE].includes(error.message)) {
       throw error;
     }
     if (!allowNewGuestSessionRetry) {
+      if (error.message === RESTORED_GUEST_CSRF_MESSAGE) {
+        // A repaired cookie does not prove that an older ambiguous order
+        // attempt belonged to this guest. Do not automatically submit it.
+        throw new ApiError("FORBIDDEN", "Your guest security cookie was restored. Verify any earlier unresolved order with support before retrying in this tab.");
+      }
       // The saved checkout key might have been used by an expired guest
       // session. A new guest actor scope could create a second order even
       // with the same key. Do not transparently resubmit.

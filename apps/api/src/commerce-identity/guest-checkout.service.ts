@@ -101,8 +101,22 @@ export class GuestCheckoutService {
     const session = await this.db.guestCheckoutSession.findUniqueOrThrow({
       where: { id: current.guestSessionId },
     });
+    // Recheck the persisted session before repairing any cookie. The
+    // existing HttpOnly capability, not a client-supplied CSRF value,
+    // establishes the same guest identity and original expiry.
+    const raw = cookieValue(req, "vg_guest");
+    if (!raw || !sameSecretHash(raw, session.tokenHash) ||
+        session.revokedAt || session.expiresAt <= new Date()) throw forbidden();
     const header = req.get("x-csrf-token");
     const readable = cookieValue(req, "vg_guest_csrf");
+    if (!readable || !sameSecretHash(readable, session.csrfHash)) {
+      const csrf = csrfTokenFor(raw);
+      if (!sameSecretHash(csrf, session.csrfHash)) throw forbidden();
+      res.cookie("vg_guest_csrf", csrf, this.cookieOptions(false, session.expiresAt));
+      // This trusted-origin request remains rejected before any order,
+      // inventory or payment mutation. Never rotate the guest capability.
+      throw forbidden("The existing guest checkout security cookie was restored. Retry with its CSRF token.");
+    }
     if (
       !header ||
       !readable ||
