@@ -162,6 +162,14 @@ describe("Verified real-API POS till reconciliation, preview only", () => {
     expect(route).toContain("<VerifiedPosTillReconciliationUat");
     expect(page).toContain('identity.actor.role !== "admin"');
     expect(page).toContain("loadVerifiedTillReconciliation");
+    expect(page).toContain("Administrator access verified");
+    expect(page).toContain("{!loading && adminName ? (");
+    expect(page).not.toContain("Only real administrator sessions can request this report");
+    expect(page).toContain("No cashier sessions available");
+    expect(page).toContain("Till opening and closing are not activated in this build");
+    expect(page).toContain('href="/admin/cashier-sessions"');
+    expect(page).toContain("disabled={busy || !tills.length}");
+    expect(page).toContain("Real administrator access is required to view cash-drawer reports.");
     expect(page).toContain("refunds");
     expect(page).toContain("closingMatchesLedger");
     expect(page).toContain("Counted cash differs from expected cash. Investigate the drawer variance.");

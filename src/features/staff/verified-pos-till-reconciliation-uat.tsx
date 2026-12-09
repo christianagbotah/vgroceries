@@ -9,6 +9,7 @@ import { ApiError } from "@/services/adapters/types";
 import { formatMoney } from "@/lib/money";
 import type { CashierTillSessionView, PosTillReconciliationView } from "@/services/contracts";
 import { isDemoStaffSessionActive } from "./staff-demo-session";
+import { verifiedTillCommandsEnabled } from "./verified-till-command-client";
 import {
   assertVerifiedPosTillReconciliationUat,
   verifiedPosTillReconciliationUatEnabled,
@@ -124,29 +125,47 @@ export function VerifiedPosTillReconciliationUat() {
         <RefreshCw className="size-4" aria-hidden /> Reload tills
       </Button>
     </header>
-    <p role="status" className="flex gap-2 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4 text-sm leading-6">
-      <ShieldCheck className="size-5 shrink-0" aria-hidden />
-      Only real administrator sessions can request this report. This screen cannot
-      count cash, open or close a till, record sales, modify inventory or approve refunds.
+    {!loading && adminName ? (
+      <div role="status" className="flex items-start gap-3 rounded-xl border border-success/30 bg-success/5 p-4 text-sm leading-6">
+        <ShieldCheck className="mt-0.5 size-5 shrink-0 text-success" aria-hidden />
+        <div>
+          <p className="font-semibold text-success">Administrator access verified</p>
+          <p className="text-muted-foreground">Signed in as {adminName}. You can review server cash-drawer records.</p>
+        </div>
+      </div>
+    ) : null}
+    <p className="text-sm text-muted-foreground">
+      This report is read-only. Till opening, closing and cash movements belong in Cashier sessions.
     </p>
     {loading ? <p role="status" className="rounded-lg border p-4 text-sm">
       Verifying administrator permissions and fetching server tills…
     </p> : null}
     {error ? <p role="alert" className="rounded-lg border border-destructive/40 p-4 text-sm text-destructive">{error}</p> : null}
     {!loading && adminName ? <section className="space-y-3 rounded-xl border bg-card p-4 sm:p-5">
-      <p className="text-sm text-muted-foreground">Verified administrator: <strong>{adminName}</strong></p>
+
       <label htmlFor="verified-pos-reconciliation-till" className="block text-sm font-medium">Till session to inspect</label>
       <SearchableDropdown id="verified-pos-reconciliation-till" className="min-h-12 w-full min-w-0 rounded-md border bg-background px-3 text-base"
-        value={tillId} disabled={busy}
+        value={tillId} disabled={busy || !tills.length}
         onValueChange={event => { setTillId(event); setReport(null); setError(""); }}>
         <option value="">Select a till</option>
         {tills.map(till => <option key={till.id} value={till.id}>
           {till.tillCode} · {till.locationId} · {till.status}
         </option>)}
       </SearchableDropdown>
-      {!tills.length ? <p role="status" className="text-sm text-muted-foreground">
-        No till sessions were returned. This is not confirmation of a balanced cash drawer.
-      </p> : null}
+      {!tills.length ? (
+        <div className="space-y-3 rounded-lg border border-dashed p-4">
+          <div role="status" className="space-y-1 text-sm">
+            <p className="font-semibold">No cashier sessions available</p>
+            <p className="text-muted-foreground">Your administrator access is verified, but the server has returned no till records to reconcile.</p>
+            <p className="text-muted-foreground">{verifiedTillCommandsEnabled
+              ? "Open a till in Cashier sessions using the actual counted opening float, then return here."
+              : "Till opening and closing are not activated in this build. You can review records once an authorised operational till session exists."}</p>
+          </div>
+          <Button asChild variant="outline" className="min-h-11">
+            <Link href="/admin/cashier-sessions">Go to cashier sessions</Link>
+          </Button>
+        </div>
+      ) : null}
       <Button className="min-h-12" disabled={!tillId || loading || busy}
         onClick={() => void review()}>{busy ? "Verifying drawer…" : "Review server cash ledger"}</Button>
     </section> : null}
