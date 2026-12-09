@@ -7,6 +7,8 @@
  * Store only the random key here — never order/contact/payment details.
  */
 export const CHECKOUT_ATTEMPT_KEY = "vg_checkout_attempt_v1";
+const CHECKOUT_PRICE_KEY = "vg_checkout_price_v1";
+export type CheckoutPriceAcceptance = { subtotalMinor: number; deliveryFeeMinor: number };
 
 export interface CheckoutAttemptStore {
   getItem(key: string): string | null;
@@ -40,8 +42,33 @@ export function getOrCreateCheckoutAttemptKey(
   return key;
 }
 
+function validPrice(value: unknown): value is CheckoutPriceAcceptance {
+  if (!value || typeof value !== "object") return false;
+  const { subtotalMinor, deliveryFeeMinor } = value as CheckoutPriceAcceptance;
+  return [subtotalMinor, deliveryFeeMinor].every(n => Number.isSafeInteger(n) && n >= 0);
+}
+
+/** Write acceptance before minting a new attempt key. Never store contact or payment details. */
+export function retainNewCheckoutPrice(store: CheckoutAttemptStore, uuid: string, price: CheckoutPriceAcceptance): string {
+  if (!validUuid.test(uuid) || !validPrice(price)) throw new Error("Invalid checkout price acceptance.");
+  const value = JSON.stringify({ key: `co_${uuid.replaceAll("-", "")}`, price });
+  store.setItem(CHECKOUT_PRICE_KEY, value);
+  if (store.getItem(CHECKOUT_PRICE_KEY) !== value) throw new Error("Checkout price could not be retained.");
+  return uuid;
+}
+
+export function retainedCheckoutPrice(store: CheckoutAttemptStore, key: string): CheckoutPriceAcceptance | undefined {
+  const raw = store.getItem(CHECKOUT_PRICE_KEY);
+  if (raw === null) return undefined; // A legacy in-flight request did not include acceptance.
+  const saved = JSON.parse(raw) as { key?: unknown; price?: unknown } | null;
+  if (!saved || saved.key !== key || !validPrice(saved.price)) throw new Error("Checkout price identity is invalid.");
+  return saved.price;
+}
+
 export function clearCheckoutAttemptKey(store: CheckoutAttemptStore): void {
   store.removeItem(CHECKOUT_ATTEMPT_KEY);
+  // If storage silently retains the key, its acceptance must remain attached.
+  if (store.getItem(CHECKOUT_ATTEMPT_KEY) === null) store.removeItem(CHECKOUT_PRICE_KEY);
 }
 
 /**
@@ -55,6 +82,7 @@ export function clearCheckoutAttemptKey(store: CheckoutAttemptStore): void {
 const definitePreCommitRejections = new Set([
   "OUT_OF_STOCK",
   "PICKUP_FEE_CHANGED",
+  "CHECKOUT_PRICE_CHANGED",
   "RULE_VIOLATION",
   "VALIDATION_FAILED",
 ]);
