@@ -68,3 +68,44 @@ export async function withFreshGuestCheckoutRetry<T>(
     return placeOnce();
   }
 }
+
+
+/**
+ * Signed-in checkout needs the CSRF token belonging to the current
+ * HttpOnly account cookie, not a stale per-tab token or guest cookie.
+ * The caller must use the uncached authenticated GET /auth/me operation.
+ * Never mint a session or silently switch the checkout principal here.
+ */
+export async function verifyCustomerCheckoutSession(
+  expectedCustomerId: string,
+  readSession: () => Promise<{ actor: { id: string; role: string }; csrfToken?: string }>,
+): Promise<void> {
+  const session = await readSession();
+  if (!expectedCustomerId || session?.actor?.role !== "customer" ||
+      session.actor.id !== expectedCustomerId ||
+      typeof session.csrfToken !== "string" || !/^[a-f0-9]{64}$/.test(session.csrfToken)) {
+    throw new ApiError("FORBIDDEN", "Your signed-in checkout session could not be verified.");
+  }
+}
+
+
+/** A guest must not accidentally use a different signed-in browser identity.
+ * Only an explicit unauthenticated session lookup permits clearing a stale
+ * per-tab account CSRF token. Transport failures do not establish anonymity.
+ */
+export async function verifyGuestCheckoutSession(
+  readSession: () => Promise<unknown>,
+  clearAccountToken: () => void,
+): Promise<void> {
+  try {
+    await readSession();
+  } catch (error) {
+    if (error instanceof ApiError && error.code === "UNAUTHENTICATED") {
+      clearAccountToken();
+      return;
+    }
+    throw error;
+  }
+  throw new ApiError("GUEST_SESSION_CONFLICT",
+    "Guest checkout is selected, but this browser still has a signed-in session. Use a separate private browser window for guest checkout after verifying any earlier order, or return to your signed-in account.");
+}

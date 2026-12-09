@@ -9,6 +9,8 @@ import Image from "next/image";
 import { useCart } from "@/features/checkout/cart-store";
 import { CHECKOUT_ATTEMPT_KEY, clearCheckoutAttemptAfterDefiniteRejection, clearCheckoutAttemptKey, getOrCreateCheckoutAttemptKey } from "@/features/checkout/checkout-attempt";
 import { apiOps, ApiError } from "@/services/client";
+import { verifyCustomerCheckoutSession, verifyGuestCheckoutSession } from "@/services/checkout-guest-csrf";
+import { clearBrowserCsrfToken } from "@/services/adapters/browser";
 import { formatMoney, parseMoneyToMinor } from "@/lib/money";
 import { isValidGhanaPostGps } from "@/lib/format";
 import { normalizeGhanaPhone } from "@/services/contracts";
@@ -85,6 +87,7 @@ export default function CheckoutPage() {
   const placingRef = useRef(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [orderError, setOrderError] = useState<string | null>(null);
+  const [sessionError, setSessionError] = useState(false);
   const [conflicts, setConflicts] = useState<{ productName: string; variantName: string; requested: string; available: string }[]>([]);
 
   useEffect(() => {
@@ -230,8 +233,32 @@ export default function CheckoutPage() {
     placingRef.current = true;
     setPlacing(true);
     setOrderError(null);
+    setSessionError(false);
     setConflicts([]);
     try {
+      // The account summary is read-only and does not recover the browser's
+      // CSRF token. Refresh the existing cookie-backed identity immediately
+      // before a signed-in mutation. Never create a different principal or
+      // clear a retained checkout key just because preflight failed.
+      if (process.env.NEXT_PUBLIC_API_BASE_URL?.trim()) {
+        try {
+          if (account) {
+            await verifyCustomerCheckoutSession(account.customer.id, apiOps.accountSession);
+          } else {
+            // A staff/customer cookie on this host takes precedence over
+            // guest capabilities on the server. Never silently order as
+            // that identity. Remove only a stale account CSRF token after
+            // the server explicitly confirms unauthenticated access.
+            await verifyGuestCheckoutSession(apiOps.accountSession, clearBrowserCsrfToken);
+          }
+        } catch (cause) {
+          setSessionError(true);
+          setOrderError(cause instanceof ApiError && cause.code === "GUEST_SESSION_CONFLICT"
+            ? cause.message + " No new order request was sent by this click."
+            : "Your checkout session could not be verified. No new order request was sent by this click. Retry here with the same session and details, or contact support before starting another checkout if an earlier order may be unresolved.");
+          return;
+        }
+      }
       // Retained across network retries and same-tab reloads. The backend
       // replays this exact order or rejects changed details; never silently
       // allocate new stock because an HTTP response was lost.
@@ -283,6 +310,17 @@ export default function CheckoutPage() {
       router.push(`/checkout/status/${result.orderId}`);
     } catch (e) {
       if (e instanceof ApiError) {
+        if ((e.code === "FORBIDDEN" && ["Valid CSRF token required.", "Valid guest checkout CSRF token required."].includes(e.message)) ||
+            e.code === "UNAUTHENTICATED") {
+          // No automatic POST retry: an older attempt may still have
+          // committed. Keep the current key, and let the next explicit
+          // submit refresh the same customer's authenticated session.
+          setSessionError(true);
+          setOrderError(account
+            ? "Your checkout security token is out of date. Retry Place order in this tab with the same account and details. If the problem continues, check your order history or contact support."
+            : "Your guest checkout session could not be verified. This can happen if another account is signed in on this browser or the guest security cookie is missing. Verify any earlier order with support before trying in a fresh private browser window.");
+          return;
+        }
         // A confirmed pre-commit rejection did not create an order, so a
         // corrected basket/fee must receive a fresh completion identity.
         // Ambiguous failures and idempotency conflicts must retain the key.
@@ -727,9 +765,13 @@ export default function CheckoutPage() {
                       ))}
                     </ul>
                   ) : null}
-                  <Button asChild size="sm" variant="outline" className="h-9">
-                    <Link href="/cart">Adjust the cart</Link>
-                  </Button>
+                  {sessionError ? (
+                    <p className="text-muted-foreground">Keep this tab open. Do not clear your cart or checkout identity while an earlier order may be unresolved.</p>
+                  ) : (
+                    <Button asChild size="sm" variant="outline" className="h-9">
+                      <Link href="/cart">Adjust the cart</Link>
+                    </Button>
+                  )}
                 </div>
               </div>
             ) : null}
