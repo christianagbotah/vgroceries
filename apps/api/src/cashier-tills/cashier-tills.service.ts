@@ -1,3 +1,4 @@
+import {assertCommercialAdmission} from "../commercial-admission";
 import {Inject,Injectable} from "@nestjs/common";
 import {createHash} from "node:crypto";
 import {Prisma} from "@prisma/client";
@@ -90,6 +91,7 @@ export class CashierTillsService {
       await tx.$queryRaw`SELECT 1 FROM pg_advisory_xact_lock(hashtextextended(${operationKey(actorId,operation,key)},0))`;
       const prev=await this.replay(tx,actorId,operation,key,hash);
       if(prev)return prev;
+      await assertCommercialAdmission(this.cfg,"pos");
       const location=await tx.location.findUnique({where:{id:input.locationId}});
       if(!location?.active)throw new ApiProblem(422,"POS_LOCATION_INVALID","Till location must be active.");
       const present=await tx.cashierTillSession.findFirst({
