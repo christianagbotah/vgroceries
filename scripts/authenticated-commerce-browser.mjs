@@ -78,4 +78,88 @@ try{
   await page.waitForURL(web+"/account/login");
   assert.equal(await page.evaluate(async url=>(await fetch(url,{credentials:"include"})).status,api+"/orders/"+order.orderId),401);
   console.log("AUTHENTICATED_BROWSER_COMMERCE_PASS: actual browser login, checkout, pending/verified simulated payment, order history, owner isolation and logout.");
+  // Reproduce the reported guest checkout failure using actual browser cookies,
+  // production REST transport and the isolated fake payment provider.
+  const guest=await context();
+  await guest.page.goto(web+"/shop");
+  await guest.page.getByRole("button",{name:/^Add Fixture Rice .* to cart$/}).click();
+  await guest.page.waitForFunction(()=>JSON.parse(localStorage.getItem("vg-cart-v1")||"null")?.state?.lines?.length===1);
+  await guest.page.goto(web+"/checkout",{waitUntil:"domcontentloaded"});
+  await guest.page.getByRole("button",{name:"Continue as guest",exact:true}).click();
+  await guest.page.locator('label[for="ful-collection"]').click();
+  await guest.page.locator("#co-name").fill("Guest Browser Fixture");
+  await guest.page.locator("#co-phone").fill("0241111112");
+  await guest.page.locator('label[for="pay-electronic"]').click();
+  const placeGuest=guest.page.getByRole("button",{name:/^Place order/});
+  await placeGuest.waitFor();
+  // Establish a guest capability through the public quote endpoint, without
+  // placing an order. Then remove only the readable CSRF cookie, leaving the
+  // original HttpOnly guest identity intact.
+  assert.equal(await guest.page.evaluate(async url=>{
+    const response=await fetch(url,{method:"POST",credentials:"include",
+      headers:{"content-type":"application/json"},
+      body:JSON.stringify({lines:[{variantId:"var-rice",quantity:"1"}]})});
+    return response.status;
+  },api+"/checkout/quote"),200);
+  const issued=await guest.ctx.cookies(api);
+  const privateCookie=issued.find(c=>c.name==="vg_guest");
+  const readableCookie=issued.find(c=>c.name==="vg_guest_csrf");
+  assert.ok(privateCookie?.httpOnly&&readableCookie&&!readableCookie.httpOnly,"guest capability must have separate private and readable cookies");
+  assert.ok(!issued.some(c=>c.name==="vg_session"),"guest fixture must not be signed in");
+  await guest.ctx.clearCookies({name:"vg_guest_csrf"});
+  await guest.page.evaluate(()=>sessionStorage.setItem("vg-csrf-token-v1","a".repeat(64)));
+  assert.ok(!(await guest.ctx.cookies(api)).some(c=>c.name==="vg_guest_csrf"));
+  const observed=[];
+  const recordGuestResponse=r=>{
+    if(r.url()===api+"/checkout/complete"&&r.request().method()==="POST") observed.push(r);
+  };
+  guest.page.on("response",recordGuestResponse);
+  const guestCreated=guest.page.waitForResponse(r=>r.url()===api+"/checkout/complete"&&
+    r.request().method()==="POST"&&r.status()===201);
+  await placeGuest.click();
+  const completedGuest=await guestCreated;
+  const guestOrder=(await completedGuest.json()).data;
+  assert.ok(guestOrder.orderId&&guestOrder.reference);
+  await guest.page.waitForURL(web+"/checkout/status/"+guestOrder.orderId);
+  guest.page.off("response",recordGuestResponse);
+  assert.deepEqual(observed.map(r=>r.status()),[403,201],"exactly one rejected pre-mutation request and one successful retry");
+  const key=observed[0].request().headers()["idempotency-key"];
+  assert.match(key,/^co_[0-9a-f]{32}$/);
+  assert.equal(observed[1].request().headers()["idempotency-key"],key);
+  assert.deepEqual(observed[0].request().postDataJSON(),observed[1].request().postDataJSON());
+  const restored=await guest.ctx.cookies(api);
+  assert.equal(restored.find(c=>c.name==="vg_guest")?.value,privateCookie.value,"guest identity must not rotate");
+  assert.equal(restored.find(c=>c.name==="vg_guest")?.expires,privateCookie.expires,"guest expiry must not extend");
+  assert.equal(restored.find(c=>c.name==="vg_guest_csrf")?.value,readableCookie.value);
+  assert.equal(observed[1].request().headers()["x-csrf-token"],readableCookie.value);
+  assert.equal(await guest.page.evaluate(()=>sessionStorage.getItem("vg-csrf-token-v1")),null);
+  // Replay the exact completed request using the same guest capability,
+  // body and key. The backend must return the original order.
+  const replay=await guest.page.evaluate(async ({url,body,key,csrf})=>{
+    const response=await fetch(url,{method:"POST",credentials:"include",
+      headers:{"content-type":"application/json","idempotency-key":key,"x-csrf-token":csrf},
+      body:JSON.stringify(body)});
+    return {status:response.status,result:await response.json()};
+  },{url:api+"/checkout/complete",body:observed[1].request().postDataJSON(),key,csrf:readableCookie.value});
+  assert.equal(replay.status,201);
+  assert.equal(replay.result.data.orderId,guestOrder.orderId);
+  const guestPay=guest.page.getByRole("button",{name:"Continue to secure payment"});
+  await guestPay.waitFor();
+  const guestInitiated=guest.page.waitForResponse(r=>r.url()===api+"/orders/"+guestOrder.orderId+"/payment-attempts"&&r.request().method()==="POST");
+  await guestPay.click();
+  const guestPayment=await guestInitiated;
+  assert.equal(guestPayment.status(),201);
+  const guestAttempt=(await guestPayment.json()).data;
+  assert.equal(guestAttempt.paymentStatus,"pending");
+  await guest.page.getByText("Waiting for payment verification",{exact:true}).waitFor();
+  const guestRaw=JSON.stringify({attemptId:guestAttempt.attemptId,eventId:"browser-fixture-guest-capture-002"});
+  assert.equal((await fetch(api+"/payments/providers/fake/events",{method:"POST",headers:{"content-type":"application/json",
+    "x-fake-signature":createHmac("sha256","synthetic-browser-fixture-only").update(guestRaw).digest("hex")},body:guestRaw})).status,200);
+  await guest.page.getByRole("button",{name:"Refresh payment status"}).click().catch(()=>{});
+  await guest.page.getByText("Thank you — payment confirmed!",{exact:true}).waitFor({timeout:45_000});
+  const stranger=await context();
+  await stranger.page.goto(web+"/shop");
+  assert.equal(await stranger.page.evaluate(async url=>(await fetch(url,{credentials:"include"})).status,api+"/orders/"+guestOrder.orderId),401);
+  console.log("GUEST_BROWSER_CSRF_PAYMENT_PASS: stale account token cleared, guest cookie repaired, one bounded replay, original order retained, simulated payment verified, anonymous isolation.");
+
 }finally{await browser.close();}
